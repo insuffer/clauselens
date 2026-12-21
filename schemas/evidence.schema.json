@@ -1,0 +1,177 @@
+{
+  "$defs": {
+    "EvidenceLocation": {
+      "additionalProperties": false,
+      "properties": {
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Page"
+        },
+        "bbox": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bbox"
+        },
+        "blockId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Blockid"
+        }
+      },
+      "title": "EvidenceLocation",
+      "type": "object"
+    },
+    "EvidenceRole": {
+      "enum": [
+        "supports",
+        "context"
+      ],
+      "title": "EvidenceRole",
+      "type": "string"
+    },
+    "TableEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "tableRef": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tableref"
+        },
+        "row": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Row"
+        },
+        "column": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Column"
+        },
+        "cellRef": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cellref"
+        }
+      },
+      "title": "TableEvidence",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "A server-issued evidence handle. Models never write quotes/offsets directly.",
+  "properties": {
+    "handle": {
+      "pattern": "^ev_[0-9a-f]{8}$",
+      "title": "Handle",
+      "type": "string"
+    },
+    "clauseId": {
+      "title": "Clauseid",
+      "type": "string"
+    },
+    "role": {
+      "$ref": "#/$defs/EvidenceRole",
+      "default": "supports"
+    },
+    "normalizedQuote": {
+      "minLength": 1,
+      "title": "Normalizedquote",
+      "type": "string"
+    },
+    "rawQuote": {
+      "minLength": 1,
+      "title": "Rawquote",
+      "type": "string"
+    },
+    "normalizedSpan": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Normalizedspan",
+      "type": "object"
+    },
+    "doclingRefs": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Doclingrefs",
+      "type": "array"
+    },
+    "loc": {
+      "$ref": "#/$defs/EvidenceLocation"
+    },
+    "table": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TableEvidence"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "handle",
+    "clauseId",
+    "normalizedQuote",
+    "rawQuote",
+    "normalizedSpan"
+  ],
+  "title": "EvidenceRef",
+  "type": "object"
+}

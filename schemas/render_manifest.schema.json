@@ -1,0 +1,60 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "default": "1.0.0",
+      "title": "Schemaversion",
+      "type": "string"
+    },
+    "runId": {
+      "title": "Runid",
+      "type": "string"
+    },
+    "generatedAt": {
+      "title": "Generatedat",
+      "type": "string"
+    },
+    "template": {
+      "default": "report.html.j2",
+      "title": "Template",
+      "type": "string"
+    },
+    "templateSha256": {
+      "default": "",
+      "title": "Templatesha256",
+      "type": "string"
+    },
+    "rendererVersion": {
+      "default": "0.4.1",
+      "title": "Rendererversion",
+      "type": "string"
+    },
+    "findingsSha256": {
+      "default": "",
+      "title": "Findingssha256",
+      "type": "string"
+    },
+    "htmlSha256": {
+      "default": "",
+      "title": "Htmlsha256",
+      "type": "string"
+    },
+    "assets": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Assets",
+      "type": "object"
+    },
+    "tool": {
+      "default": "clauselens-report",
+      "title": "Tool",
+      "type": "string"
+    }
+  },
+  "required": [
+    "runId"
+  ],
+  "title": "RenderManifest",
+  "type": "object"
+}

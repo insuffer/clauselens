@@ -1,0 +1,569 @@
+/* --------------------------------------------------------------- 1280px */
+@media (max-width: 1280px) {
+  .page-container {
+    padding: 20px 26px 26px;
+  }
+
+  .topbar {
+    padding: 0 26px;
+  }
+
+  .template-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .playbook-card {
+    flex-wrap: wrap;
+  }
+
+  .help-hero {
+    flex-wrap: wrap;
+  }
+
+  .help-hero-search {
+    width: 100%;
+    align-self: stretch;
+  }
+}
+
+/* --------------------------------------------------------------- 1120px */
+@media (max-width: 1120px) {
+  .dash-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .detail-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .detail-side {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .score-card {
+    grid-column: 1 / -1;
+  }
+
+  .help-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .help-side {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .help-contact-card {
+    grid-column: 1 / -1;
+  }
+}
+
+/* --------------------------------------------------------------- 1024px */
+@media (max-width: 1024px) {
+  :root {
+    --topbar-h: 64px;
+  }
+
+  .sidebar {
+    width: 244px;
+    transform: translateX(-104%);
+    transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+    box-shadow: 20px 0 60px rgba(0, 0, 0, 0.45);
+  }
+
+  .sidebar.is-open {
+    transform: translateX(0);
+  }
+
+  .sidebar-mobile-close {
+    display: inline-flex;
+  }
+
+  .app-main {
+    margin-left: 0;
+  }
+
+  .mobile-menu-btn {
+    display: inline-flex;
+  }
+
+  .topbar-search {
+    width: min(380px, 42vw);
+  }
+
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .stat-grid,
+  .summary-tile-grid.four,
+  .help-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .rule-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .rule-desc {
+    min-height: 0;
+  }
+}
+
+/* ---------------------------------------------------------------- 900px */
+@media (max-width: 900px) {
+  .login-page {
+    grid-template-columns: 1fr;
+  }
+
+  .login-left {
+    display: none;
+  }
+
+  .login-right {
+    min-height: 100vh;
+    padding: 76px 24px 72px;
+    border-left: none;
+  }
+
+  .login-mobile-brand {
+    display: block;
+    position: absolute;
+    top: 22px;
+    left: 24px;
+  }
+
+  .login-top-link {
+    top: 28px;
+    right: 24px;
+  }
+
+  .detail-head {
+    flex-wrap: wrap;
+  }
+
+  .detail-title-block {
+    flex-basis: calc(100% - 46px);
+  }
+
+  .detail-actions {
+    width: 100%;
+    padding-left: 44px;
+    padding-top: 0;
+  }
+
+  .info-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .playbook-stats {
+    width: 100%;
+    padding-top: 14px;
+    border-top: 1px solid var(--line-soft);
+    justify-content: space-between;
+  }
+
+  .help-disclaimer {
+    flex-wrap: wrap;
+  }
+
+  .help-disclaimer-tags {
+    flex-direction: row;
+    flex-wrap: wrap;
+    width: 100%;
+    padding-left: 29px;
+  }
+
+  .template-hero {
+    flex-wrap: wrap;
+  }
+
+  .template-hero-stats {
+    width: 100%;
+    padding-left: 0;
+    padding-top: 14px;
+    border-left: none;
+    border-top: 1px solid var(--line-soft);
+  }
+}
+
+/* ---------------------------------------------------------------- 720px */
+@media (max-width: 720px) {
+  .page-container {
+    padding: 16px 14px 24px;
+  }
+
+  .topbar {
+    padding: 0 14px;
+    gap: 10px;
+  }
+
+  .topbar-search {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+
+  .topbar-search kbd {
+    display: none;
+  }
+
+  .engine-pill {
+    display: none;
+  }
+
+  .topbar-user-mobile {
+    display: inline-grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: linear-gradient(145deg, #65e8fa, #4a8eff);
+    color: #052338;
+    font-size: 13px;
+    font-weight: 750;
+    flex: none;
+  }
+
+  .notif-panel {
+    position: fixed;
+    top: 62px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+
+  .page-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .head-actions {
+    flex-wrap: wrap;
+    padding-top: 0;
+  }
+
+  .page-head h1 {
+    font-size: 22px;
+  }
+
+  .upload-banner {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 18px;
+  }
+
+  .upload-banner-actions {
+    width: 100%;
+  }
+
+  .upload-banner-actions .btn {
+    flex: 1;
+  }
+
+  .stat-grid,
+  .summary-tile-grid.four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .stat-card {
+    min-height: 96px;
+    padding: 14px;
+  }
+
+  .stat-value {
+    font-size: 27px;
+  }
+
+  .stat-delta {
+    font-size: 10.5px;
+  }
+
+  .trend-card,
+  .risk-dist-card {
+    padding: 16px 14px 14px;
+  }
+
+  .risk-dist-body {
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .risk-dist-legend {
+    width: 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+  }
+
+  .risk-dist-legend .risk-legend-row {
+    flex: 1;
+    min-width: 140px;
+  }
+
+  .recent-card,
+  .table-card {
+    padding: 14px 12px 6px;
+  }
+
+  .data-table {
+    min-width: 680px;
+  }
+
+  .recent-card .data-table {
+    min-width: 640px;
+  }
+
+  .detail-side {
+    grid-template-columns: 1fr;
+  }
+
+  .score-card {
+    grid-column: auto;
+  }
+
+  .detail-title-row h1 {
+    font-size: 21px;
+  }
+
+  .detail-actions {
+    padding-left: 0;
+  }
+
+  .detail-actions .btn {
+    flex: 1;
+  }
+
+  .info-card,
+  .risk-list-card,
+  .suggestions-card,
+  .side-card,
+  .export-card {
+    padding-left: 15px;
+    padding-right: 15px;
+  }
+
+  .info-head {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .info-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .review-banner {
+    flex-wrap: wrap;
+  }
+
+  .review-banner-note {
+    text-align: left;
+    max-width: none;
+    flex-basis: 100%;
+    padding-left: 42px;
+  }
+
+  .suggestion-item {
+    flex-wrap: wrap;
+  }
+
+  .suggestion-copy {
+    flex-basis: calc(100% - 38px);
+  }
+
+  .suggestion-item .adopt-btn {
+    margin-left: 34px;
+  }
+
+  .suggestions-mobile-all {
+    display: inline-flex;
+  }
+
+  .template-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .help-side {
+    display: flex;
+  }
+
+  .help-hero {
+    padding: 20px 16px;
+  }
+
+  .help-hero h2 {
+    font-size: 21px;
+  }
+
+  .faq-question {
+    font-size: 13px;
+  }
+
+  .settings-card {
+    padding: 16px 14px;
+  }
+
+  .settings-form-grid,
+  .form-grid,
+  .form-grid.two {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .playbook-stats {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px;
+  }
+
+  .rule-check-row {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .rule-check-label {
+    width: auto;
+  }
+
+  .modal-overlay {
+    padding: 12px;
+    align-items: flex-end;
+  }
+
+  .modal-panel {
+    max-height: calc(100vh - 24px);
+    padding: 22px 16px 18px;
+    border-radius: 16px;
+  }
+
+  .command-overlay {
+    padding: 7vh 12px 12px;
+  }
+
+  .command-quick {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .command-footer {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .done-summary {
+    flex-direction: column;
+    text-align: center;
+    gap: 12px;
+  }
+
+  .done-counts,
+  .done-meta {
+    justify-content: center;
+  }
+
+  .report-ready-card,
+  .report-ready-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .export-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------------------------------------------------------------- 520px */
+@media (max-width: 520px) {
+  .stat-grid,
+  .summary-tile-grid.four,
+  .help-steps {
+    grid-template-columns: 1fr;
+  }
+
+  .info-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .filter-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .filter-card .select-control {
+    width: 100%;
+  }
+
+  .segmented-filter {
+    overflow-x: auto;
+    max-width: 100%;
+  }
+
+  .segmented-filter button {
+    flex: none;
+  }
+
+  .login-right {
+    padding: 76px 14px 70px;
+  }
+
+  .login-card {
+    padding: 26px 20px 24px;
+  }
+
+  .login-top-link span {
+    display: none;
+  }
+
+  .command-quick {
+    grid-template-columns: 1fr;
+  }
+
+  .help-disclaimer-tags {
+    padding-left: 0;
+  }
+}
+
+/* ----------------------------------------------- short desktop viewports */
+@media (max-height: 900px) and (min-width: 901px) {
+  .login-left {
+    padding-top: 28px;
+    padding-bottom: 18px;
+  }
+
+  .login-hero {
+    margin-top: 34px;
+  }
+
+  .login-hero h1 {
+    font-size: clamp(34px, 3.2vw, 44px);
+    margin-bottom: 14px;
+  }
+
+  .login-lead {
+    font-size: 14.5px;
+    line-height: 1.8;
+  }
+
+  .login-flow {
+    margin-top: 22px;
+  }
+
+  .login-showcase {
+    margin-top: 24px;
+    transform: scale(0.9);
+    transform-origin: top left;
+  }
+
+  .login-card {
+    padding-top: 28px;
+    padding-bottom: 24px;
+  }
+}

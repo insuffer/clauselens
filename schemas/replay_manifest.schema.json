@@ -1,0 +1,86 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "default": "1.0.0",
+      "title": "Schemaversion",
+      "type": "string"
+    },
+    "runId": {
+      "title": "Runid",
+      "type": "string"
+    },
+    "replayedAt": {
+      "title": "Replayedat",
+      "type": "string"
+    },
+    "modelCalled": {
+      "default": false,
+      "title": "Modelcalled",
+      "type": "boolean"
+    },
+    "schemaValid": {
+      "title": "Schemavalid",
+      "type": "boolean"
+    },
+    "invariantsValid": {
+      "title": "Invariantsvalid",
+      "type": "boolean"
+    },
+    "compatible": {
+      "title": "Compatible",
+      "type": "boolean"
+    },
+    "htmlSha256Before": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Htmlsha256Before"
+    },
+    "htmlSha256After": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Htmlsha256After"
+    },
+    "byteIdentical": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Byteidentical"
+    },
+    "differences": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Differences",
+      "type": "array"
+    }
+  },
+  "required": [
+    "runId",
+    "schemaValid",
+    "invariantsValid",
+    "compatible"
+  ],
+  "title": "ReplayManifest",
+  "type": "object"
+}

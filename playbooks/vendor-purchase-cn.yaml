@@ -1,0 +1,212 @@
+version: 1
+id: vendor-purchase-cn
+title: 采购与技术服务合同审查清单（供应商版）
+description: >-
+  面向采购与技术服务合同的 10 条原子审查规则，覆盖付款、解除、责任、保密、
+  知识产权、验收、争议解决与适用法律。规则来源为公开审查清单与示范文本整理，
+  不包含任何企业保密内容。本清单仅用于辅助人工审阅，不构成法律意见。
+updatedAt: "2025-03-01"
+rules:
+  - id: payment-term-max-60d
+    category: payment
+    title: 付款期限不超过 60 天
+    description: 核查合同约定的付款期限是否超过 60 个自然日，避免账期过长占用企业现金流。
+    check:
+      type: numeric_bound
+      field: 付款期限
+      unit: day
+      op: "<="
+      value: 60
+    onMissing: missing
+    risk: high
+    searchHints:
+      keywords: [付款, 支付, 结算, 账期, 发票, 价款]
+      synonyms: [付款期限, 付款周期, 账期天数, 发票日, 结清]
+      clauseTypes: [payment]
+      queryFamilies: [keyword, synonym, clause_type]
+    coveragePolicy:
+      minQueryFamilies: 3
+      requireFullScanForMissing: true
+    source: 公开审查清单整理
+    suggestionHint: 建议将付款期限调整为不超过 60 日，并明确付款起算节点与发票要求。
+
+  - id: no-full-prepayment
+    category: payment
+    title: 不得要求无条件全额预付
+    description: 排查在验收前要求支付全部价款、且没有担保、退款或分期安排的预付款条款。
+    check:
+      type: prohibition
+      statement: 买方在验收前支付全部价款，且无担保、退款或分期安排
+    risk: high
+    searchHints:
+      keywords: [预付, 首付, 定金, 验收, 全额, 提前支付, 款到发货]
+      synonyms: [预付款, 全额预付, 全部价款, 100%, 先款后货]
+      clauseTypes: [payment]
+      queryFamilies: [keyword, synonym, clause_type]
+    coveragePolicy:
+      minQueryFamilies: 3
+      requireFullScanForMissing: true
+    source: 公开审查清单整理
+    suggestionHint: 建议改为按里程碑或验收进度分期付款，并保留不低于 10% 的质保金。
+
+  - id: late-payment-interest
+    category: payment
+    title: 约定迟延付款利息或违约金
+    description: 核查合同是否约定买方逾期付款时的利息或违约金计算方式。
+    check:
+      type: assertion
+      statement: 合同约定了买方迟延付款时的利息或违约金计算方式
+    onMissing: missing
+    risk: medium
+    searchHints:
+      keywords: [逾期, 迟延, 利息, 违约金, 滞纳金, 万分之]
+      synonyms: [逾期付款, 迟延支付, LPR, 资金占用费]
+      clauseTypes: [payment]
+      queryFamilies: [keyword, synonym, clause_type]
+    coveragePolicy:
+      minQueryFamilies: 3
+      requireFullScanForMissing: true
+    source: 公开审查清单整理
+    suggestionHint: 建议补充买方逾期付款按日万分之五或同期 LPR 的 1.5 倍计付违约金的条款。
+
+  - id: unilateral-termination
+    category: termination
+    title: 不得设置甲方无理由单方解除权
+    description: 排查仅赋予甲方随时、无理由或无补偿解除合同权利的失衡条款。
+    check:
+      type: prohibition
+      statement: 仅甲方享有随时、无理由、无需通知或无需补偿的单方解除权
+    risk: medium
+    searchHints:
+      keywords: [解除, 终止, 单方, 随时, 无理由, 无需通知]
+      synonyms: [单方解除权, 随时解除, 无责解约, 终止合同]
+      clauseTypes: [termination]
+      queryFamilies: [keyword, synonym, clause_type]
+    coveragePolicy:
+      minQueryFamilies: 3
+      requireFullScanForMissing: false
+    source: 公开审查清单整理
+    suggestionHint: 建议删除甲方无理由单方解除权，或增加提前通知期、已完成工作量结算与合理补偿。
+
+  - id: liability-cap-min
+    category: liability
+    title: 违约金上限不低于合同总额的 20%
+    description: 核查违约金或赔偿上限是否被压低至合同总额的 20% 以下，避免对方违约成本过低。
+    check:
+      type: numeric_bound
+      field: 违约金上限比例
+      unit: percent
+      op: ">="
+      value: 20
+    onMissing: missing
+    risk: high
+    searchHints:
+      keywords: [违约金, 赔偿上限, 责任上限, 限额, 赔偿总额, 合同总额]
+      synonyms: [违约金上限, 责任限额, 赔偿限额, 上限]
+      clauseTypes: [liability]
+      queryFamilies: [keyword, synonym, clause_type]
+    coveragePolicy:
+      minQueryFamilies: 3
+      requireFullScanForMissing: true
+    source: 公开审查清单整理
+    suggestionHint: 建议将违约金上限提高至合同总额的 100%，并增加故意或重大过失不适用上限的例外。
+
+  - id: confidentiality-term
+    category: confidentiality
+    title: 保密义务应明确保密期限
+    description: 核查保密条款是否明确保密期限，避免合同终止后商业秘密失去持续保护。
+    check:
+      type: assertion
+      statement: 合同明确约定保密义务的存续期限（如合同终止后 2–3 年或永久）
+    onMissing: missing
+    risk: medium
+    searchHints:
+      keywords: [保密, 商业秘密, 机密, 保密期限, 保密义务]
+      synonyms: [保密责任, 保密信息, 存续期, 保密条款]
+      clauseTypes: [confidentiality]
+      queryFamilies: [keyword, synonym, clause_type]
+    coveragePolicy:
+      minQueryFamilies: 3
+      requireFullScanForMissing: true
+    source: 公开审查清单整理
+    suggestionHint: 建议补充保密期限：合同终止或解除后 3 年内继续有效，构成商业秘密的长期有效。
+
+  - id: ip-ownership
+    category: ip
+    title: 定制开发成果知识产权应归甲方
+    description: 核查定制开发成果、源代码与技术文档的知识产权归属，防止乙方保留核心成果权利。
+    check:
+      type: assertion
+      statement: 定制开发成果及交付物的知识产权归甲方所有，乙方仅保留背景知识产权
+    onMissing: missing
+    risk: high
+    searchHints:
+      keywords: [知识产权, 著作权, 源代码, 算法, 交付成果, 定制开发]
+      synonyms: [成果归属, 核心算法, 背景知识产权, 使用许可]
+      clauseTypes: [ip]
+      queryFamilies: [keyword, synonym, clause_type]
+    coveragePolicy:
+      minQueryFamilies: 3
+      requireFullScanForMissing: true
+    source: 公开审查清单整理
+    suggestionHint: 建议补充：甲方享有定制开发成果的完整知识产权，乙方核心算法仅授予永久使用许可。
+
+  - id: acceptance-standard
+    category: acceptance
+    title: 验收标准应客观并设置默认验收
+    description: 核查验收标准是否依赖甲方单方确认，是否缺少客观指标、默认验收或逾期未答复的视为验收合格安排。
+    check:
+      type: assertion
+      statement: 验收标准具体客观，并约定逾期未提出异议视为验收合格
+    onMissing: missing
+    risk: medium
+    searchHints:
+      keywords: [验收, 验收标准, 交付物, 试运行, 确认]
+      synonyms: [验收期限, 默认验收, 视为验收合格, 书面验收]
+      clauseTypes: [acceptance]
+      queryFamilies: [keyword, synonym, clause_type]
+    coveragePolicy:
+      minQueryFamilies: 3
+      requireFullScanForMissing: true
+    source: 公开审查清单整理
+    suggestionHint: 建议列明客观验收指标与 10 个工作日验收期限，并约定逾期未提出书面异议视为验收合格。
+
+  - id: dispute-resolution
+    category: dispute
+    title: 争议解决机构应明确具体
+    description: 核查仲裁机构名称是否完整、是否同时约定仲裁与诉讼导致争议解决条款无效。
+    check:
+      type: assertion
+      statement: 明确约定具体的仲裁委员会或管辖法院，且不存在或裁或审的冲突约定
+    onMissing: missing
+    risk: low
+    searchHints:
+      keywords: [争议, 仲裁, 诉讼, 管辖, 法院, 仲裁委员会]
+      synonyms: [争议解决, 管辖法院, 仲裁机构, 协商不成]
+      clauseTypes: [dispute]
+      queryFamilies: [keyword, synonym, clause_type]
+    coveragePolicy:
+      minQueryFamilies: 3
+      requireFullScanForMissing: false
+    source: 公开审查清单整理
+    suggestionHint: 建议明确具体的仲裁委员会（如北京仲裁委员会），或约定甲方所在地有管辖权的人民法院。
+
+  - id: governing-law
+    category: governing-law
+    title: 明确约定适用中华人民共和国法律
+    description: 核查合同是否明确约定适用法律，避免跨境或涉外履约时准据法不明。
+    check:
+      type: assertion
+      statement: 合同明确约定适用中华人民共和国法律
+    onMissing: missing
+    risk: low
+    searchHints:
+      keywords: [适用法律, 准据法, 法律适用, 中华人民共和国法律]
+      synonyms: [中国法律, 法律管辖, 解释依据]
+      clauseTypes: [governing-law]
+      queryFamilies: [keyword, synonym, clause_type]
+    coveragePolicy:
+      minQueryFamilies: 3
+      requireFullScanForMissing: false
+    source: 公开审查清单整理
+    suggestionHint: 建议补充：本合同的订立、效力、解释、履行及争议解决均适用中华人民共和国法律。

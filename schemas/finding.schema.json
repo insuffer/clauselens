@@ -1,0 +1,534 @@
+{
+  "$defs": {
+    "CoverageStatus": {
+      "enum": [
+        "sufficient",
+        "partial",
+        "unknown"
+      ],
+      "title": "CoverageStatus",
+      "type": "string"
+    },
+    "CoverageSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/CoverageStatus"
+        },
+        "queryFamilies": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Queryfamilies",
+          "type": "array"
+        },
+        "fullScan": {
+          "default": false,
+          "title": "Fullscan",
+          "type": "boolean"
+        },
+        "candidateCount": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Candidatecount",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "CoverageSummary",
+      "type": "object"
+    },
+    "EvidenceLocation": {
+      "additionalProperties": false,
+      "properties": {
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Page"
+        },
+        "bbox": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bbox"
+        },
+        "blockId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Blockid"
+        }
+      },
+      "title": "EvidenceLocation",
+      "type": "object"
+    },
+    "EvidenceRef": {
+      "additionalProperties": false,
+      "description": "A server-issued evidence handle. Models never write quotes/offsets directly.",
+      "properties": {
+        "handle": {
+          "pattern": "^ev_[0-9a-f]{8}$",
+          "title": "Handle",
+          "type": "string"
+        },
+        "clauseId": {
+          "title": "Clauseid",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/EvidenceRole",
+          "default": "supports"
+        },
+        "normalizedQuote": {
+          "minLength": 1,
+          "title": "Normalizedquote",
+          "type": "string"
+        },
+        "rawQuote": {
+          "minLength": 1,
+          "title": "Rawquote",
+          "type": "string"
+        },
+        "normalizedSpan": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Normalizedspan",
+          "type": "object"
+        },
+        "doclingRefs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Doclingrefs",
+          "type": "array"
+        },
+        "loc": {
+          "$ref": "#/$defs/EvidenceLocation"
+        },
+        "table": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TableEvidence"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "handle",
+        "clauseId",
+        "normalizedQuote",
+        "rawQuote",
+        "normalizedSpan"
+      ],
+      "title": "EvidenceRef",
+      "type": "object"
+    },
+    "EvidenceRole": {
+      "enum": [
+        "supports",
+        "context"
+      ],
+      "title": "EvidenceRole",
+      "type": "string"
+    },
+    "ExcludedCandidate": {
+      "additionalProperties": false,
+      "properties": {
+        "clauseId": {
+          "title": "Clauseid",
+          "type": "string"
+        },
+        "heading": {
+          "default": "",
+          "title": "Heading",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "clauseId",
+        "reason"
+      ],
+      "title": "ExcludedCandidate",
+      "type": "object"
+    },
+    "NegativeEvidence": {
+      "additionalProperties": false,
+      "description": "Evidence that a deterministic candidate set was searched and excluded.\n\nNegative evidence is deliberately separate from `supports` evidence; one can\nnever substitute for the other.",
+      "properties": {
+        "queries": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Queries",
+          "type": "array"
+        },
+        "queryFamilies": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Queryfamilies",
+          "type": "array"
+        },
+        "excluded": {
+          "items": {
+            "$ref": "#/$defs/ExcludedCandidate"
+          },
+          "title": "Excluded",
+          "type": "array"
+        },
+        "fullScan": {
+          "default": false,
+          "title": "Fullscan",
+          "type": "boolean"
+        },
+        "scannedClauseIds": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Scannedclauseids",
+          "type": "array"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "queries",
+        "queryFamilies"
+      ],
+      "title": "NegativeEvidence",
+      "type": "object"
+    },
+    "NumericObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "rawValue": {
+          "title": "Rawvalue",
+          "type": "number"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        },
+        "valueInBase": {
+          "title": "Valueinbase",
+          "type": "number"
+        },
+        "baseUnit": {
+          "title": "Baseunit",
+          "type": "string"
+        },
+        "operator": {
+          "enum": [
+            "<=",
+            "<",
+            ">=",
+            ">",
+            "=="
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "threshold": {
+          "title": "Threshold",
+          "type": "number"
+        },
+        "satisfied": {
+          "title": "Satisfied",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "field",
+        "rawValue",
+        "unit",
+        "valueInBase",
+        "baseUnit",
+        "operator",
+        "threshold",
+        "satisfied"
+      ],
+      "title": "NumericObservation",
+      "type": "object"
+    },
+    "ReasonCode": {
+      "enum": [
+        "manual_only",
+        "insufficient_evidence",
+        "ambiguous_rule",
+        "conflicting_clauses",
+        "verifier_rejected",
+        "critic_downgraded",
+        "critic_failed",
+        "budget_exhausted",
+        "parse_incomplete"
+      ],
+      "title": "ReasonCode",
+      "type": "string"
+    },
+    "RiskLevel": {
+      "enum": [
+        "high",
+        "medium",
+        "low"
+      ],
+      "title": "RiskLevel",
+      "type": "string"
+    },
+    "TableEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "tableRef": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tableref"
+        },
+        "row": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Row"
+        },
+        "column": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Column"
+        },
+        "cellRef": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cellref"
+        }
+      },
+      "title": "TableEvidence",
+      "type": "object"
+    },
+    "Verdict": {
+      "enum": [
+        "ok",
+        "violated",
+        "missing",
+        "needs_human"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    },
+    "VerdictBasis": {
+      "enum": [
+        "present",
+        "missing",
+        "not_applicable"
+      ],
+      "title": "VerdictBasis",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "default": "1.0.0",
+      "title": "Schemaversion",
+      "type": "string"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "ruleId": {
+      "title": "Ruleid",
+      "type": "string"
+    },
+    "ruleTitle": {
+      "title": "Ruletitle",
+      "type": "string"
+    },
+    "category": {
+      "title": "Category",
+      "type": "string"
+    },
+    "checkType": {
+      "enum": [
+        "assertion",
+        "prohibition",
+        "numeric_bound",
+        "manual_only"
+      ],
+      "title": "Checktype",
+      "type": "string"
+    },
+    "verdict": {
+      "$ref": "#/$defs/Verdict"
+    },
+    "risk": {
+      "$ref": "#/$defs/RiskLevel"
+    },
+    "claim": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Claim",
+      "type": "string"
+    },
+    "reasonCode": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ReasonCode"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "explanation": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Explanation"
+    },
+    "basis": {
+      "$ref": "#/$defs/VerdictBasis",
+      "default": "present"
+    },
+    "evidence": {
+      "items": {
+        "$ref": "#/$defs/EvidenceRef"
+      },
+      "title": "Evidence",
+      "type": "array"
+    },
+    "negativeEvidence": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NegativeEvidence"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "coverage": {
+      "$ref": "#/$defs/CoverageSummary"
+    },
+    "numeric": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NumericObservation"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "createdBy": {
+      "default": "model",
+      "enum": [
+        "model",
+        "runtime"
+      ],
+      "title": "Createdby",
+      "type": "string"
+    },
+    "suggestion": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Suggestion"
+    }
+  },
+  "required": [
+    "id",
+    "ruleId",
+    "ruleTitle",
+    "category",
+    "checkType",
+    "verdict",
+    "risk",
+    "claim",
+    "coverage"
+  ],
+  "title": "Finding",
+  "type": "object"
+}

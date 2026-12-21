@@ -1,0 +1,79 @@
+{
+  "$defs": {
+    "ExcludedCandidate": {
+      "additionalProperties": false,
+      "properties": {
+        "clauseId": {
+          "title": "Clauseid",
+          "type": "string"
+        },
+        "heading": {
+          "default": "",
+          "title": "Heading",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "clauseId",
+        "reason"
+      ],
+      "title": "ExcludedCandidate",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Evidence that a deterministic candidate set was searched and excluded.\n\nNegative evidence is deliberately separate from `supports` evidence; one can\nnever substitute for the other.",
+  "properties": {
+    "queries": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Queries",
+      "type": "array"
+    },
+    "queryFamilies": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Queryfamilies",
+      "type": "array"
+    },
+    "excluded": {
+      "items": {
+        "$ref": "#/$defs/ExcludedCandidate"
+      },
+      "title": "Excluded",
+      "type": "array"
+    },
+    "fullScan": {
+      "default": false,
+      "title": "Fullscan",
+      "type": "boolean"
+    },
+    "scannedClauseIds": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Scannedclauseids",
+      "type": "array"
+    },
+    "note": {
+      "default": "",
+      "title": "Note",
+      "type": "string"
+    }
+  },
+  "required": [
+    "queries",
+    "queryFamilies"
+  ],
+  "title": "NegativeEvidence",
+  "type": "object"
+}

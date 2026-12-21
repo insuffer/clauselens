@@ -1,0 +1,45 @@
+[project]
+name = "clauselens"
+version = "0.4.1"
+description = "ClauseLens（条款透镜）— 带证据契约的合同审阅 Runtime 与衡契审查工作台"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn>=0.30",
+  "pydantic>=2.9",
+  "pydantic-ai-slim>=2.83",
+  "pydantic-evals>=2.83",
+  "pydantic-ai-harness>=0.83",
+  "PyYAML>=6.0",
+  "python-multipart>=0.0.9",
+  "python-docx>=1.1",
+  "pymupdf>=1.24",
+  "reportlab>=4.2",
+  "typer>=0.12",
+  "jinja2>=3.1",
+  "jieba>=0.42",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "httpx>=0.27"]
+
+[project.scripts]
+clauselens = "clauselens.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/clauselens"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"

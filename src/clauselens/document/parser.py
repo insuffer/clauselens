@@ -1,0 +1,626 @@
+"""Document parsing with deterministic layout-lite fallbacks.
+
+Parsing order:
+* PDF  -> PyMuPDF text blocks, page provenance (page number + normalised bbox)
+* DOCX -> python-docx paragraphs and tables (no fabricated page numbers)
+* TXT / MD -> paragraph blocks
+
+The parser guards against scanned/encrypted PDFs and produces a clause tree whose
+leaf spans tile ``canonical_text`` without gaps or overlaps.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import re
+import unicodedata
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".txt", ".md", ".markdown"}
+MAX_FILE_BYTES = 50 * 1024 * 1024
+
+_CLAUSE_HEADING_RE = re.compile(
+    r"^\s*第\s*([0-9０-９一二三四五六七八九十百千零〇\.．]+)\s*条(?:\s*[、.．:：\-—·]?\s*(.*))?$"
+)
+_CHAPTER_HEADING_RE = re.compile(
+    r"^\s*第\s*([0-9０-９一二三四五六七八九十百千零〇]+)\s*[章节编部分]\s*(.*)$"
+)
+_CN_NUMERAL_RE = re.compile(r"[一二三四五六七八九十百千零〇]+")
+
+_CN_DIGITS = {"零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+_CN_UNITS = {"十": 10, "百": 100, "千": 1000}
+
+
+class DocumentRejected(ValueError):
+    """Raised when a document cannot be safely parsed (encrypted, scanned, empty)."""
+
+    def __init__(self, message: str, *, code: str = "document_rejected", pages: list[int] | None = None):
+        super().__init__(message)
+        self.code = code
+        self.pages = pages or []
+
+
+@dataclass
+class TextBlock:
+    text: str
+    page: int | None = None
+    bbox: list[float] | None = None
+    block_id: str | None = None
+
+
+@dataclass
+class ClauseNode:
+    id: str
+    heading: str
+    title: str
+    level: int
+    text: str
+    start: int
+    end: int
+    parent_id: str | None = None
+    number: str | None = None
+    indexable: bool = True
+    page_start: int | None = None
+    page_end: int | None = None
+    docling_refs: list[str] = field(default_factory=list)
+    block_ids: list[str] = field(default_factory=list)
+    bbox_start: list[float] | None = None
+
+    @property
+    def clause_label(self) -> str:
+        if self.number:
+            return f"第 {self.number} 条"
+        return self.heading[:18] or self.id
+
+    @property
+    def body_text(self) -> str:
+        """Clause text without the leading heading line."""
+        parts = self.text.split("\n", 1)
+        return parts[1].strip() if len(parts) > 1 else self.text.strip()
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass
+class ParsedContract:
+    filename: str
+    source_format: str
+    sha256: str
+    canonical_text: str
+    clauses: list[ClauseNode]
+    page_count: int | None = None
+    scanned_pages: list[int] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    char_count: int = 0
+    cue_terms: list[str] = field(default_factory=list)
+
+    def leaf_clauses(self) -> list[ClauseNode]:
+        return [c for c in self.clauses if c.indexable]
+
+    def clause(self, clause_id: str) -> ClauseNode | None:
+        for c in self.clauses:
+            if c.id == clause_id:
+                return c
+        return None
+
+    def outline(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "id": c.id,
+                "heading": c.heading,
+                "level": c.level,
+                "chars": c.end - c.start,
+                "pageStart": c.page_start,
+                "pageEnd": c.page_end,
+            }
+            for c in self.leaf_clauses()
+        ]
+
+    def check_coverage(self) -> tuple[bool, list[str]]:
+        """Hard invariant: leaf spans tile canonical_text with no gap or overlap."""
+        leaves = sorted(self.leaf_clauses(), key=lambda c: c.start)
+        errors: list[str] = []
+        if not leaves:
+            return False, ["no leaf clauses"]
+        if leaves[0].start != 0:
+            errors.append(f"first leaf starts at {leaves[0].start}, expected 0")
+        cursor = 0
+        for leaf in leaves:
+            if leaf.start != cursor:
+                kind = "gap" if leaf.start > cursor else "overlap"
+                errors.append(f"{kind} before {leaf.id}: cursor={cursor}, start={leaf.start}")
+            if leaf.end <= leaf.start:
+                errors.append(f"empty span at {leaf.id}")
+            cursor = max(cursor, leaf.end)
+            if self.canonical_text[leaf.start : leaf.end] != leaf.text:
+                errors.append(f"text slice mismatch at {leaf.id}")
+        if cursor != len(self.canonical_text):
+            errors.append(f"last leaf ends at {cursor}, canonical length is {len(self.canonical_text)}")
+        return (not errors), errors
+
+    def to_tree_json(self) -> dict[str, Any]:
+        return {
+            "schemaVersion": "1.0.0",
+            "canonicalLength": len(self.canonical_text),
+            "sourceFormat": self.source_format,
+            "pageCount": self.page_count,
+            "coverageValid": self.check_coverage()[0],
+            "clauses": [c.to_dict() for c in self.clauses],
+        }
+
+
+# ---------------------------------------------------------------------------
+# Text helpers
+# ---------------------------------------------------------------------------
+
+
+def normalize_text(text: str) -> str:
+    """NFKC, unify punctuation, normalise whitespace and de-hyphenate line endings."""
+    if not text:
+        return ""
+    text = unicodedata.normalize("NFKC", text)
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = text.replace("\u200b", "").replace("\ufeff", "").replace("\u00ad", "")
+    text = re.sub(r"[\u2018\u2019\u201a\u201b\u2032]", "'", text)
+    text = re.sub(r"[\u201c\u201d\u201e\u201f\u2033]", '"', text)
+    text = re.sub(r"[\u2013\u2014\u2015]", "-", text)
+    text = text.replace("……", "...")
+    text = re.sub(r"-\n(?=\w)", "", text)  # line-end hyphenation
+    lines = [re.sub(r"[ \t\u3000]+", " ", line).strip() for line in text.split("\n")]
+    lines = [line for line in lines if line]
+    return _restore_cjk_punctuation("\n".join(lines))
+
+
+def _restore_cjk_punctuation(text: str) -> str:
+    """NFKC folds Chinese punctuation to ASCII; restore readable Chinese punctuation."""
+    # Keep decimal points, thousands separators and ratios intact.
+    text = re.sub(r"(?<!\d),(?!\d)|(?<=\d),(?!\d)|(?<!\d),(?=\d)", "，", text)
+    text = text.replace(";", "；")
+    text = re.sub(r"(?<!\d):(?!\d)|(?<=\d):(?!\d)|(?<!\d):(?=\d)", "：", text)
+    text = re.sub(r"\(([^()]*[\u4e00-\u9fff][^()]*)\)", r"（\1）", text)
+    # Parentheses wrapping numbers in a Chinese sentence, e.g. "三十(30)日".
+    text = re.sub(r"(?<=[\u4e00-\u9fff])\(([^()]{1,30})\)", r"（\1）", text)
+    text = re.sub(r"\(([^()]{1,30})\)(?=[\u4e00-\u9fff])", r"（\1）", text)
+    return text
+
+
+def _cn_to_int(raw: str) -> int | None:
+    """Convert Chinese numerals (up to thousands) to integers."""
+    if not raw:
+        return None
+    if raw.isdigit():
+        return int(raw)
+    if not _CN_NUMERAL_RE.fullmatch(raw):
+        return None
+    total = 0
+    section = 0
+    number = 0
+    for char in raw:
+        if char in _CN_DIGITS:
+            number = _CN_DIGITS[char]
+        elif char in _CN_UNITS:
+            unit = _CN_UNITS[char]
+            if number == 0 and unit == 10:
+                number = 1
+            section += number * unit
+            number = 0
+    total += section + number
+    return total
+
+
+def normalize_clause_number(raw: str) -> str:
+    cleaned = raw.replace("．", ".").replace("。", ".").strip()
+    if "." in cleaned:
+        parts = [p for p in cleaned.split(".") if p]
+        normalized_parts = []
+        for part in parts:
+            if part.isdigit():
+                normalized_parts.append(str(int(part)))
+            else:
+                val = _cn_to_int(part)
+                normalized_parts.append(str(val) if val is not None else part)
+        return ".".join(normalized_parts)
+    if cleaned.isdigit():
+        return str(int(cleaned))
+    val = _cn_to_int(cleaned)
+    return str(val) if val is not None else cleaned
+
+
+def _extract_title(rest: str | None, body_lines: list[str]) -> str:
+    candidate = (rest or "").strip()
+    candidate = re.sub(r"^[【\[（(]\s*", "", candidate)
+    candidate = re.sub(r"\s*[】\]）)]$", "", candidate)
+    candidate = candidate.strip(" ：:、.．-")
+    if candidate and len(candidate) <= 24 and "。" not in candidate and "；" not in candidate:
+        return candidate
+    # DOCX/PDF sometimes put "【知识产权归属】" on its own line after the article marker.
+    if body_lines:
+        first = body_lines[0].strip()
+        bracket = re.match(r"^[【\[]\s*([^】\]]{2,20})\s*[】\]]", first)
+        if bracket:
+            return bracket.group(1).strip()
+    return ""
+
+
+# ---------------------------------------------------------------------------
+# Format extractors
+# ---------------------------------------------------------------------------
+
+
+def _extract_pdf(data: bytes) -> tuple[list[TextBlock], int, list[int], list[str]]:
+    try:
+        import pymupdf
+    except Exception as exc:  # pragma: no cover - dependency guard
+        raise DocumentRejected("当前环境缺少 PDF 解析组件，无法读取该文件。", code="parser_unavailable") from exc
+
+    try:
+        doc = pymupdf.open(stream=data, filetype="pdf")
+    except Exception as exc:
+        raise DocumentRejected("PDF 文件已损坏或格式不受支持，无法解析。", code="invalid_pdf") from exc
+
+    if doc.needs_pass:
+        doc.close()
+        raise DocumentRejected("PDF 已加密，无法读取正文。请上传未加密的合同文件。", code="encrypted")
+
+    blocks: list[TextBlock] = []
+    scanned_pages: list[int] = []
+    warnings: list[str] = []
+    page_count = doc.page_count
+    try:
+        for page_index in range(page_count):
+            page = doc.load_page(page_index)
+            page_no = page_index + 1
+            rect = page.rect
+            width = float(rect.width) or 1.0
+            height = float(rect.height) or 1.0
+            raw_blocks = page.get_text("blocks")
+            page_blocks: list[TextBlock] = []
+            page_text = ""
+            for b in raw_blocks:
+                if len(b) < 7 or b[6] != 0:
+                    continue
+                x0, y0, x1, y1, text = b[0], b[1], b[2], b[3], b[4]
+                # PDF text blocks may contain hard line breaks; collapse into a paragraph.
+                lines = [ln.strip() for ln in str(text).splitlines() if ln.strip()]
+                if not lines:
+                    continue
+                joined = "".join(lines) if _mostly_cjk(lines) else " ".join(lines)
+                normalized = normalize_text(joined)
+                if not normalized:
+                    continue
+                page_text += normalized
+                page_blocks.append(
+                    TextBlock(
+                        text=normalized,
+                        page=page_no,
+                        bbox=[
+                            round(max(0.0, min(1.0, float(x0) / width)), 4),
+                            round(max(0.0, min(1.0, float(y0) / height)), 4),
+                            round(max(0.0, min(1.0, float(x1) / width)), 4),
+                            round(max(0.0, min(1.0, float(y1) / height)), 4),
+                        ],
+                        block_id=f"pdf-p{page_no}-b{len(page_blocks)}",
+                    )
+                )
+            density = _text_density(page_text)
+            if density < 50:
+                scanned_pages.append(page_no)
+            page_blocks.sort(key=lambda blk: (round(blk.bbox[1] * 200) if blk.bbox else 0, blk.bbox[0] if blk.bbox else 0))
+            blocks.extend(page_blocks)
+    finally:
+        doc.close()
+
+    if scanned_pages:
+        listed = "、".join(str(p) for p in scanned_pages[:12])
+        suffix = " 等" if len(scanned_pages) > 12 else ""
+        warnings.append(f"检测到疑似扫描页或图片页：第 {listed}{suffix} 页")
+    return blocks, page_count, scanned_pages, warnings
+
+
+def _extract_docx(data: bytes) -> tuple[list[TextBlock], None, list[int], list[str]]:
+    try:
+        from docx import Document
+        from docx.table import Table
+        from docx.text.paragraph import Paragraph
+    except Exception as exc:  # pragma: no cover
+        raise DocumentRejected("当前环境缺少 DOCX 解析组件，无法读取该文件。", code="parser_unavailable") from exc
+
+    try:
+        doc = Document(io.BytesIO(data))
+    except Exception as exc:
+        raise DocumentRejected("DOCX 文件已损坏或格式不受支持，无法解析。", code="invalid_docx") from exc
+
+    blocks: list[TextBlock] = []
+    body = doc.element.body
+    counter = 0
+    for child in body.iterchildren():
+        tag = child.tag.split("}")[-1]
+        if tag == "p":
+            paragraph = Paragraph(child, doc)
+            text = normalize_text(paragraph.text)
+            if text:
+                blocks.append(TextBlock(text=text, block_id=f"docx-p{counter}"))
+                counter += 1
+        elif tag == "tbl":
+            table = Table(child, doc)
+            for row_index, row in enumerate(table.rows):
+                cells = [normalize_text(cell.text).replace("\n", " ") for cell in row.cells]
+                deduped: list[str] = []
+                for cell in cells:
+                    if not deduped or deduped[-1] != cell:
+                        deduped.append(cell)
+                row_text = normalize_text(" | ".join(c for c in deduped if c))
+                if row_text:
+                    blocks.append(TextBlock(text=row_text, block_id=f"docx-t{counter}-r{row_index}"))
+            counter += 1
+    return blocks, None, [], []
+
+
+def _extract_text(data: bytes) -> tuple[list[TextBlock], None, list[int], list[str]]:
+    text: str | None = None
+    for encoding in ("utf-8-sig", "utf-8", "gb18030", "utf-16"):
+        try:
+            text = data.decode(encoding)
+            if text.count("\ufffd") <= 2:
+                break
+        except UnicodeDecodeError:
+            continue
+    if text is None:
+        raise DocumentRejected("无法识别文本编码，请上传 UTF-8 或 GB18030 编码的文本文件。", code="encoding_error")
+
+    blocks: list[TextBlock] = []
+    # Markdown headings and plain lines both become paragraph blocks.
+    for raw_line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        line = re.sub(r"^\s{0,3}#{1,6}\s+", "", raw_line)
+        line = re.sub(r"^\s*[-*+]\s+", "", line)
+        normalized = normalize_text(line)
+        if normalized:
+            blocks.append(TextBlock(text=normalized, block_id=f"txt-p{len(blocks)}"))
+    return blocks, None, [], []
+
+
+def extract_blocks(data: bytes, filename: str) -> tuple[list[TextBlock], int | None, list[int], list[str], str]:
+    suffix = Path(filename).suffix.lower()
+    if suffix == ".pdf":
+        blocks, pages, scanned, warnings = _extract_pdf(data)
+        return blocks, pages, scanned, warnings, "pdf"
+    if suffix == ".docx":
+        blocks, pages, scanned, warnings = _extract_docx(data)
+        return blocks, pages, scanned, warnings, "docx"
+    if suffix in {".txt", ".md", ".markdown"}:
+        blocks, pages, scanned, warnings = _extract_text(data)
+        return blocks, pages, scanned, warnings, suffix.lstrip(".")
+    raise DocumentRejected("仅支持 PDF、DOCX、TXT 与 Markdown 格式的合同文件。", code="unsupported_format")
+
+
+def _mostly_cjk(lines: list[str]) -> bool:
+    joined = "".join(lines)
+    if not joined:
+        return False
+    cjk = sum(1 for ch in joined if "\u4e00" <= ch <= "\u9fff")
+    return cjk >= len(joined) * 0.25
+
+
+def _text_density(text: str) -> int:
+    return sum(1 for ch in text if ch.isalnum() or "\u4e00" <= ch <= "\u9fff")
+
+
+# ---------------------------------------------------------------------------
+# Clause tree assembly
+# ---------------------------------------------------------------------------
+
+
+def _is_clause_heading(text: str) -> re.Match[str] | None:
+    return _CLAUSE_HEADING_RE.match(text)
+
+
+def _is_chapter_heading(text: str) -> re.Match[str] | None:
+    return _CHAPTER_HEADING_RE.match(text)
+
+
+def _blocks_to_clauses(blocks: list[TextBlock], has_clause_headings: bool) -> tuple[str, list[ClauseNode]]:
+    if not blocks:
+        raise DocumentRejected("未能从文档中提取到有效文本，请检查文件内容。", code="empty_document")
+
+    sections: list[list[TextBlock]] = []
+    if has_clause_headings:
+        current: list[TextBlock] = []
+        for block in blocks:
+            if _is_clause_heading(block.text):
+                if current and not all(_is_chapter_heading(b.text) for b in current):
+                    sections.append(current)
+                    current = [block]
+                else:
+                    current.append(block)
+            elif _is_chapter_heading(block.text):
+                if current and not all(_is_chapter_heading(b.text) for b in current):
+                    sections.append(current)
+                    current = [block]
+                else:
+                    current.append(block)
+            else:
+                current.append(block)
+        if current:
+            sections.append(current)
+    else:
+        # No article headings: each paragraph becomes its own indexable leaf so that
+        # retrieval and evidence quoting stay meaningful.
+        sections = [[b] for b in blocks]
+
+    canonical_parts: list[str] = []
+    clauses: list[ClauseNode] = []
+    cursor = 0
+    seen_ids: dict[str, int] = {}
+    auto_index = 0
+    chapter_number: str | None = None
+
+    for section_index, section in enumerate(sections):
+        is_last = section_index == len(sections) - 1
+        section_text = "\n".join(b.text for b in section)
+        if not is_last:
+            section_text += "\n"
+        start = cursor
+        end = start + len(section_text)
+        cursor = end
+        canonical_parts.append(section_text)
+
+        first = section[0].text
+        clause_index = next((i for i, b in enumerate(section) if _is_clause_heading(b.text)), None)
+        clause_match = _is_clause_heading(section[clause_index].text) if clause_index is not None else None
+        chapter_match = _is_chapter_heading(first) if has_clause_headings and clause_match is None else None
+
+        pages = [b.page for b in section if b.page is not None]
+        first_bbox = next((b.bbox for b in section if b.bbox), None)
+        block_ids = [b.block_id for b in section if b.block_id]
+        docling_refs = [f"#/{bid}" if not str(bid).startswith("#/") else str(bid) for bid in block_ids]
+
+        if clause_match:
+            number = normalize_clause_number(clause_match.group(1))
+            body_lines = [b.text for i, b in enumerate(section) if i != clause_index]
+            title = _extract_title(clause_match.group(2), body_lines)
+            clause_id = f"s-{number}"
+            level = len(number.split(".")) if "." in number else 1
+            parent_number = number.rsplit(".", 1)[0] if "." in number else None
+            parent_id = f"s-{parent_number}" if parent_number else None
+            heading = f"第 {number} 条" + (f" {title}" if title else "")
+            if clause_id in seen_ids:
+                seen_ids[clause_id] += 1
+                clause_id = f"{clause_id}-{seen_ids[clause_id]}"
+            else:
+                seen_ids[clause_id] = 1
+        elif chapter_match and len(section) == 1:
+            # Heading-only chapter / pending title section
+            number = normalize_clause_number(chapter_match.group(1))
+            chapter_number = number
+            auto_index += 1
+            clause_id = f"s-chapter-{number}"
+            if clause_id in seen_ids:
+                seen_ids[clause_id] += 1
+                clause_id = f"{clause_id}-{seen_ids[clause_id]}"
+            else:
+                seen_ids[clause_id] = 1
+            number = None
+            level = 1
+            parent_id = None
+            title = chapter_match.group(2).strip()
+            heading = first
+        elif chapter_match:
+            number = normalize_clause_number(chapter_match.group(1))
+            chapter_number = number
+            clause_id = f"s-chapter-{number}"
+            number = None
+            level = 1
+            parent_id = None
+            title = chapter_match.group(2).strip()
+            heading = first
+        elif has_clause_headings and section_index == 0:
+            clause_id = "s-preamble"
+            number = None
+            level = 1
+            parent_id = None
+            title = "合同首部"
+            heading = first[:40]
+        else:
+            auto_index += 1
+            clause_id = f"s-auto-{auto_index}"
+            number = None
+            level = 1
+            parent_id = None
+            # Use the first short line as heading, otherwise synthesize one.
+            if len(first) <= 32 and "。" not in first and "；" not in first:
+                heading = first
+                title = re.sub(r"^[一二三四五六七八九十\d]+[、.．]\s*", "", first)[:20]
+            else:
+                title = re.sub(r"^[一二三四五六七八九十\d]+[、.．]\s*", "", first)[:14]
+                heading = title or f"条款 {auto_index}"
+
+        clause = ClauseNode(
+            id=clause_id,
+            heading=heading,
+            title=title,
+            level=level,
+            text=section_text,
+            start=start,
+            end=end,
+            parent_id=parent_id,
+            number=number,
+            indexable=True,
+            page_start=min(pages) if pages else None,
+            page_end=max(pages) if pages else None,
+            docling_refs=docling_refs,
+            block_ids=[str(b) for b in block_ids],
+            bbox_start=first_bbox,
+        )
+        clauses.append(clause)
+
+    return "".join(canonical_parts), clauses
+
+
+def parse_contract_bytes(data: bytes, filename: str) -> ParsedContract:
+    """Parse raw bytes into a ``ParsedContract`` with coverage invariant enforced."""
+    if len(data) > MAX_FILE_BYTES:
+        raise DocumentRejected("文件超过 50MB 上限，请压缩或拆分后重新上传。", code="too_large")
+    if not data:
+        raise DocumentRejected("上传的文件为空，无法解析。", code="empty_document")
+
+    digest = hashlib.sha256(data).hexdigest()
+    blocks, page_count, scanned_pages, warnings, source_format = extract_blocks(data, filename)
+
+    needs_scanned_guard = bool(scanned_pages and page_count)
+
+    if not blocks:
+        if needs_scanned_guard:
+            listed = "、".join(str(p) for p in scanned_pages[:12])
+            suffix = " 等" if len(scanned_pages) > 12 else ""
+            raise DocumentRejected(
+                f"检测到疑似扫描页或图片页（第 {listed}{suffix} 页，文本密度低于阈值）。"
+                "为避免错误输出“缺失”结论，已拒绝本次审查；请上传文本型 PDF 或 DOCX。",
+                code="scanned_pdf",
+                pages=scanned_pages,
+            )
+        raise DocumentRejected(
+            "未从文档中提取到有效文本，可能是扫描件或空文档。本版本不启用 OCR，请上传文本型文件。",
+            code="empty_document",
+            pages=scanned_pages,
+        )
+
+    # Parse guard: PDF pages with almost no extractable text indicate scans/images.
+    if needs_scanned_guard:
+        listed = "、".join(str(p) for p in scanned_pages[:12])
+        suffix = " 等" if len(scanned_pages) > 12 else ""
+        raise DocumentRejected(
+            f"检测到疑似扫描页或图片页（第 {listed}{suffix} 页，文本密度低于阈值）。"
+            "为避免错误输出“缺失”结论，已拒绝本次审查；请上传文本型 PDF 或 DOCX。",
+            code="scanned_pdf",
+            pages=scanned_pages,
+        )
+
+    has_clause_headings = any(_is_clause_heading(b.text) for b in blocks)
+    canonical_text, clauses = _blocks_to_clauses(blocks, has_clause_headings=has_clause_headings)
+
+    parsed = ParsedContract(
+        filename=Path(filename).name,
+        source_format=source_format,
+        sha256=digest,
+        canonical_text=canonical_text,
+        clauses=clauses,
+        page_count=page_count,
+        scanned_pages=scanned_pages,
+        warnings=warnings,
+        char_count=len(canonical_text),
+    )
+    ok, errors = parsed.check_coverage()
+    if not ok:
+        raise DocumentRejected("条款树覆盖不变量校验失败：" + "；".join(errors[:3]), code="coverage_invariant_failed")
+    return parsed
+
+
+def parse_contract_file(path: str | Path) -> ParsedContract:
+    file_path = Path(path)
+    if not file_path.exists():
+        raise DocumentRejected(f"文件不存在：{file_path}", code="file_not_found")
+    return parse_contract_bytes(file_path.read_bytes(), file_path.name)

@@ -1,0 +1,557 @@
+"""FastAPI application for the 衡契 HENGQI AI workbench.
+
+Run locally:
+    uvicorn clauselens.api:app --reload --port 8000
+or use the built frontend served from ``web/dist`` at http://127.0.0.1:8000/.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import uuid
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote
+
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse, Response
+from pydantic import BaseModel, Field
+
+from . import __version__, reports
+from .document import DocumentRejected, parse_contract_bytes
+from .engine.metadata import extract_contract_metadata
+from .engine.reviewer import review_contract
+from .playbook import load_playbook
+from .schemas import Playbook
+from .seed_data import DEFAULT_SETTINGS
+from .store import ROOT_DIR, Store
+
+DEMO_CODE = "888888"
+MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+
+
+# ---------------------------------------------------------------------------
+# Request models
+# ---------------------------------------------------------------------------
+
+
+class LoginRequest(BaseModel):
+    account: str = Field(min_length=3, max_length=120)
+    password: str = Field(min_length=1, max_length=120)
+
+
+class CodeLoginRequest(BaseModel):
+    account: str = Field(min_length=3, max_length=120)
+    code: str = Field(min_length=4, max_length=8)
+
+
+class SendCodeRequest(BaseModel):
+    account: str = Field(min_length=3, max_length=120)
+
+
+class DemoRequest(BaseModel):
+    name: str = ""
+    company: str = ""
+    phone: str = ""
+    email: str = ""
+    note: str = ""
+
+
+class ForgotRequest(BaseModel):
+    account: str = ""
+
+
+class AdoptRequest(BaseModel):
+    adopted: bool | None = None
+
+
+class ToggleRuleRequest(BaseModel):
+    enabled: bool
+
+
+class NotificationReadRequest(BaseModel):
+    ids: list[str] | None = None
+
+
+def _sanitize_error(exc: Exception) -> str:
+    return re.sub(r"\s+", " ", str(exc)).strip()[:300]
+
+
+def _active_playbook(store: Store) -> Playbook:
+    base = load_playbook()
+    rules_state = {r["id"]: r["enabled"] for r in store.list_rules()}
+    enabled_rules = [r for r in base.rules if rules_state.get(r.id, True)]
+    if not enabled_rules:
+        enabled_rules = base.rules
+    return Playbook(
+        version=base.version,
+        id=base.id,
+        title=base.title,
+        description=base.description,
+        updated_at=base.updated_at,
+        rules=enabled_rules,
+    )
+
+
+def _download_headers(filename: str, disposition: str = "attachment") -> dict[str, str]:
+    ascii_fallback = re.sub(r"[^A-Za-z0-9_.-]", "_", filename) or "download"
+    return {
+        "Content-Disposition": f"{disposition}; filename=\"{ascii_fallback}\"; filename*=UTF-8''{quote(filename)}",
+        "Access-Control-Expose-Headers": "Content-Disposition",
+    }
+
+
+def create_app(data_dir: str | Path | None = None, store: Store | None = None) -> FastAPI:
+    app = FastAPI(
+        title="衡契 HENGQI AI · ClauseLens API",
+        version=__version__,
+        description="合同审阅 Agent 工作台 API：证据句柄、负向证据覆盖、确定性降级与可回链报告。",
+    )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=False,
+        allow_methods=["*"],
+        allow_headers=["*"],
+        expose_headers=["Content-Disposition"],
+    )
+    app.state.store = store or Store(data_dir=data_dir)
+
+    # ------------------------------------------------------------------ deps
+    def get_store(request: Request) -> Store:
+        return request.app.state.store
+
+    def current_token(
+        authorization: str | None = Header(default=None),
+        token: str | None = Query(default=None),
+    ) -> str:
+        if authorization and authorization.lower().startswith("bearer "):
+            return authorization.split(" ", 1)[1].strip()
+        if token:
+            return token
+        raise HTTPException(status_code=401, detail="未登录或登录已过期，请重新登录。")
+
+    def current_user(
+        token: str = Depends(current_token),
+        store: Store = Depends(get_store),
+    ) -> dict[str, Any]:
+        user = store.get_user_by_token(token)
+        if user is None:
+            raise HTTPException(status_code=401, detail="登录状态已失效，请重新登录。")
+        return user
+
+    # ------------------------------------------------------------------ meta
+    @app.get("/api/health")
+    def health(store: Store = Depends(get_store)) -> dict[str, Any]:
+        return {
+            "status": "ok",
+            "service": "hengqi-api",
+            "version": __version__,
+            "engine": "clause-lens-deterministic-v0.4.1",
+            "playbook": "vendor-purchase-cn",
+            "contracts": len(store.list_contracts()),
+        }
+
+    # ------------------------------------------------------------------ auth
+    @app.post("/api/auth/login")
+    def login(payload: LoginRequest, store: Store = Depends(get_store)) -> dict[str, Any]:
+        user = store.verify_login(payload.account.strip(), payload.password)
+        if user is None:
+            raise HTTPException(status_code=401, detail="邮箱/手机号或密码不正确。演示账号：lin.zhiyuan@xinghe-tech.cn / hengqi2025")
+        token = store.create_session(user["id"])
+        return {"token": token, "user": store.serialize_user(user)}
+
+    @app.post("/api/auth/send-code")
+    def send_code(payload: SendCodeRequest, store: Store = Depends(get_store)) -> dict[str, Any]:
+        user = store.get_user_for_login(payload.account.strip())
+        if user is None:
+            raise HTTPException(status_code=404, detail="该邮箱/手机号尚未注册企业账号。")
+        return {"ok": True, "message": f"验证码已发送（演示环境验证码：{DEMO_CODE}）", "demoCode": DEMO_CODE}
+
+    @app.post("/api/auth/login-code")
+    def login_code(payload: CodeLoginRequest, store: Store = Depends(get_store)) -> dict[str, Any]:
+        user = store.get_user_for_login(payload.account.strip())
+        if user is None:
+            raise HTTPException(status_code=401, detail="该邮箱/手机号尚未注册企业账号。")
+        if payload.code.strip() != DEMO_CODE:
+            raise HTTPException(status_code=401, detail=f"验证码不正确，演示环境请输入 {DEMO_CODE}。")
+        token = store.create_session(user["id"])
+        return {"token": token, "user": store.serialize_user(user)}
+
+    @app.post("/api/auth/logout")
+    def logout(token: str = Depends(current_token), store: Store = Depends(get_store)) -> dict[str, Any]:
+        store.delete_session(token)
+        return {"ok": True}
+
+    @app.get("/api/auth/me")
+    def me(user: dict[str, Any] = Depends(current_user), store: Store = Depends(get_store)) -> dict[str, Any]:
+        return {"user": store.serialize_user(user)}
+
+    @app.post("/api/auth/demo-request")
+    def demo_request(payload: DemoRequest) -> dict[str, Any]:
+        if not payload.name.strip() or not (payload.phone.strip() or payload.email.strip()):
+            raise HTTPException(status_code=422, detail="请填写联系人姓名以及手机号或邮箱。")
+        return {
+            "ok": True,
+            "message": "预约信息已提交，产品顾问将在 1 个工作日内与您联系。",
+        }
+
+    @app.post("/api/auth/forgot")
+    def forgot(payload: ForgotRequest, store: Store = Depends(get_store)) -> dict[str, Any]:
+        account = payload.account.strip()
+        if account and store.get_user_for_login(account) is None:
+            # Do not reveal whether the account exists; return a generic demo message.
+            return {"ok": True, "message": "若该账号已注册，重置链接已发送至绑定邮箱（演示环境不会真实发送邮件）。"}
+        return {"ok": True, "message": "重置链接已发送至绑定邮箱（演示环境不会真实发送邮件）。"}
+
+    # ------------------------------------------------------------- dashboard
+    @app.get("/api/dashboard")
+    def dashboard(user: dict[str, Any] = Depends(current_user), store: Store = Depends(get_store)) -> dict[str, Any]:
+        data = store.dashboard(user["name"])
+        data["user"] = store.serialize_user(user)
+        return data
+
+    # ------------------------------------------------------------- contracts
+    @app.get("/api/contracts")
+    def contracts(
+        q: str | None = Query(default=None),
+        risk: str | None = Query(default=None),
+        status: str | None = Query(default=None),
+        user: dict[str, Any] = Depends(current_user),
+        store: Store = Depends(get_store),
+    ) -> dict[str, Any]:
+        items = store.list_contracts(query=q, risk=risk, status=status)
+        return {"items": items, "total": len(items)}
+
+    @app.get("/api/contracts/{contract_id}")
+    def contract_detail(
+        contract_id: str,
+        user: dict[str, Any] = Depends(current_user),
+        store: Store = Depends(get_store),
+    ) -> dict[str, Any]:
+        detail = store.get_contract(contract_id)
+        if detail is None:
+            raise HTTPException(status_code=404, detail="未找到该合同或审查任务。")
+        return detail
+
+    @app.post("/api/contracts/{contract_id}/suggestions/{suggestion_id}/adopt")
+    def adopt_suggestion(
+        contract_id: str,
+        suggestion_id: str,
+        payload: AdoptRequest | None = None,
+        user: dict[str, Any] = Depends(current_user),
+        store: Store = Depends(get_store),
+    ) -> dict[str, Any]:
+        result = store.adopt_suggestion(contract_id, suggestion_id, payload.adopted if payload else None)
+        if result is None:
+            raise HTTPException(status_code=404, detail="未找到该合同或修改建议。")
+        return result
+
+    @app.post("/api/reviews")
+    async def create_review(
+        file: UploadFile | None = File(default=None),
+        text: str | None = Form(default=None),
+        title: str | None = Form(default=None),
+        counterparty: str | None = Form(default=None),
+        contract_type: str | None = Form(default=None, alias="type"),
+        user: dict[str, Any] = Depends(current_user),
+        store: Store = Depends(get_store),
+    ) -> dict[str, Any]:
+        if file is None and not (text and text.strip()):
+            raise HTTPException(status_code=422, detail="请上传合同文件（PDF/DOCX/TXT）或粘贴合同正文。")
+
+        display_filename: str
+        saved_path: str | None = None
+        if file is not None:
+            original_name = file.filename or "合同文件"
+            suffix = Path(original_name).suffix.lower()
+            if suffix not in {".pdf", ".docx", ".txt", ".md", ".markdown"}:
+                raise HTTPException(
+                    status_code=422,
+                    detail="仅支持 PDF、DOCX、TXT、Markdown 格式的合同文件（不支持旧版 .doc、图片或压缩包）。",
+                )
+            data = await file.read()
+            if len(data) > MAX_UPLOAD_BYTES:
+                raise HTTPException(status_code=413, detail="文件超过 50MB 上限，请压缩或拆分后重新上传。")
+            display_filename = Path(original_name).name
+            stored_name = f"{uuid.uuid4().hex[:12]}{suffix}"
+            saved_file = store.uploads_dir / stored_name
+            saved_file.write_bytes(data)
+            saved_path = str(saved_file)
+        else:
+            body = (text or "").strip()
+            if len(body) < 20:
+                raise HTTPException(status_code=422, detail="合同正文过短，请至少粘贴 20 个字符的合同文本。")
+            if len(body.encode("utf-8")) > MAX_UPLOAD_BYTES:
+                raise HTTPException(status_code=413, detail="文本超过 50MB 上限。")
+            data = body.encode("utf-8")
+            display_filename = f"{(title or '粘贴文本').strip()[:40] or '粘贴文本'}.txt"
+            saved_file = store.uploads_dir / f"{uuid.uuid4().hex[:12]}.txt"
+            saved_file.write_bytes(data)
+            saved_path = str(saved_file)
+
+        try:
+            parsed = parse_contract_bytes(data, display_filename)
+        except DocumentRejected as exc:
+            raise HTTPException(status_code=400, detail={"code": exc.code, "message": str(exc), "pages": exc.pages}) from exc
+        except Exception as exc:  # pragma: no cover - defensive
+            raise HTTPException(status_code=400, detail=f"文档解析失败：{_sanitize_error(exc)}") from exc
+
+        playbook = _active_playbook(store)
+        try:
+            outcome = review_contract(
+                parsed,
+                playbook,
+                handle_seed=hashlib.sha256(data).hexdigest()[:12],
+            )
+        except Exception as exc:  # pragma: no cover - engine bug guard
+            raise HTTPException(status_code=500, detail=f"审查引擎执行失败：{_sanitize_error(exc)}") from exc
+
+        metadata = extract_contract_metadata(
+            parsed.canonical_text,
+            filename=display_filename,
+            title_hint=title,
+            counterparty_hint=counterparty,
+            type_hint=contract_type,
+        )
+        metadata["clauseCount"] = len(parsed.leaf_clauses())
+        detail = store.create_review_contract(
+            outcome=outcome,
+            metadata=metadata,
+            raw_text=parsed.canonical_text,
+            filename=display_filename,
+            file_path=saved_path,
+            source="粘贴文本" if file is None else "上传合同",
+            playbook=playbook,
+        )
+        return {
+            "contract": detail,
+            "elapsedMs": outcome.elapsed_ms,
+            "message": f"审查完成：共执行 {len(outcome.findings)} 条规则，识别 {len(outcome.risks)} 项风险条款。",
+        }
+
+    # ------------------------------------------------------------------ tasks
+    @app.get("/api/tasks")
+    def tasks(
+        q: str | None = Query(default=None),
+        status: str | None = Query(default=None),
+        risk: str | None = Query(default=None),
+        user: dict[str, Any] = Depends(current_user),
+        store: Store = Depends(get_store),
+    ) -> dict[str, Any]:
+        items = store.list_tasks(query=q, status=status, risk=risk)
+        return {"items": items, "total": len(items)}
+
+    # -------------------------------------------------------------- templates
+    @app.get("/api/templates")
+    def templates(user: dict[str, Any] = Depends(current_user), store: Store = Depends(get_store)) -> dict[str, Any]:
+        items = store.list_templates()
+        return {"items": items, "total": len(items)}
+
+    # ------------------------------------------------------------------ rules
+    @app.get("/api/rules")
+    def rules(user: dict[str, Any] = Depends(current_user), store: Store = Depends(get_store)) -> dict[str, Any]:
+        playbook = load_playbook()
+        items = store.list_rules()
+        return {"items": items, "total": len(items), "playbookId": playbook.id, "playbookTitle": playbook.title, "sha256": playbook.sha256(), "updatedAt": playbook.updated_at}
+
+    @app.put("/api/rules/{rule_id}")
+    def toggle_rule(
+        rule_id: str,
+        payload: ToggleRuleRequest,
+        user: dict[str, Any] = Depends(current_user),
+        store: Store = Depends(get_store),
+    ) -> dict[str, Any]:
+        updated = store.toggle_rule(rule_id, payload.enabled)
+        if updated is None:
+            raise HTTPException(status_code=404, detail="未找到该审查规则。")
+        return {"rule": updated}
+
+    # ---------------------------------------------------------------- reports
+    @app.get("/api/reports")
+    def reports_list(
+        risk: str | None = Query(default=None),
+        q: str | None = Query(default=None),
+        user: dict[str, Any] = Depends(current_user),
+        store: Store = Depends(get_store),
+    ) -> dict[str, Any]:
+        items = store.list_reports(risk=risk, query=q)
+        return {"items": items, "total": len(items)}
+
+    @app.post("/api/contracts/{contract_id}/report")
+    def generate_report(
+        contract_id: str,
+        user: dict[str, Any] = Depends(current_user),
+        store: Store = Depends(get_store),
+    ) -> dict[str, Any]:
+        try:
+            report = store.ensure_report(contract_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="未找到该合同，无法生成报告。") from exc
+        return {"report": report, "message": "审查报告已生成，可导出 PDF / Word / HTML。"}
+
+    @app.post("/api/reports/{report_id}/confirm")
+    def confirm_report(
+        report_id: str,
+        user: dict[str, Any] = Depends(current_user),
+        store: Store = Depends(get_store),
+    ) -> dict[str, Any]:
+        report = store.confirm_report(report_id)
+        if report is None:
+            raise HTTPException(status_code=404, detail="未找到该审查报告。")
+        return {"report": report}
+
+    @app.get("/api/reports/{report_id}/download")
+    def download_report(
+        report_id: str,
+        format: str = Query(default="pdf", pattern="^(pdf|word|docx|html)$"),
+        user: dict[str, Any] = Depends(current_user),
+        store: Store = Depends(get_store),
+    ) -> Response:
+        report = store.get_report(report_id)
+        if report is None:
+            raise HTTPException(status_code=404, detail="未找到该审查报告。")
+        detail = store.get_contract(report["contractId"])
+        if detail is None:
+            raise HTTPException(status_code=404, detail="报告关联的合同不存在。")
+        safe_title = re.sub(r"[\\/:*?\"<>|]", "_", detail["title"])
+        if format == "pdf":
+            data = reports.render_report_pdf(detail)
+            filename = f"{safe_title}_审查报告.pdf"
+            media = "application/pdf"
+        elif format in {"word", "docx"}:
+            data = reports.render_report_docx(detail)
+            filename = f"{safe_title}_审查报告.docx"
+            media = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        else:
+            data = reports.render_report_html(detail).encode("utf-8")
+            filename = f"{safe_title}_审查报告.html"
+            media = "text/html; charset=utf-8"
+        return Response(content=data, media_type=media, headers=_download_headers(filename))
+
+    @app.get("/api/contracts/{contract_id}/download")
+    def download_contract(
+        contract_id: str,
+        format: str = Query(default="word", pattern="^(word|docx|txt|original)$"),
+        user: dict[str, Any] = Depends(current_user),
+        store: Store = Depends(get_store),
+    ) -> Response:
+        detail = store.get_contract(contract_id)
+        source = store.get_contract_source(contract_id)
+        if detail is None or source is None:
+            raise HTTPException(status_code=404, detail="未找到该合同文件。")
+        raw_text = source.get("raw_text") or ""
+        safe_title = re.sub(r"[\\/:*?\"<>|]", "_", detail["title"])
+        file_path = source.get("file_path")
+        original_name = source.get("filename") or f"{safe_title}.txt"
+        original_suffix = Path(original_name).suffix.lower()
+
+        if format == "original" and file_path and Path(file_path).is_file():
+            data = Path(file_path).read_bytes()
+            media = {
+                ".pdf": "application/pdf",
+                ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                ".txt": "text/plain; charset=utf-8",
+                ".md": "text/markdown; charset=utf-8",
+            }.get(original_suffix, "application/octet-stream")
+            return Response(content=data, media_type=media, headers=_download_headers(original_name))
+
+        if format in {"word", "docx"}:
+            data = reports.render_contract_docx(detail["title"], raw_text)
+            filename = f"{safe_title}.docx"
+            media = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            return Response(content=data, media_type=media, headers=_download_headers(filename))
+
+        if format == "txt":
+            data = reports.render_contract_text(detail["title"], raw_text, detail["code"])
+            return Response(content=data, media_type="text/plain; charset=utf-8", headers=_download_headers(f"{safe_title}.txt"))
+
+        # original requested but no stored file (seeded contracts): return generated DOCX
+        data = reports.render_contract_docx(detail["title"], raw_text)
+        return Response(
+            content=data,
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers=_download_headers(f"{safe_title}.docx"),
+        )
+
+    # ---------------------------------------------------------- notifications
+    @app.get("/api/notifications")
+    def notifications(user: dict[str, Any] = Depends(current_user), store: Store = Depends(get_store)) -> dict[str, Any]:
+        items = store.list_notifications()
+        return {"items": items, "unread": sum(1 for n in items if not n["read"])}
+
+    @app.post("/api/notifications/read")
+    def read_notifications(
+        payload: NotificationReadRequest | None = None,
+        user: dict[str, Any] = Depends(current_user),
+        store: Store = Depends(get_store),
+    ) -> dict[str, Any]:
+        store.mark_notifications_read(payload.ids if payload else None)
+        items = store.list_notifications()
+        return {"items": items, "unread": sum(1 for n in items if not n["read"])}
+
+    # --------------------------------------------------------------- settings
+    @app.get("/api/settings")
+    def get_settings(user: dict[str, Any] = Depends(current_user), store: Store = Depends(get_store)) -> dict[str, Any]:
+        return {"settings": store.get_settings(), "user": store.serialize_user(user), "defaults": DEFAULT_SETTINGS}
+
+    @app.put("/api/settings")
+    def update_settings(
+        payload: dict[str, Any],
+        user: dict[str, Any] = Depends(current_user),
+        store: Store = Depends(get_store),
+    ) -> dict[str, Any]:
+        settings = store.update_settings(payload or {})
+        return {"settings": settings, "message": "设置已保存。"}
+
+    # ----------------------------------------------------------------- search
+    @app.get("/api/search")
+    def search(
+        q: str = Query(default="", max_length=120),
+        user: dict[str, Any] = Depends(current_user),
+        store: Store = Depends(get_store),
+    ) -> dict[str, Any]:
+        return store.search(q, limit=6)
+
+    # ------------------------------------------------------ serve frontend SPA
+    dist_dir = Path(os.environ.get("HENGQI_WEB_DIST") or (ROOT_DIR / "web" / "dist"))
+    if dist_dir.exists():
+        app.state.dist_dir = dist_dir
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        def spa(full_path: str) -> Response:
+            if full_path.startswith("api/") or full_path == "api":
+                return JSONResponse(status_code=404, content={"detail": "接口不存在。"})
+            base = (dist_dir / full_path).resolve()
+            if full_path and base.is_file() and str(base).startswith(str(dist_dir.resolve())):
+                return FileResponse(base)
+            index_file = dist_dir / "index.html"
+            if index_file.exists():
+                return FileResponse(index_file)
+            return JSONResponse(status_code=404, content={"detail": "前端尚未构建，请运行 npm run build。"})
+    else:
+        @app.get("/", include_in_schema=False)
+        def root_hint() -> dict[str, Any]:
+            return {
+                "service": "衡契 HENGQI AI · ClauseLens API",
+                "docs": "/docs",
+                "hint": "前端尚未构建。开发模式请运行 cd web && npm run dev（http://127.0.0.1:5173）。",
+            }
+
+    return app
+
+
+app = create_app()
+
+
+def run() -> None:  # pragma: no cover
+    import uvicorn
+
+    uvicorn.run("clauselens.api:app", host="127.0.0.1", port=int(os.environ.get("PORT", "8000")), reload=False)
+
+
+if __name__ == "__main__":  # pragma: no cover
+    run()

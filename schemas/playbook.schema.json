@@ -1,0 +1,346 @@
+{
+  "$defs": {
+    "AssertionCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "assertion",
+          "default": "assertion",
+          "title": "Type",
+          "type": "string"
+        },
+        "statement": {
+          "minLength": 4,
+          "title": "Statement",
+          "type": "string"
+        }
+      },
+      "required": [
+        "statement"
+      ],
+      "title": "AssertionCheck",
+      "type": "object"
+    },
+    "CoveragePolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "minQueryFamilies": {
+          "default": 3,
+          "minimum": 1,
+          "title": "Minqueryfamilies",
+          "type": "integer"
+        },
+        "requireFullScanForMissing": {
+          "default": false,
+          "title": "Requirefullscanformissing",
+          "type": "boolean"
+        }
+      },
+      "title": "CoveragePolicy",
+      "type": "object"
+    },
+    "ManualOnlyCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "manual_only",
+          "default": "manual_only",
+          "title": "Type",
+          "type": "string"
+        },
+        "statement": {
+          "minLength": 4,
+          "title": "Statement",
+          "type": "string"
+        }
+      },
+      "required": [
+        "statement"
+      ],
+      "title": "ManualOnlyCheck",
+      "type": "object"
+    },
+    "NumericBoundCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "numeric_bound",
+          "default": "numeric_bound",
+          "title": "Type",
+          "type": "string"
+        },
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        },
+        "op": {
+          "enum": [
+            "<=",
+            "<",
+            ">=",
+            ">",
+            "=="
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "field",
+        "unit",
+        "op",
+        "value"
+      ],
+      "title": "NumericBoundCheck",
+      "type": "object"
+    },
+    "ProhibitionCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "prohibition",
+          "default": "prohibition",
+          "title": "Type",
+          "type": "string"
+        },
+        "statement": {
+          "minLength": 4,
+          "title": "Statement",
+          "type": "string"
+        }
+      },
+      "required": [
+        "statement"
+      ],
+      "title": "ProhibitionCheck",
+      "type": "object"
+    },
+    "RiskLevel": {
+      "enum": [
+        "high",
+        "medium",
+        "low"
+      ],
+      "title": "RiskLevel",
+      "type": "string"
+    },
+    "Rule": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{2,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "category": {
+          "title": "Category",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 80,
+          "minLength": 2,
+          "title": "Title",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "check": {
+          "discriminator": {
+            "mapping": {
+              "assertion": "#/$defs/AssertionCheck",
+              "manual_only": "#/$defs/ManualOnlyCheck",
+              "numeric_bound": "#/$defs/NumericBoundCheck",
+              "prohibition": "#/$defs/ProhibitionCheck"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/NumericBoundCheck"
+            },
+            {
+              "$ref": "#/$defs/AssertionCheck"
+            },
+            {
+              "$ref": "#/$defs/ProhibitionCheck"
+            },
+            {
+              "$ref": "#/$defs/ManualOnlyCheck"
+            }
+          ],
+          "title": "Check"
+        },
+        "onMissing": {
+          "anyOf": [
+            {
+              "enum": [
+                "missing",
+                "violated"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Onmissing"
+        },
+        "risk": {
+          "$ref": "#/$defs/RiskLevel"
+        },
+        "searchHints": {
+          "$ref": "#/$defs/SearchHints"
+        },
+        "coveragePolicy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CoveragePolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "source": {
+          "default": "公开审查清单整理",
+          "title": "Source",
+          "type": "string"
+        },
+        "suggestionHint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Suggestionhint"
+        },
+        "clauseType": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clausetype"
+        }
+      },
+      "required": [
+        "id",
+        "category",
+        "title",
+        "check",
+        "risk",
+        "searchHints"
+      ],
+      "title": "Rule",
+      "type": "object"
+    },
+    "SearchHints": {
+      "additionalProperties": false,
+      "properties": {
+        "keywords": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Keywords",
+          "type": "array"
+        },
+        "synonyms": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Synonyms",
+          "type": "array"
+        },
+        "clauseTypes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Clausetypes",
+          "type": "array"
+        },
+        "queryFamilies": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Queryfamilies",
+          "type": "array"
+        }
+      },
+      "required": [
+        "keywords"
+      ],
+      "title": "SearchHints",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "description": {
+      "default": "",
+      "title": "Description",
+      "type": "string"
+    },
+    "updatedAt": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Updatedat"
+    },
+    "rules": {
+      "items": {
+        "$ref": "#/$defs/Rule"
+      },
+      "minItems": 1,
+      "title": "Rules",
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "rules"
+  ],
+  "title": "Playbook",
+  "type": "object"
+}

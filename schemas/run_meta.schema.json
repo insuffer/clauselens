@@ -1,0 +1,124 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "default": "1.0.0",
+      "title": "Schemaversion",
+      "type": "string"
+    },
+    "runId": {
+      "title": "Runid",
+      "type": "string"
+    },
+    "createdAt": {
+      "title": "Createdat",
+      "type": "string"
+    },
+    "codeVersion": {
+      "default": "0.4.1",
+      "title": "Codeversion",
+      "type": "string"
+    },
+    "engineMode": {
+      "default": "deterministic",
+      "enum": [
+        "deterministic",
+        "agent",
+        "replay"
+      ],
+      "title": "Enginemode",
+      "type": "string"
+    },
+    "documentSha256": {
+      "default": "",
+      "title": "Documentsha256",
+      "type": "string"
+    },
+    "playbookId": {
+      "title": "Playbookid",
+      "type": "string"
+    },
+    "playbookSha256": {
+      "title": "Playbooksha256",
+      "type": "string"
+    },
+    "promptSha256": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Promptsha256"
+    },
+    "model": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Model"
+    },
+    "modelSettings": {
+      "additionalProperties": true,
+      "title": "Modelsettings",
+      "type": "object"
+    },
+    "budget": {
+      "additionalProperties": true,
+      "title": "Budget",
+      "type": "object"
+    },
+    "usage": {
+      "additionalProperties": true,
+      "title": "Usage",
+      "type": "object"
+    },
+    "exitCode": {
+      "default": 0,
+      "title": "Exitcode",
+      "type": "integer"
+    },
+    "incomplete": {
+      "default": false,
+      "title": "Incomplete",
+      "type": "boolean"
+    },
+    "ruleCount": {
+      "default": 0,
+      "title": "Rulecount",
+      "type": "integer"
+    },
+    "findingCount": {
+      "default": 0,
+      "title": "Findingcount",
+      "type": "integer"
+    },
+    "elapsedMs": {
+      "default": 0,
+      "title": "Elapsedms",
+      "type": "integer"
+    },
+    "packages": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Packages",
+      "type": "object"
+    }
+  },
+  "required": [
+    "runId",
+    "playbookId",
+    "playbookSha256"
+  ],
+  "title": "RunMeta",
+  "type": "object"
+}
