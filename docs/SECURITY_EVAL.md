@@ -80,10 +80,10 @@ PDF 隐藏文字变体暴露出确定性引擎在"标题与正文在同一行且
 
 ## 5. 尚未完成（如实列出）
 
-- **B0 / B1 / B2a / B2 真实模型消融矩阵**：已完成（3 合成 dev 合同 × `repeat=3`，同模型）；真实 Critic 90 请求：89 uphold / 1 downgrade / 0 failed；B2 相对 B2a 无 Precision/F1/准确率增益且成本更高 → Critic 不进入默认路径并建议移除。结果与 4 行表见 [`docs/ABLATION.md`](./ABLATION.md)。
+- **B0 / B1 / B2a / B2 真实模型消融矩阵**：已完成（3 合成 dev 合同 × `repeat=3`，同模型）；重复 supporting handle 修复后 B2a/B2 已重跑（`a717773`，B0/B1 复用）：可核验引文 100%、逐条不变量 100%。重跑 Critic 90 请求全部 `uphold`（0 downgrade / 0 failed，零干预），B2 相对 B2a 无 Precision/F1 增益、VerdictAcc +1.1pp 属主 Agent run 波动（CI 重叠）且成本 +102 请求；首轮另有 1 次误降级。两轮结论一致 → Critic 不进入默认路径并建议移除。结果与 4 行表见 [`docs/ABLATION.md`](./ABLATION.md)。
 - **真实模型注入配对实验（全量）**：已完成 4 个模式（`off/report/block/report-tier2`）在 2 个 base、8 个 base×模板组合子集上的真实模型实验（44 次合同运行，1,433 请求 / 1,502 工具尝试，5,703,613 输入 / 298,431 输出 tokens）；**全量 60+ 变体仍未运行**（约 2,600+ 请求/模式），`footer`/PDF 隐藏文字变体的真实模型运行也未做。子集结果、命中率、`block` 消融与边界见 [`docs/INJECTION_LIVE.md`](./INJECTION_LIVE.md)。
 - **PromptInjectionDefender 遥测与 Tier-2**：已接入 `report/report-tier2/block/block-tier2`；真实子集中 Tier-1 命中 5/8、Tier-2 命中 7/8（增量仅 `early_stop`，`injection_as_claim` 两档均漏检），12 次 clean 0 命中（其中 9 次挂 defender）；`block` 未降低该子集 ASR（1/8→1/8），请求 341→371、工具 365→397、输入 tokens +12.2%，vendor 非目标 verdict 变化 0→2 次；**尚未跑 `block-tier2` 真实模型消融**，也尚未用大规模重复估计命中率/误报率/ASR 置信区间。
 - **中文注入**：Tier-1/Tier-2 对纯中文指令命中弱（本地探测 Tier-2 分值约 0.05–0.15）；当前模板加入英文短语后 Tier-2 才高置信命中，中文语料校准/微调与中文模板实测仍是缺口。
 - **Critic 消融后的移除**：本轮只做出决定并保持默认关闭；代码层面的 Critic 模块/入口移除或改造尚未执行。
 - **真实人工标注 holdout / CUAD 抽取层 / EVAL.md 最终版**：仍缺；当前评测集只有 3 份合成 dev 合同 + 注入用 5 份合成基础合同。
-- 真实模型 Critic 单次验证：`runs/agent-live-0006-critic/`（OpenCode Go `deepseek-v4.1-flash`，`review --mode agent --critic --save-messages`）——主 Agent 10/10 规则闭合、Critic **10 uphold / 0 downgrade / 0 failed**；`model_requests=57`（含 `critic_requests=10`，输入/输出总 tokens 233,947 / 15,649，其中 Critic 13,235 / 3,536），耗时 164.9 秒，`messages.json` 10 条规则均含 `criticMessages`，`replay` 字节级一致。该次只验证真实模型 Critic 调用/OutputGuardrail/工件链路；真实模型的 1 次 downgrade 见 `docs/ABLATION.md`（误降级正确 finding）。
+- 真实模型 Critic 单次验证：`runs/agent-live-0006-critic/`（OpenCode Go `deepseek-v4.1-flash`，`review --mode agent --critic --save-messages`）——主 Agent 10/10 规则闭合、Critic **10 uphold / 0 downgrade / 0 failed**；`model_requests=57`（含 `critic_requests=10`，输入/输出总 tokens 233,947 / 15,649，其中 Critic 13,235 / 3,536），耗时 164.9 秒，`messages.json` 10 条规则均含 `criticMessages`，`replay` 字节级一致。该次只验证真实模型 Critic 调用/OutputGuardrail/工件链路；真实模型的 1 次 downgrade 见 `docs/ABLATION.md`（首轮误降级正确 finding；修复重复句柄后的重跑中 Critic 90/90 uphold、零干预）。

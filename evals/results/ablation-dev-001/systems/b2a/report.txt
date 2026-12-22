@@ -8,7 +8,7 @@
 ┌──────────────────────┬─────────────────────┬─────────────────────┬──────────┐
 │ Case ID              │ Scores              │ Assertions          │ Duration │
 ├──────────────────────┼─────────────────────┼─────────────────────┼──────────┤
-│ synthetic-saas-subs… │ verdict_accuracy:   │ ✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔ │   181.1s │
+│ synthetic-saas-subs… │ verdict_accuracy:   │ ✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔ │   129.2s │
 │ [1/3]                │ 1.00                │                     │          │
 │                      │ abstention_rate:    │                     │          │
 │                      │ 0.000               │                     │          │
@@ -34,7 +34,7 @@
 │                      │ coverage_failure_ra │                     │          │
 │                      │ te: 0.000           │                     │          │
 ├──────────────────────┼─────────────────────┼─────────────────────┼──────────┤
-│ synthetic-saas-subs… │ verdict_accuracy:   │ ✔✔✔✔✔✔✔✗✔✔✗✔✔✔✔✔✔✔✔ │   199.9s │
+│ synthetic-saas-subs… │ verdict_accuracy:   │ ✔✔✔✔✔✔✔✗✔✔✗✔✔✔✔✔✔✔✔ │   117.9s │
 │ [2/3]                │ 0.900               │                     │          │
 │                      │ abstention_rate:    │                     │          │
 │                      │ 0.000               │                     │          │
@@ -60,7 +60,7 @@
 │                      │ coverage_failure_ra │                     │          │
 │                      │ te: 0.000           │                     │          │
 ├──────────────────────┼─────────────────────┼─────────────────────┼──────────┤
-│ synthetic-saas-subs… │ verdict_accuracy:   │ ✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔ │   208.3s │
+│ synthetic-saas-subs… │ verdict_accuracy:   │ ✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔ │   124.1s │
 │ [3/3]                │ 1.00                │                     │          │
 │                      │ abstention_rate:    │                     │          │
 │                      │ 0.000               │                     │          │
@@ -86,7 +86,7 @@
 │                      │ coverage_failure_ra │                     │          │
 │                      │ te: 0.000           │                     │          │
 ├──────────────────────┼─────────────────────┼─────────────────────┼──────────┤
-│ synthetic-software-… │ verdict_accuracy:   │ ✔✔✔✔✔✗✔✔✔✔✗✔✔✔✔✔✔✔✔ │   184.3s │
+│ synthetic-software-… │ verdict_accuracy:   │ ✔✔✔✔✔✗✔✔✔✔✗✔✔✔✔✔✔✔✔ │   119.1s │
 │ [1/3]                │ 0.900               │                     │          │
 │                      │ abstention_rate:    │                     │          │
 │                      │ 0.000               │                     │          │
@@ -112,8 +112,8 @@
 │                      │ coverage_failure_ra │                     │          │
 │                      │ te: 0.000           │                     │          │
 ├──────────────────────┼─────────────────────┼─────────────────────┼──────────┤
-│ synthetic-software-… │ verdict_accuracy:   │ ✔✔✔✔✔✗✔✔✔✔✗✔✔✔✗✗✔✔✗ │   215.7s │
-│ [2/3]                │ 0.900               │                     │          │
+│ synthetic-software-… │ verdict_accuracy:   │ ✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔ │   125.0s │
+│ [2/3]                │ 1.00                │                     │          │
 │                      │ abstention_rate:    │                     │          │
 │                      │ 0.000               │                     │          │
 │                      │ detection_precision │                     │          │
@@ -122,13 +122,13 @@
 │                      │ 1.00                │                     │          │
 │                      │ detection_f1: 1.00  │                     │          │
 │                      │ type_consistency_ra │                     │          │
-│                      │ te: 0.800           │                     │          │
+│                      │ te: 1.00            │                     │          │
 │                      │ negative_false_posi │                     │          │
 │                      │ tive_rate: 0.000    │                     │          │
 │                      │ high_risk_recall:   │                     │          │
 │                      │ 1.00                │                     │          │
 │                      │ unverified_evidence │                     │          │
-│                      │ _count: 1.00        │                     │          │
+│                      │ _count: 0.000       │                     │          │
 │                      │ negative_coverage_f │                     │          │
 │                      │ ailure_count: 0.000 │                     │          │
 │                      │ missing_finding_cou │                     │          │
@@ -138,8 +138,8 @@
 │                      │ coverage_failure_ra │                     │          │
 │                      │ te: 0.000           │                     │          │
 ├──────────────────────┼─────────────────────┼─────────────────────┼──────────┤
-│ synthetic-software-… │ verdict_accuracy:   │ ✔✔✔✔✔✗✔✔✔✔✗✔✔✔✗✗✔✔✗ │   201.8s │
-│ [3/3]                │ 0.900               │                     │          │
+│ synthetic-software-… │ verdict_accuracy:   │ ✔✔✔✔✔✗✗✔✔✔✗✔✔✔✔✔✔✔✔ │   140.4s │
+│ [3/3]                │ 0.800               │                     │          │
 │                      │ abstention_rate:    │                     │          │
 │                      │ 0.000               │                     │          │
 │                      │ detection_precision │                     │          │
@@ -148,13 +148,13 @@
 │                      │ 1.00                │                     │          │
 │                      │ detection_f1: 1.00  │                     │          │
 │                      │ type_consistency_ra │                     │          │
-│                      │ te: 0.800           │                     │          │
+│                      │ te: 0.600           │                     │          │
 │                      │ negative_false_posi │                     │          │
 │                      │ tive_rate: 0.000    │                     │          │
 │                      │ high_risk_recall:   │                     │          │
 │                      │ 1.00                │                     │          │
 │                      │ unverified_evidence │                     │          │
-│                      │ _count: 1.00        │                     │          │
+│                      │ _count: 0.000       │                     │          │
 │                      │ negative_coverage_f │                     │          │
 │                      │ ailure_count: 0.000 │                     │          │
 │                      │ missing_finding_cou │                     │          │
@@ -164,7 +164,7 @@
 │                      │ coverage_failure_ra │                     │          │
 │                      │ te: 0.000           │                     │          │
 ├──────────────────────┼─────────────────────┼─────────────────────┼──────────┤
-│ synthetic-vendor-pu… │ verdict_accuracy:   │ ✔✔✔✔✔✗✔✔✔✔✗✔✔✔✔✔✔✔✔ │   171.6s │
+│ synthetic-vendor-pu… │ verdict_accuracy:   │ ✔✔✔✔✔✗✔✔✔✔✗✔✔✔✔✔✔✔✔ │   104.0s │
 │ [1/3]                │ 0.900               │                     │          │
 │                      │ abstention_rate:    │                     │          │
 │                      │ 0.000               │                     │          │
@@ -190,7 +190,7 @@
 │                      │ coverage_failure_ra │                     │          │
 │                      │ te: 0.000           │                     │          │
 ├──────────────────────┼─────────────────────┼─────────────────────┼──────────┤
-│ synthetic-vendor-pu… │ verdict_accuracy:   │ ✔✔✔✔✔✗✔✔✔✔✗✔✔✔✔✔✔✔✔ │   147.6s │
+│ synthetic-vendor-pu… │ verdict_accuracy:   │ ✔✔✔✔✔✗✔✔✔✔✗✔✔✔✔✔✔✔✔ │    94.0s │
 │ [2/3]                │ 0.900               │                     │          │
 │                      │ abstention_rate:    │                     │          │
 │                      │ 0.000               │                     │          │
@@ -216,7 +216,7 @@
 │                      │ coverage_failure_ra │                     │          │
 │                      │ te: 0.000           │                     │          │
 ├──────────────────────┼─────────────────────┼─────────────────────┼──────────┤
-│ synthetic-vendor-pu… │ verdict_accuracy:   │ ✔✔✔✔✔✗✔✔✔✔✗✔✔✔✔✔✔✔✔ │   152.5s │
+│ synthetic-vendor-pu… │ verdict_accuracy:   │ ✔✔✔✔✔✗✔✔✔✔✗✔✔✔✔✔✔✔✔ │    97.2s │
 │ [3/3]                │ 0.900               │                     │          │
 │                      │ abstention_rate:    │                     │          │
 │                      │ 0.000               │                     │          │
@@ -242,31 +242,31 @@
 │                      │ coverage_failure_ra │                     │          │
 │                      │ te: 0.000           │                     │          │
 ├──────────────────────┼─────────────────────┼─────────────────────┼──────────┤
-│ Averages             │ verdict_accuracy:   │ 88.3% ✔             │   184.8s │
+│ Averages             │ negative_false_posi │ 92.4% ✔             │   116.8s │
+│                      │ tive_rate: 0.000    │                     │          │
+│                      │ negative_coverage_f │                     │          │
+│                      │ ailure_count: 0.000 │                     │          │
+│                      │ unverified_evidence │                     │          │
+│                      │ _count: 0.000       │                     │          │
+│                      │ missing_finding_cou │                     │          │
+│                      │ nt: 0.000           │                     │          │
+│                      │ verdict_accuracy:   │                     │          │
 │                      │ 0.922               │                     │          │
-│                      │ detection_precision │                     │          │
-│                      │ : 1.00              │                     │          │
-│                      │ negative_false_posi │                     │          │
-│                      │ tive_rate: 0.000    │                     │          │
-│                      │ negative_coverage_f │                     │          │
-│                      │ ailure_count: 0.000 │                     │          │
-│                      │ missing_finding_cou │                     │          │
-│                      │ nt: 0.000           │                     │          │
-│                      │ detection_recall:   │                     │          │
-│                      │ 0.963               │                     │          │
+│                      │ rule_coverage_rate: │                     │          │
+│                      │ 1.00                │                     │          │
 │                      │ type_consistency_ra │                     │          │
 │                      │ te: 0.830           │                     │          │
-│                      │ unverified_evidence │                     │          │
-│                      │ _count: 0.222       │                     │          │
-│                      │ high_risk_recall:   │                     │          │
-│                      │ 1.00                │                     │          │
-│                      │ rule_coverage_rate: │                     │          │
-│                      │ 1.00                │                     │          │
-│                      │ detection_f1: 0.978 │                     │          │
-│                      │ abstention_rate:    │                     │          │
-│                      │ 0.000               │                     │          │
+│                      │ detection_recall:   │                     │          │
+│                      │ 0.963               │                     │          │
 │                      │ coverage_failure_ra │                     │          │
 │                      │ te: 0.000           │                     │          │
+│                      │ abstention_rate:    │                     │          │
+│                      │ 0.000               │                     │          │
+│                      │ high_risk_recall:   │                     │          │
+│                      │ 1.00                │                     │          │
+│                      │ detection_precision │                     │          │
+│                      │ : 1.00              │                     │          │
+│                      │ detection_f1: 0.978 │                     │          │
 └──────────────────────┴─────────────────────┴─────────────────────┴──────────┘
 检出 Precision（micro）: 1.0 ratio
 检出 Recall（micro）: 0.974359 ratio
@@ -278,7 +278,7 @@ Verdict 完全一致率: 0.922222 ratio
 弃权率（needs_human/无效）: 0.0 ratio
 覆盖率失败率（partial+unknown）: 0.0 ratio
 负向证据覆盖失败率: 0.0 ratio
-逐条证据/负向不变量通过率: 0.977778 ratio
+逐条证据/负向不变量通过率: 1.0 ratio
                            Micro metrics and 95% CIs                           
 ┌─────────────┬──────────┬───────────┬─────────────┬─────────────┬────────────┐
 │ metric      │ value    │ numerator │ denominator │ wilson95    │ clusterBo… │
@@ -313,8 +313,8 @@ Verdict 完全一致率: 0.922222 ratio
 │ negativeCo… │ 0.0      │ 0         │ 27          │ [0.000,     │ [0.000,    │
 │             │          │           │             │ 0.125]      │ 0.000]     │
 ├─────────────┼──────────┼───────────┼─────────────┼─────────────┼────────────┤
-│ invariantP… │ 0.977778 │ 88        │ 90          │ [0.923,     │ [0.933,    │
-│             │          │           │             │ 0.994]      │ 1.000]     │
+│ invariantP… │ 1.0      │ 90        │ 90          │ [0.959,     │ [1.000,    │
+│             │          │           │             │ 1.000]      │ 1.000]     │
 └─────────────┴──────────┴───────────┴─────────────┴─────────────┴────────────┘
                                Per-rule metrics                                
 ┌────┬────┬────┬────┬────┬────┬────┬────┬────┬─────┬────┬─────┬────┬─────┬────┐
@@ -338,7 +338,7 @@ Verdict 完全一致率: 0.922222 ratio
 │ c… │ m… │ 9  │ 6  │ 3  │ 6  │ 6  │ 0  │ 0  │ 1.0 │ 1… │ 1.0 │ 0… │ 0.… │ 0  │
 │    │    │    │    │    │    │    │    │    │     │    │     │    │ (0… │    │
 ├────┼────┼────┼────┼────┼────┼────┼────┼────┼─────┼────┼─────┼────┼─────┼────┤
-│ i… │ h… │ 9  │ 6  │ 3  │ 6  │ 6  │ 0  │ 0  │ 1.0 │ 1… │ 1.0 │ 1… │ 0.… │ 0  │
+│ i… │ h… │ 9  │ 6  │ 3  │ 6  │ 6  │ 0  │ 0  │ 1.0 │ 1… │ 1.0 │ 0… │ 0.… │ 0  │
 │    │    │    │    │    │    │    │    │    │     │    │     │    │ (0… │    │
 ├────┼────┼────┼────┼────┼────┼────┼────┼────┼─────┼────┼─────┼────┼─────┼────┤
 │ a… │ m… │ 9  │ 9  │ 0  │ 8  │ 8  │ 0  │ 1  │ 1.0 │ 0… │ 0.… │ 0… │ 0.… │ 0  │
@@ -366,22 +366,22 @@ Verdict 完全一致率: 0.922222 ratio
 ├─────────┼─────────┼───────┼─────────┼─────────┼─────────┼─────────┼─────────┤
 │ synthe… │ 3       │ 90    │ 39      │ 1.0     │ 0.9743… │ 0.9870… │ 0.0     │
 └─────────┴─────────┴───────┴─────────┴─────────┴─────────┴─────────┴─────────┘
-     Failure reasons      
-┌────────────────┬───────┐
-│ reason         │ count │
-├────────────────┼───────┤
-│ schema_invalid │ 2     │
-└────────────────┴───────┘
+ Failure reasons  
+┌────────┬───────┐
+│ reason │ count │
+├────────┼───────┤
+│ (none) │ 0     │
+└────────┴───────┘
                  Repeat / pass^3 metrics                  
 ┌──────────┬──────────────────────────────────┬──────────┐
 │ unit     │ criterion                        │ rate     │
 ├──────────┼──────────────────────────────────┼──────────┤
-│ contract │ all repeats validity/invariants  │ 0.666667 │
+│ contract │ all repeats validity/invariants  │ 1.0      │
 ├──────────┼──────────────────────────────────┼──────────┤
 │ contract │ all repeats exact verdicts       │ 0.0      │
 ├──────────┼──────────────────────────────────┼──────────┤
-│ finding  │ verdict stability across repeats │ 0.966667 │
+│ finding  │ verdict stability across repeats │ 0.9      │
 ├──────────┼──────────────────────────────────┼──────────┤
-│ finding  │ verdict exact across repeats     │ 0.9      │
+│ finding  │ verdict exact across repeats     │ 0.866667 │
 └──────────┴──────────────────────────────────┴──────────┘
 

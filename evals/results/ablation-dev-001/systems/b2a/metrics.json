@@ -6,7 +6,7 @@
     "split": "dev",
     "model": "openai-chat:deepseek-v4.1-flash",
     "repeat": 3,
-    "elapsedMs": 605277,
+    "elapsedMs": 412111,
     "datasetSha256": "c6db1ea0284de56fa9ad4c3c3c8f35c835fba28d7126b887919db4f3fc5770ca",
     "playbookSha256": "635ff41c6154a1da3b3559ebc83ec057b85fa17352e977eef3df32db59aacaa3"
   },
@@ -24,8 +24,8 @@
     "abstentions": 0,
     "negativeRequired": 27,
     "negativeFailures": 0,
-    "unverifiedEvidence": 2,
-    "invariantOkItems": 88,
+    "unverifiedEvidence": 0,
+    "invariantOkItems": 90,
     "coverageFailures": 0,
     "coverageUnknown": 0,
     "coveragePartial": 0,
@@ -169,15 +169,15 @@
       ]
     },
     "invariantPassRate": {
-      "value": 0.977778,
-      "numerator": 88,
+      "value": 1.0,
+      "numerator": 90,
       "denominator": 90,
       "wilson95": [
-        0.922555,
-        0.993885
+        0.959064,
+        1.0
       ],
       "clusterBootstrap95": [
-        0.933333,
+        1.0,
         1.0
       ]
     }
@@ -351,10 +351,10 @@
         1.0
       ],
       "f1": 1.0,
-      "typeConsistencyRate": 0.0,
-      "verdictAccuracy": 0.333333,
+      "typeConsistencyRate": 0.166667,
+      "verdictAccuracy": 0.444444,
       "abstentionRate": 0.0,
-      "negativeRequired": 6,
+      "negativeRequired": 5,
       "negativeCoverageFailures": 0,
       "coverageFailures": 0,
       "unverifiedEvidence": 0
@@ -381,13 +381,13 @@
         1.0
       ],
       "f1": 1.0,
-      "typeConsistencyRate": 1.0,
-      "verdictAccuracy": 1.0,
+      "typeConsistencyRate": 0.833333,
+      "verdictAccuracy": 0.888889,
       "abstentionRate": 0.0,
-      "negativeRequired": 0,
+      "negativeRequired": 1,
       "negativeCoverageFailures": 0,
       "coverageFailures": 0,
-      "unverifiedEvidence": 1
+      "unverifiedEvidence": 0
     },
     {
       "ruleId": "acceptance-standard",
@@ -447,7 +447,7 @@
       "negativeRequired": 0,
       "negativeCoverageFailures": 0,
       "coverageFailures": 0,
-      "unverifiedEvidence": 1
+      "unverifiedEvidence": 0
     },
     {
       "ruleId": "governing-law",
@@ -490,8 +490,8 @@
         "abstentions": 0,
         "negativeRequired": 27,
         "negativeFailures": 0,
-        "unverifiedEvidence": 2,
-        "invariantOkItems": 88,
+        "unverifiedEvidence": 0,
+        "invariantOkItems": 90,
         "coverageFailures": 0,
         "coverageUnknown": 0,
         "coveragePartial": 0,
@@ -511,7 +511,7 @@
         "abstentionRate": 0.0,
         "coverageFailureRate": 0.0,
         "negativeCoverageFailureRate": 0.0,
-        "invariantPassRate": 0.977778
+        "invariantPassRate": 1.0
       },
       "macro": {
         "detectionPrecision": 1.0,
@@ -527,28 +527,26 @@
       "min": 3,
       "max": 3
     },
-    "contractInvariantsAllRunsRate": 0.666667,
+    "contractInvariantsAllRunsRate": 1.0,
     "contractExactAllRunsRate": 0.0,
-    "findingStabilityRate": 0.966667,
-    "findingExactAllRunsRate": 0.9,
-    "pass3ContractInvariantsRate": 0.666667,
+    "findingStabilityRate": 0.9,
+    "findingExactAllRunsRate": 0.866667,
+    "pass3ContractInvariantsRate": 1.0,
     "pass3ContractExactRate": 0.0,
-    "pass3FindingStabilityRate": 0.966667,
-    "pass3FindingExactRate": 0.9
+    "pass3FindingStabilityRate": 0.9,
+    "pass3FindingExactRate": 0.866667
   },
-  "failureReasons": {
-    "schema_invalid": 2
-  },
+  "failureReasons": {},
   "usage": {
     "runs": 9,
-    "modelRequests": 399,
-    "toolAttempts": 449,
-    "toolSuccesses": 441,
-    "inputTokens": 1666418,
-    "outputTokens": 87504,
+    "modelRequests": 387,
+    "toolAttempts": 445,
+    "toolSuccesses": 442,
+    "inputTokens": 1586206,
+    "outputTokens": 82244,
     "estimatedCostUsd": 0.0,
-    "wallTimeMs": 1662806,
-    "meanElapsedMsPerRun": 184756.2
+    "wallTimeMs": 1050846,
+    "meanElapsedMsPerRun": 116760.7
   },
   "ci": {
     "method": "Wilson 95% (statsmodels proportion_confint) + contract-cluster bootstrap percentile 95% (scipy.stats.bootstrap)",
@@ -560,16 +558,22 @@
     "items": 90
   },
   "citation": {
-    "submittedQuotes": 80,
+    "submittedQuotes": 78,
     "verifiedQuotes": 78,
-    "unverifiedQuotes": 2,
-    "verifiedQuoteRate": 0.975,
+    "unverifiedQuotes": 0,
+    "verifiedQuoteRate": 1.0,
     "verifiedQuoteRateWilson95": [
-      0.913356,
-      0.993117
+      0.953062,
+      1.0
     ],
     "decidedFindings": 90,
     "findingsWithQuotes": 63,
     "findingsWithVerifiedQuote": 63
+  },
+  "criticUsage": {
+    "criticRequests": 0,
+    "criticUpholds": 0,
+    "criticDowngraded": 0,
+    "criticFailed": 0
   }
 }

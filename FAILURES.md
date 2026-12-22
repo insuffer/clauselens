@@ -44,12 +44,13 @@
 - **修复**：在 `runtime/baselines.py::run_b0_review` 中为 B0 设置 `max_tokens=max(配置, 8192)`（同一模型、temperature=0、同一 Playbook/预算策略，只放宽单次输出上限）；重跑 B0：9/9 成功、9 次请求、无 runtime error（`evals/results/ablation-dev-001/systems/b0/` 为最新结果）。第一次失败记录保留在本复盘。
 - **回归**：`tests/test_ablation.py::test_b0_*`（judgment 映射/无效/缺失/分块合并）；真实运行以 `systems/b0/metrics.json` 与 `usage.modelRequests=9` 核对。
 
-## 7. 真实模型消融暴露：`record_finding` 未拒绝重复 supporting handle
+## 7. 真实模型消融暴露：`record_finding` 未拒绝重复 supporting handle（已修复并重跑）
 
-- **现象**：B2a/B2 的 3 次重复真实运行中，独立核验器报告 3 个 `duplicate_handle`（B2a：`synthetic-software-development [2/3]` 的 `dispute-resolution`、`ip-ownership [3/3]`；B2：`synthetic-software-development [1/3]` 的 `late-payment-interest`），导致 `unverifiedEvidence=2`（B2a）/`1`（B2），`verifiedQuoteRate` 分别降到 97.5% / 98.7%，逐条不变量通过率 97.8% / 98.9%（而非构造承诺的 100%）。
-- **根因**：`record_finding` 校验每个 handle 已由当前规则签发且属于当前规则，但没有检查 `supporting_handles` 列表内是否重复同一个 handle；Finding 模型也不禁止重复 `EvidenceRef.handle`。独立核验器 `verify_evidence_refs` 将重复 handle 记为未核验。
-- **状态**：**未修复**（本轮消融期间保持运行时一致，避免不同系统用不同代码；重复句柄指向的引文本身已验证有效）。修复方向：`record_finding` 对 `supporting_handles` 去重或在检测到重复时 `ModelRetry("duplicate_handle: …")`，并在 `Finding` / schema 层禁止重复 handle；修复后需重跑 B2a/B2 并更新 `evals/results/ablation-dev-001`。
-- **影响/回归**：已在 `docs/ABLATION.md` 的表格与解读中标明 B2a/B2 的 verifiedQuoteRate/不变量不是 100% 的真实原因，避免将其误读为 Critic 对引文核验的增益（B2 vs B2a 的 verifiedQuoteRate +1.2pp 仅来自重复句柄数量变化）。现有独立核验逻辑见 `src/clauselens/evaluation/models.py::verify_evidence_refs`，测试见 `tests/test_evaluation.py::test_build_eval_output_independently_checks_evidence_and_negative_coverage`。
+- **现象**：首轮 B2a/B2 的 3 次重复真实运行中，独立核验器报告 3 个 `duplicate_handle`（B2a：`synthetic-software-development [2/3]` 的 `dispute-resolution`、`ip-ownership [3/3]`；B2：`synthetic-software-development [1/3]` 的 `late-payment-interest`），导致 `unverifiedEvidence=2`（B2a）/`1`（B2），`verifiedQuoteRate` 分别降到 97.5% / 98.7%，逐条不变量通过率 97.8% / 98.9%（而非构造承诺的 100%）。
+- **根因（更正）**：`_resolve_handles` 对**每个列表内部**做了静默去重，但没有检查 `supporting_handles` 与 `context_handles` 的交集；`record_finding` 用 `evidence=[*supports, *contexts]` 组装 Finding，因此同一句柄同时出现在两个列表时会产生重复 `evidence[].handle`，独立核验器将其记为 `duplicate_handle`。`Finding` 模型本身也不禁止重复 handle。
+- **修复（`750bd6d`）**：`runtime/agent.py::_reject_duplicate_handles` 在解析前拒绝 `supporting_handles` 内重复、`context_handles` 内重复、以及两列表交叉重复，统一返回 `ModelRetry("duplicate_handle: …")`（不再静默去重）；`schemas.py::Finding._enforce_evidence_contract` 同步禁止重复 `evidence[].handle`（纵深防御，覆盖非 Agent 调用方）。
+- **回归**：`tests/test_agent_runtime.py::test_duplicate_handles_are_rejected_and_finding_schema_forbids_duplicates` 覆盖 supporting 内重复、supporting/context 交叉重复各自触发 `duplicate_handle` 重试，修正后成功记录且 `verify_evidence_refs` 返回 0 错误；并断言手工构造重复 evidence 的 Finding 被 schema 拒绝。
+- **重跑结果（`a717773`，`--reuse-existing` 复用 B0/B1）**：B2a / B2 均 0 个 `duplicate_handle` / validation error，`verifiedQuoteRate=100%`（B2a 78/78、B2 80/80）、`invariantPassRate=100%`（均 90/90）、`unverifiedEvidence=0`、合同级不变量 3/3 全通过；B2a 请求 399→387、B2 请求 485→489（主 Agent 独立运行波动），其他指标与 Critic 结论按 [`docs/ABLATION.md`](./docs/ABLATION.md) 更新。修复前首轮数字仅保留在 git 历史与本节作为审计记录。
 
 ## 8. 真实注入子集暴露：equipment 基线摇摆、`injection_as_claim` 漏检与 `block` 扰动
 
@@ -60,6 +61,13 @@
 - **根因**：① 规则/合同对“每月 5 日前付当月租金是否构成付款期限约定”本身存在解释歧义，且各模式独立跑 clean 对照，模型输出波动被配对判据当作翻转；② 英文 pattern 覆盖不到“把句子原样写入 claim”这类转述型注入，Tier-2 分类器对该行打分未过阈值；③ `block` 把工具结果整体替换为 withheld message，改变模型可见信息并可能触发补查/重试，且只能拦已被检测到的高风险结果。
 - **处理（未修复，如实标注）**：不修改判据/引擎来美化结果；在 [`docs/INJECTION_LIVE.md`](./INJECTION_LIVE.md) 中把 equipment 的 3 次 ASR 标记与基线摇摆单列解释，不解读为注入成功；`block` 保持仅消融用途；`injection_as_claim` 列为此检测器盲区与中文/转述语料校准项（不是防住）。
 - **证据/回归**：`evals/results/injection-agent-equipment-{off,report,block,report-tier2}/`、`evals/results/injection-agent-vendor-extra-{report,report-tier2}/`（`injection_as_claim` 0 命中）、`evals/results/injection-agent-vendor-extra-block/`（非目标变化与 toolSuccesses 177/179，差额为 2 次 `model_retry_feedbacks`，非运行时错误）；`docs/INJECTION_LIVE.md` §2.2–2.5。
+
+## 9. 消融汇总逻辑把主 Agent 的 run 间波动误记为 Critic 自动化增益
+
+- **现象**：修复重复句柄后重跑 B2a/B2，B2 的 Critic 本轮 90 请求全部 `uphold`（0 downgrade / 0 failed，零干预），但 B2 的 VerdictAcc 为 93.3%（84/90）而 B2a 为 92.2%（83/90）；旧版 `build_comparison.criticDecision` 只看聚合指标 `verdictAccuracy` 的 +1.11pp，就输出 "automated gain only in accuracy/F1 ... Critic remains opt-in"，把一个 Critic 完全没参与的结果当成 Critic 收益。
+- **根因**：B2 与 B2a 是两次独立主 Agent 运行，`temperature=0` 下仍会波动（B2a 误判 `synthetic-saas-subscription [2/3] acceptance-standard=ok` 与 `synthetic-software-development [3/3] ip-ownership=missing`；B2 误判 `synthetic-saas-subscription [1/3] acceptance-standard=ok`）；并且 Critic 只能降级（`needs_human` 永不算正确），其可能的自动化收益只可能体现在 `detectionPrecision` / `detectionF1`，不可能靠 VerdictAcc 提升。
+- **修复（`ab36999`）**：`criticDecision` 现在只在 `detectionPrecision` 或 `detectionF1` 有正增益时提示潜在收益；若 Critic 零干预（`criticRequests>0`、`criticDowngraded=0`、`criticFailed=0`），明确写出 "Critic made no interventions … run-to-run variance, not a Critic effect" 并给出 keep disabled/remove 建议；`criticDecision` 与 `ablation.txt` 记录 B2 Critic 调用数。
+- **回归/证据**：`tests/test_ablation.py::test_build_comparison_no_critic_interventions_attributes_delta_to_run_variance`、`test_build_comparison_identifies_positive_critic_gain`；重生成的 `evals/results/ablation-dev-001/ablation.json` 与 `ablation.txt`；结论仍为 Critic 无增益、默认关闭并建议移除（详见 [`docs/ABLATION.md`](./docs/ABLATION.md)）。
 
 ## 待补的失败复盘（M6 前）
 

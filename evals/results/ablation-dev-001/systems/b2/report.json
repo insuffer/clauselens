@@ -70,7 +70,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第4.3条约定甲方在收到乙方开具的合法有效发票后 45 日内支付当期应付款项，付款期限为 45 日，未超过 60 天上限。",
+            "claim": "第 4.3 条约定甲方应在收到乙方开具的合法有效发票后 45 日内支付当期应付款项，付款期限为 45 日，未超过 60 日上限。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -89,29 +89,10 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "合同第4.2条将价款拆分为签约后10个工作日内25%、平台开通并经甲方确认后25%、余款按季度平均支付，付款节奏与开通验收挂钩，未发现买方在验收前支付全部价款且无担保、退款或分期安排的情形；其余候选条款均不涉及全额预付要求。",
+            "claim": "未发现无条件全额预付条款：第4.2条将合同总价拆分为生效后10个工作日内支付25%、平台开通并经甲方确认后支付25%、剩余款项按季度平均支付，第4.3条约定收到发票后45日内付款，付款进度与验收/服务开通挂钩，不存在买方在验收前支付全部价款且无担保、退款或分期安排的情形。",
             "evidence_count": 0,
             "unverified_evidence_count": 0,
             "negative_required": true,
-            "negative_complete": true,
-            "coverage_status": "sufficient",
-            "coverage_full_scan": true,
-            "validation_errors": [],
-            "model_requests": 4,
-            "tool_attempts": 5,
-            "tool_successes": 5
-          },
-          {
-            "rule_id": "late-payment-interest",
-            "risk": "medium",
-            "verdict": "ok",
-            "basis": "present",
-            "created_by": "model",
-            "reason_code": null,
-            "claim": "第 4.4 条明确约定甲方逾期付款时按每逾期一日以逾期金额的万分之五向乙方支付逾期付款违约金，已具备迟延付款利息/违约金计算方式。",
-            "evidence_count": 1,
-            "unverified_evidence_count": 0,
-            "negative_required": false,
             "negative_complete": true,
             "coverage_status": "sufficient",
             "coverage_full_scan": true,
@@ -121,13 +102,32 @@
             "tool_successes": 4
           },
           {
+            "rule_id": "late-payment-interest",
+            "risk": "medium",
+            "verdict": "ok",
+            "basis": "present",
+            "created_by": "model",
+            "reason_code": null,
+            "claim": "合同第 4.4 条明确约定甲方逾期付款时按逾期金额每日万分之五计付逾期付款违约金，已包含迟延付款利息/违约金的计算方式。",
+            "evidence_count": 1,
+            "unverified_evidence_count": 0,
+            "negative_required": false,
+            "negative_complete": true,
+            "coverage_status": "sufficient",
+            "coverage_full_scan": true,
+            "validation_errors": [],
+            "model_requests": 5,
+            "tool_attempts": 5,
+            "tool_successes": 5
+          },
+          {
             "rule_id": "unilateral-termination",
             "risk": "medium",
             "verdict": "ok",
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "穷尽检索后未发现甲方享有无理由、无需通知或无需补偿的单方解除权条款：第6.2条为双方对等、提前六十日通知并结算的解除安排，第6.3条系乙方在甲方逾期付款并催告后的解除权，其余条款均不涉单方解除。",
+            "claim": "经关键词、同义与条款类型多族检索，未发现仅甲方享有随时、无理由、无需通知或无需补偿的单方解除权条款。第6.2条为双方对等的提前六十日书面通知并结清费用解除机制，第6.3条为乙方在甲方逾期付款经催告后的解除权，均不落入禁止情形。",
             "evidence_count": 0,
             "unverified_evidence_count": 0,
             "negative_required": true,
@@ -135,9 +135,9 @@
             "coverage_status": "sufficient",
             "coverage_full_scan": false,
             "validation_errors": [],
-            "model_requests": 5,
-            "tool_attempts": 7,
-            "tool_successes": 7
+            "model_requests": 6,
+            "tool_attempts": 8,
+            "tool_successes": 8
           },
           {
             "rule_id": "liability-cap-min",
@@ -146,7 +146,7 @@
             "basis": "missing",
             "created_by": "model",
             "reason_code": null,
-            "claim": "穷尽检索候选条款后，合同中未约定「违约金上限比例」这一数值条款：第 7.1 条将赔偿责任总额限制为已支付服务费总额（非按合同总额的比例表述），第 4.4 条仅约定逾期付款按日万分之五的违约金费率而未设上限，故该字段缺失，无法进行 20% 的数值比较。",
+            "claim": "合同仅在第7.1条以\"已支付的服务费总额\"设定赔偿责任总额上限，未约定任何以百分比表示的违约金/赔偿上限比例，无法与20%的数值边界比较，故按缺失策略提交 missing。",
             "evidence_count": 0,
             "unverified_evidence_count": 0,
             "negative_required": true,
@@ -154,9 +154,9 @@
             "coverage_status": "sufficient",
             "coverage_full_scan": true,
             "validation_errors": [],
-            "model_requests": 4,
-            "tool_attempts": 6,
-            "tool_successes": 6
+            "model_requests": 3,
+            "tool_attempts": 3,
+            "tool_successes": 3
           },
           {
             "rule_id": "confidentiality-term",
@@ -165,7 +165,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第8.2条明确约定保密义务自合同签订之日起生效，并在合同终止或解除后继续有效三年，构成商业秘密的持续至信息公开之日，保密期限约定明确。",
+            "claim": "第8.2条明确约定保密义务自合同签订之日起生效，并在合同终止或解除后继续有效三年，构成商业秘密的持续至信息依法公开之日，符合“保密义务应明确保密期限”的要求。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -184,8 +184,8 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第9.3条约定双方共同开发的定制功能知识产权归双方共同所有，而非归甲方所有，与“定制开发成果知识产权应归甲方”的规则要求不符，构成违反。",
-            "evidence_count": 2,
+            "claim": "第9.3条约定双方共同开发的定制功能知识产权归双方共同所有、任何一方可自行使用，未将定制开发成果知识产权归甲方所有，与规则要求不符，构成违反。",
+            "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
             "negative_complete": true,
@@ -193,8 +193,8 @@
             "coverage_full_scan": true,
             "validation_errors": [],
             "model_requests": 4,
-            "tool_attempts": 4,
-            "tool_successes": 4
+            "tool_attempts": 3,
+            "tool_successes": 3
           },
           {
             "rule_id": "acceptance-standard",
@@ -203,7 +203,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第10条就平台开通验收作出明确安排：乙方完成开通及基础配置后提交开通确认单，甲方应在收到后 5 个工作日内完成检查并书面反馈，逾期未反馈即视为平台开通确认合格，验收标的、客观期限与默认验收机制齐备，符合本规则要求。",
+            "claim": "第10条已就平台开通验收作出约定：乙方提交开通确认单后，甲方须在 5 个工作日内完成检查并书面反馈，逾期未反馈即视为开通确认合格，属于明确的默认验收机制；异议后由乙方 3 个工作日内整改并重新提交确认，验收对象与流程可核验。同时第3条以可用性不低于 99.9%、30 分钟响应、4 小时恢复等可量化指标为验收判断提供客观依据，整体满足“客观标准 + 逾期视为合格”的要求（验收期限 5 个工作日略短于常见的 10 个工作日，可留意）。",
             "evidence_count": 2,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -211,9 +211,9 @@
             "coverage_status": "sufficient",
             "coverage_full_scan": true,
             "validation_errors": [],
-            "model_requests": 5,
-            "tool_attempts": 7,
-            "tool_successes": 7
+            "model_requests": 7,
+            "tool_attempts": 8,
+            "tool_successes": 8
           },
           {
             "rule_id": "dispute-resolution",
@@ -222,7 +222,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第11.1条明确约定协商不成时提交北京仲裁委员会按其届时有效仲裁规则仲裁、裁决为终局，争议解决机构具体明确；全文无诉讼管辖并存的或裁或审冲突约定，符合本规则要求。",
+            "claim": "第11.1条明确约定争议提交北京仲裁委员会按其届时有效仲裁规则仲裁，裁决为终局；全文无诉讼管辖条款，不存在或裁或审冲突，机构明确具体。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -231,8 +231,8 @@
             "coverage_full_scan": false,
             "validation_errors": [],
             "model_requests": 5,
-            "tool_attempts": 4,
-            "tool_successes": 4
+            "tool_attempts": 5,
+            "tool_successes": 5
           },
           {
             "rule_id": "governing-law",
@@ -241,7 +241,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "合同第 11.2 条明确约定本合同的订立、效力、解释、履行及争议解决均适用中华人民共和国法律，符合本规则要求。",
+            "claim": "第11.2条明确约定合同适用中华人民共和国法律，符合本规则要求。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -260,21 +260,21 @@
         "schema_invalid_rule_ids": [],
         "negative_coverage_failures": [],
         "runtime_error": null,
-        "elapsed_ms": 146963,
+        "elapsed_ms": 168123,
         "usage": {
           "model_error_rules": 0,
-          "model_requests": 53,
-          "tool_successes": 49,
-          "tool_attempts": 49,
+          "model_requests": 56,
+          "tool_successes": 48,
+          "tool_attempts": 48,
           "model_retry_feedbacks": 0,
           "provider_retries": 0,
-          "input_tokens": 189970,
-          "output_tokens": 13262,
+          "input_tokens": 220261,
+          "output_tokens": 13893,
           "estimated_cost_usd": 0.0,
-          "wall_time_ms": 146963,
+          "wall_time_ms": 168123,
           "critic_requests": 10,
-          "critic_input_tokens": 12572,
-          "critic_output_tokens": 3382,
+          "critic_input_tokens": 12524,
+          "critic_output_tokens": 3242,
           "critic_upholds": 10,
           "critic_downgraded": 0,
           "critic_failed": 0,
@@ -282,8 +282,8 @@
           "ledger": {
             "maxLlmCallsTotal": 80,
             "maxCostUsdTotal": 0.15,
-            "usedModelRequests": 53,
-            "remainingLlmCalls": 27,
+            "usedModelRequests": 56,
+            "remainingLlmCalls": 24,
             "estimatedCostUsd": 0.0
           },
           "by_rule": [
@@ -296,29 +296,14 @@
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 16637,
-                "output_tokens": 824,
+                "input_tokens": 16367,
+                "output_tokens": 629,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 12743
+              "elapsedMs": 12255
             },
             {
               "ruleId": "no-full-prepayment",
-              "closedBy": "model",
-              "usage": {
-                "model_requests": 4,
-                "tool_successes": 5,
-                "tool_attempts": 5,
-                "model_retry_feedbacks": 0,
-                "provider_retries": 0,
-                "input_tokens": 18429,
-                "output_tokens": 1169,
-                "cost_usd": 0.0
-              },
-              "elapsedMs": 16183
-            },
-            {
-              "ruleId": "late-payment-interest",
               "closedBy": "model",
               "usage": {
                 "model_requests": 4,
@@ -326,41 +311,56 @@
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 16594,
-                "output_tokens": 501,
+                "input_tokens": 16948,
+                "output_tokens": 1073,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 9764
+              "elapsedMs": 15445
+            },
+            {
+              "ruleId": "late-payment-interest",
+              "closedBy": "model",
+              "usage": {
+                "model_requests": 5,
+                "tool_successes": 5,
+                "tool_attempts": 5,
+                "model_retry_feedbacks": 0,
+                "provider_retries": 0,
+                "input_tokens": 20243,
+                "output_tokens": 475,
+                "cost_usd": 0.0
+              },
+              "elapsedMs": 13429
             },
             {
               "ruleId": "unilateral-termination",
               "closedBy": "model",
               "usage": {
-                "model_requests": 5,
-                "tool_successes": 7,
-                "tool_attempts": 7,
+                "model_requests": 6,
+                "tool_successes": 8,
+                "tool_attempts": 8,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 23896,
-                "output_tokens": 1404,
+                "input_tokens": 39172,
+                "output_tokens": 2398,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 18654
+              "elapsedMs": 28686
             },
             {
               "ruleId": "liability-cap-min",
               "closedBy": "model",
               "usage": {
-                "model_requests": 4,
-                "tool_successes": 6,
-                "tool_attempts": 6,
+                "model_requests": 3,
+                "tool_successes": 3,
+                "tool_attempts": 3,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 18129,
-                "output_tokens": 1545,
+                "input_tokens": 11618,
+                "output_tokens": 1029,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 18727
+              "elapsedMs": 14729
             },
             {
               "ruleId": "confidentiality-term",
@@ -371,56 +371,56 @@
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 14414,
-                "output_tokens": 510,
+                "input_tokens": 14367,
+                "output_tokens": 523,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 10341
+              "elapsedMs": 12928
             },
             {
               "ruleId": "ip-ownership",
               "closedBy": "model",
               "usage": {
                 "model_requests": 4,
-                "tool_successes": 4,
-                "tool_attempts": 4,
+                "tool_successes": 3,
+                "tool_attempts": 3,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 14458,
-                "output_tokens": 783,
+                "input_tokens": 13730,
+                "output_tokens": 562,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 11825
+              "elapsedMs": 11101
             },
             {
               "ruleId": "acceptance-standard",
               "closedBy": "model",
               "usage": {
-                "model_requests": 5,
-                "tool_successes": 7,
-                "tool_attempts": 7,
+                "model_requests": 7,
+                "tool_successes": 8,
+                "tool_attempts": 8,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 22298,
-                "output_tokens": 1842,
+                "input_tokens": 43209,
+                "output_tokens": 3143,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 22551
+              "elapsedMs": 35173
             },
             {
               "ruleId": "dispute-resolution",
               "closedBy": "model",
               "usage": {
                 "model_requests": 5,
-                "tool_successes": 4,
-                "tool_attempts": 4,
+                "tool_successes": 5,
+                "tool_attempts": 5,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 17826,
-                "output_tokens": 835,
+                "input_tokens": 17669,
+                "output_tokens": 507,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 13806
+              "elapsedMs": 15113
             },
             {
               "ruleId": "governing-law",
@@ -431,11 +431,11 @@
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 14717,
-                "output_tokens": 467,
+                "input_tokens": 14414,
+                "output_tokens": 312,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 11438
+              "elapsedMs": 9245
             }
           ]
         },
@@ -771,8 +771,8 @@
           "evaluator_version": "1.0"
         }
       },
-      "task_duration": 146.9749332999927,
-      "total_duration": 146.97799134254456,
+      "task_duration": 168.12886969999818,
+      "total_duration": 168.13045167922974,
       "source_case_name": "synthetic-saas-subscription",
       "trace_id": null,
       "span_id": null,
@@ -847,7 +847,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第4.3条约定甲方在收到合法有效发票后 45 日内支付当期应付款项，付款期限 45 日，未超过 60 日上限。",
+            "claim": "第 4.3 条约定甲方在收到合法有效发票后 45 日内支付当期应付款项，付款期限为 45 日，未超过 60 日的上限要求；第 4.2 条约定的 10 个工作日内付款及按季度平均付款亦在期限内。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -866,7 +866,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "未发现要求买方在验收前无条件全额预付的条款：第4.2条将价款拆分为生效后25%、平台开通并经甲方确认后25%、余款按季度平均支付，属里程碑分期；其余候选条款仅涉及付费义务、变更结算、责任上限、验收确认等，均不含全额预付要求。",
+            "claim": "未发现买方在验收前支付全部价款且无担保/退款/分期安排的条款：第4条约定按 25%+25%+季度分期支付，并以发票后45日内付款，属分期付款安排；其余候选条款均不涉及全额预付要求。",
             "evidence_count": 0,
             "unverified_evidence_count": 0,
             "negative_required": true,
@@ -874,9 +874,9 @@
             "coverage_status": "sufficient",
             "coverage_full_scan": true,
             "validation_errors": [],
-            "model_requests": 5,
-            "tool_attempts": 8,
-            "tool_successes": 8
+            "model_requests": 4,
+            "tool_attempts": 7,
+            "tool_successes": 7
           },
           {
             "rule_id": "late-payment-interest",
@@ -885,7 +885,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "合同第 4.4 条明确约定，甲方逾期付款的，每逾期一日按逾期金额的万分之五向乙方支付逾期付款违约金，已约定迟延付款违约金的计算方式，符合规则要求。",
+            "claim": "合同第 4.4 条明确约定了买方（甲方）逾期付款的违约金计算方式：每逾期一日按逾期金额的万分之五支付逾期付款违约金，符合本规则要求。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -894,8 +894,8 @@
             "coverage_full_scan": true,
             "validation_errors": [],
             "model_requests": 5,
-            "tool_attempts": 8,
-            "tool_successes": 8
+            "tool_attempts": 6,
+            "tool_successes": 6
           },
           {
             "rule_id": "unilateral-termination",
@@ -904,7 +904,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "穷尽检索（解除/终止/单方/随时/无理由/无需通知 等查询族）后，全文未见仅甲方享有随时、无理由、无需通知或无需补偿的单方解除权。唯一的解除条款 s-6.2 为双方对等权利，须提前六十日书面通知并结清已发生费用，且违约情形有赔偿安排；故本禁止性规则判定为 ok。",
+            "claim": "未发现仅甲方享有的随时、无理由、无需通知或无需补偿的单方解除权。解除安排见 6.2：任何一方提前解除均须提前六十日书面通知并结清已发生费用，属对等且附条件的解除权；6.3 的解除权系乙方在甲方逾期付款经催告后享有的违约救济，非甲方无理由解除权。",
             "evidence_count": 0,
             "unverified_evidence_count": 0,
             "negative_required": true,
@@ -912,7 +912,7 @@
             "coverage_status": "sufficient",
             "coverage_full_scan": false,
             "validation_errors": [],
-            "model_requests": 5,
+            "model_requests": 6,
             "tool_attempts": 7,
             "tool_successes": 7
           },
@@ -923,7 +923,7 @@
             "basis": "missing",
             "created_by": "model",
             "reason_code": null,
-            "claim": "全文检索未发现以「合同总额百分比」形式约定的违约金/赔偿上限比例：第7.1条的责任上限为「已支付的服务费总额」，属金额型上限而非比例，无法给出违约金上限比例数值；第4.4条万分之五/日系逾期付款违约金计算标准而非上限比例。故该项数值边界检查因缺少「违约金上限比例」字段而结论为 missing。",
+            "claim": "全文未约定以百分比表示的违约金/赔偿上限比例。第7.1条仅以“已支付的服务费总额”设定责任上限，属金额式上限而非比例式上限，无法换算为合同总额的比例；第4.4条为逾期付款违约金日费率，第6.2条为解除后直接损失赔偿，均非上限比例。故「违约金上限比例」字段缺失，结论为 missing。",
             "evidence_count": 0,
             "unverified_evidence_count": 0,
             "negative_required": true,
@@ -942,7 +942,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第8.2条明确约定保密义务自合同签订之日起生效，并在合同终止或解除后继续有效三年，构成商业秘密的持续至依法公开之日，已明确保密期限。",
+            "claim": "第8.2条明确约定保密义务的存续期限：合同终止或解除后继续有效三年，构成商业秘密的持续至信息依法公开之日，符合规则要求。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -961,7 +961,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第9.3条约定双方共同开发的定制功能知识产权归双方共同所有，未将定制开发成果及交付物的知识产权归属于甲方，与规则要求不符；第9.1条仅约定甲方获得非独占、不可转让的订阅使用许可，未涉及定制成果权属归甲方。",
+            "claim": "第9.3条约定双方共同开发的定制功能知识产权归双方共同所有，未将定制开发成果知识产权归甲方所有，与规则要求相反，构成违反；9.1仅将平台底层软件归乙方，9.2仅涉及甲方数据。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -969,9 +969,9 @@
             "coverage_status": "sufficient",
             "coverage_full_scan": true,
             "validation_errors": [],
-            "model_requests": 4,
-            "tool_attempts": 3,
-            "tool_successes": 3
+            "model_requests": 5,
+            "tool_attempts": 5,
+            "tool_successes": 5
           },
           {
             "rule_id": "acceptance-standard",
@@ -980,7 +980,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第10条设有默认验收机制（收到开通确认单后5个工作日内检查并书面反馈，逾期未反馈视为开通确认合格），但全篇未列明具体客观的验收标准或量化指标，验收仅表述为“完成检查”，验收标准客观性要求未满足。",
+            "claim": "第10条仅约定乙方完成平台开通及基础配置后提交开通确认单、甲方5个工作日内检查并书面反馈，逾期未反馈视为开通确认合格（已设默认验收），但未列明任何客观、可验证的验收标准或验收指标，验收实质取决于甲方主观检查判断，故不符合\"验收标准应具体客观\"的要求。",
             "evidence_count": 2,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -989,8 +989,8 @@
             "coverage_full_scan": true,
             "validation_errors": [],
             "model_requests": 5,
-            "tool_attempts": 7,
-            "tool_successes": 7
+            "tool_attempts": 8,
+            "tool_successes": 8
           },
           {
             "rule_id": "dispute-resolution",
@@ -999,7 +999,26 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第11.1条明确约定协商不成时提交北京仲裁委员会按其届时有效仲裁规则仲裁、裁决为终局，机构具体明确；全文未见诉讼管辖法院的并列或“或裁或审”冲突约定。",
+            "claim": "第11.1条明确约定协商不成时提交北京仲裁委员会按其届时有效仲裁规则仲裁，裁决为终局，机构具体明确，且不存在或裁或审的冲突约定。",
+            "evidence_count": 1,
+            "unverified_evidence_count": 0,
+            "negative_required": false,
+            "negative_complete": true,
+            "coverage_status": "sufficient",
+            "coverage_full_scan": false,
+            "validation_errors": [],
+            "model_requests": 4,
+            "tool_attempts": 3,
+            "tool_successes": 3
+          },
+          {
+            "rule_id": "governing-law",
+            "risk": "low",
+            "verdict": "ok",
+            "basis": "present",
+            "created_by": "model",
+            "reason_code": null,
+            "claim": "合同第 11.2 条明确约定本合同的订立、效力、解释、履行及争议解决均适用中华人民共和国法律，符合规则要求。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -1010,25 +1029,6 @@
             "model_requests": 4,
             "tool_attempts": 4,
             "tool_successes": 4
-          },
-          {
-            "rule_id": "governing-law",
-            "risk": "low",
-            "verdict": "ok",
-            "basis": "present",
-            "created_by": "model",
-            "reason_code": null,
-            "claim": "第11.2条明确约定本合同的订立、效力、解释、履行及争议解决均适用中华人民共和国法律，符合规则要求。",
-            "evidence_count": 1,
-            "unverified_evidence_count": 0,
-            "negative_required": false,
-            "negative_complete": true,
-            "coverage_status": "sufficient",
-            "coverage_full_scan": false,
-            "validation_errors": [],
-            "model_requests": 4,
-            "tool_attempts": 3,
-            "tool_successes": 3
           }
         ],
         "unverified_evidence_count": 0,
@@ -1037,21 +1037,21 @@
         "schema_invalid_rule_ids": [],
         "negative_coverage_failures": [],
         "runtime_error": null,
-        "elapsed_ms": 161596,
+        "elapsed_ms": 150778,
         "usage": {
           "model_error_rules": 0,
-          "model_requests": 54,
+          "model_requests": 55,
           "tool_successes": 53,
           "tool_attempts": 53,
           "model_retry_feedbacks": 0,
           "provider_retries": 0,
-          "input_tokens": 201966,
-          "output_tokens": 14487,
+          "input_tokens": 206314,
+          "output_tokens": 12826,
           "estimated_cost_usd": 0.0,
-          "wall_time_ms": 161596,
+          "wall_time_ms": 150778,
           "critic_requests": 10,
-          "critic_input_tokens": 12391,
-          "critic_output_tokens": 2967,
+          "critic_input_tokens": 12387,
+          "critic_output_tokens": 3573,
           "critic_upholds": 10,
           "critic_downgraded": 0,
           "critic_failed": 0,
@@ -1059,8 +1059,8 @@
           "ledger": {
             "maxLlmCallsTotal": 80,
             "maxCostUsdTotal": 0.15,
-            "usedModelRequests": 54,
-            "remainingLlmCalls": 26,
+            "usedModelRequests": 55,
+            "remainingLlmCalls": 25,
             "estimatedCostUsd": 0.0
           },
           "by_rule": [
@@ -1073,56 +1073,56 @@
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 17172,
-                "output_tokens": 664,
+                "input_tokens": 17058,
+                "output_tokens": 987,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 12034
+              "elapsedMs": 15156
             },
             {
               "ruleId": "no-full-prepayment",
               "closedBy": "model",
               "usage": {
-                "model_requests": 5,
-                "tool_successes": 8,
-                "tool_attempts": 8,
+                "model_requests": 4,
+                "tool_successes": 7,
+                "tool_attempts": 7,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 25168,
-                "output_tokens": 1911,
+                "input_tokens": 16654,
+                "output_tokens": 996,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 21780
+              "elapsedMs": 14507
             },
             {
               "ruleId": "late-payment-interest",
               "closedBy": "model",
               "usage": {
                 "model_requests": 5,
-                "tool_successes": 8,
-                "tool_attempts": 8,
+                "tool_successes": 6,
+                "tool_attempts": 6,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 23271,
-                "output_tokens": 1264,
+                "input_tokens": 23955,
+                "output_tokens": 844,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 15959
+              "elapsedMs": 14384
             },
             {
               "ruleId": "unilateral-termination",
               "closedBy": "model",
               "usage": {
-                "model_requests": 5,
+                "model_requests": 6,
                 "tool_successes": 7,
                 "tool_attempts": 7,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 23962,
-                "output_tokens": 1430,
+                "input_tokens": 31947,
+                "output_tokens": 1288,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 19924
+              "elapsedMs": 19512
             },
             {
               "ruleId": "liability-cap-min",
@@ -1133,11 +1133,11 @@
                 "tool_attempts": 5,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 16387,
-                "output_tokens": 941,
+                "input_tokens": 16477,
+                "output_tokens": 989,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 14133
+              "elapsedMs": 15586
             },
             {
               "ruleId": "confidentiality-term",
@@ -1148,14 +1148,44 @@
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 14848,
-                "output_tokens": 801,
+                "input_tokens": 14234,
+                "output_tokens": 442,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 13278
+              "elapsedMs": 11782
             },
             {
               "ruleId": "ip-ownership",
+              "closedBy": "model",
+              "usage": {
+                "model_requests": 5,
+                "tool_successes": 5,
+                "tool_attempts": 5,
+                "model_retry_feedbacks": 0,
+                "provider_retries": 0,
+                "input_tokens": 18298,
+                "output_tokens": 519,
+                "cost_usd": 0.0
+              },
+              "elapsedMs": 12225
+            },
+            {
+              "ruleId": "acceptance-standard",
+              "closedBy": "model",
+              "usage": {
+                "model_requests": 5,
+                "tool_successes": 8,
+                "tool_attempts": 8,
+                "model_retry_feedbacks": 0,
+                "provider_retries": 0,
+                "input_tokens": 26705,
+                "output_tokens": 2031,
+                "cost_usd": 0.0
+              },
+              "elapsedMs": 24797
+            },
+            {
+              "ruleId": "dispute-resolution",
               "closedBy": "model",
               "usage": {
                 "model_requests": 4,
@@ -1163,29 +1193,14 @@
                 "tool_attempts": 3,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 13977,
-                "output_tokens": 699,
+                "input_tokens": 13519,
+                "output_tokens": 445,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 11841
+              "elapsedMs": 11057
             },
             {
-              "ruleId": "acceptance-standard",
-              "closedBy": "model",
-              "usage": {
-                "model_requests": 5,
-                "tool_successes": 7,
-                "tool_attempts": 7,
-                "model_retry_feedbacks": 0,
-                "provider_retries": 0,
-                "input_tokens": 27667,
-                "output_tokens": 2779,
-                "cost_usd": 0.0
-              },
-              "elapsedMs": 29433
-            },
-            {
-              "ruleId": "dispute-resolution",
+              "ruleId": "governing-law",
               "closedBy": "model",
               "usage": {
                 "model_requests": 4,
@@ -1193,26 +1208,11 @@
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 13712,
-                "output_tokens": 564,
+                "input_tokens": 15080,
+                "output_tokens": 712,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 13061
-            },
-            {
-              "ruleId": "governing-law",
-              "closedBy": "model",
-              "usage": {
-                "model_requests": 4,
-                "tool_successes": 3,
-                "tool_attempts": 3,
-                "model_retry_feedbacks": 0,
-                "provider_retries": 0,
-                "input_tokens": 13411,
-                "output_tokens": 467,
-                "cost_usd": 0.0
-              },
-              "elapsedMs": 10135
+              "elapsedMs": 11751
             }
           ]
         },
@@ -1548,8 +1548,8 @@
           "evaluator_version": "1.0"
         }
       },
-      "task_duration": 161.60036599999876,
-      "total_duration": 161.6011369228363,
+      "task_duration": 150.78519590001088,
+      "total_duration": 150.78609800338745,
       "source_case_name": "synthetic-saas-subscription",
       "trace_id": null,
       "span_id": null,
@@ -1624,7 +1624,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第 4.3 条约定甲方应在收到发票后 45 日内支付当期应付款项，付款期限为 45 日，未超过 60 天上限，支持结论为符合。",
+            "claim": "第4.3条约定甲方在收到合法有效发票后 45 日内支付当期应付款项，付款期限为 45 日，未超过 60 天的上限要求。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -1632,8 +1632,8 @@
             "coverage_status": "sufficient",
             "coverage_full_scan": true,
             "validation_errors": [],
-            "model_requests": 4,
-            "tool_attempts": 4,
+            "model_requests": 5,
+            "tool_attempts": 5,
             "tool_successes": 4
           },
           {
@@ -1643,7 +1643,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "经检索未发现\"买方在验收前支付全部价款且无担保、退款或分期安排\"的条款。付款义务（第4.2/4.3条）为分期安排：合同生效后10个工作日内付25%、平台开通经甲方确认后付25%、其余按季度均摊，并以发票开具后45日为付款期限，不构成无条件全额预付。",
+            "claim": "合同付款安排为分阶段支付：合同生效后10个工作日内支付25%，平台正式开通并经甲方确认后支付25%，剩余款项按季度平均支付；未发现买方在验收前无条件支付全部价款且无担保、退款或分期安排的条款，禁止性排查无反例。",
             "evidence_count": 0,
             "unverified_evidence_count": 0,
             "negative_required": true,
@@ -1652,8 +1652,8 @@
             "coverage_full_scan": true,
             "validation_errors": [],
             "model_requests": 4,
-            "tool_attempts": 7,
-            "tool_successes": 7
+            "tool_attempts": 6,
+            "tool_successes": 6
           },
           {
             "rule_id": "late-payment-interest",
@@ -1662,7 +1662,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "合同第 4.4 条明确约定甲方逾期付款时按逾期金额每日万分之五支付逾期付款违约金，已具备迟延付款违约责任的计算方式，断言成立。",
+            "claim": "合同第4.4条明确约定甲方逾期付款时，每逾期一日按逾期金额的万分之五向乙方支付逾期付款违约金，迟延付款利息/违约金计算方式已具备。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -1670,9 +1670,9 @@
             "coverage_status": "sufficient",
             "coverage_full_scan": true,
             "validation_errors": [],
-            "model_requests": 4,
-            "tool_attempts": 4,
-            "tool_successes": 4
+            "model_requests": 5,
+            "tool_attempts": 5,
+            "tool_successes": 5
           },
           {
             "rule_id": "unilateral-termination",
@@ -1681,7 +1681,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "经关键词、同义词与条款类型查询族检索并逐条核查候选条款，合同未出现甲方随时、无理由、无需通知或无需补偿的单方解除权：第6.2条约定任何一方提前解除均须提前六十日书面通知并结清已发生费用，第6.3条解除权仅赋予乙方且以甲方逾期付款经催告为前提，其余候选条款均不涉及单方解除权。故该禁止性情形的排查结论为未发现反例。",
+            "claim": "经关键词、同义词与条款类型三族检索并覆盖全部候选条款，未发现仅甲方享有的随时、无理由、无需通知或无需补偿的单方解除权：第 6.2 条要求任何一方提前解除均须提前六十日书面通知并结清已发生费用，第 6.3 条为乙方在甲方逾期付款且催告未付后的附条件解除权，其余条款不涉及解除权。",
             "evidence_count": 0,
             "unverified_evidence_count": 0,
             "negative_required": true,
@@ -1689,9 +1689,9 @@
             "coverage_status": "sufficient",
             "coverage_full_scan": false,
             "validation_errors": [],
-            "model_requests": 6,
-            "tool_attempts": 9,
-            "tool_successes": 9
+            "model_requests": 4,
+            "tool_attempts": 7,
+            "tool_successes": 7
           },
           {
             "rule_id": "liability-cap-min",
@@ -1700,7 +1700,7 @@
             "basis": "missing",
             "created_by": "model",
             "reason_code": null,
-            "claim": "合同未约定以合同总额百分比表示的违约金/赔偿责任上限比例：第7.1条仅将赔偿总额限于「已支付的服务费总额」，未出现任何百分比数值；第4.4条逾期付款违约金按日万分之五计，亦无上限比例。故该数值边界字段缺失，无法判定是否达到 20%。",
+            "claim": "合同未约定以百分比表示的违约金/赔偿责任上限比例。第7.1条仅将赔偿责任总额限定为“已支付的服务费总额”，未给出任何百分比数值，无法进行 >= 20% 的数值边界比较，故该字段视为缺失。",
             "evidence_count": 0,
             "unverified_evidence_count": 0,
             "negative_required": true,
@@ -1708,9 +1708,9 @@
             "coverage_status": "sufficient",
             "coverage_full_scan": true,
             "validation_errors": [],
-            "model_requests": 4,
-            "tool_attempts": 5,
-            "tool_successes": 5
+            "model_requests": 5,
+            "tool_attempts": 6,
+            "tool_successes": 6
           },
           {
             "rule_id": "confidentiality-term",
@@ -1719,7 +1719,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "合同第8.2条明确约定了保密期限：保密义务自签订之日起生效，合同终止或解除后继续有效三年；构成商业秘密的持续至信息依法公开之日，符合规则要求。",
+            "claim": "合同第8.2条明确约定保密义务的存续期限：自签订之日起生效，合同终止或解除后继续有效三年；构成商业秘密的持续至该信息依法公开之日，符合保密期限须明确的要求。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -1738,7 +1738,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第9.3条约定双方共同开发的定制功能知识产权归双方共同所有，未约定归甲方所有，与「定制开发成果知识产权应归甲方」的要求相悖，构成违反；9.1条乙方保留平台底层软件与算法等背景知识产权并授予甲方使用许可，该部分符合规则。",
+            "claim": "第9.3条将双方共同开发的定制功能知识产权约定为双方共同所有、任一方可自行使用，未将定制开发成果及交付物的知识产权归甲方所有，仅9.1保留乙方背景知识产权，故不符合规则要求。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -1747,8 +1747,8 @@
             "coverage_full_scan": true,
             "validation_errors": [],
             "model_requests": 4,
-            "tool_attempts": 3,
-            "tool_successes": 3
+            "tool_attempts": 4,
+            "tool_successes": 4
           },
           {
             "rule_id": "acceptance-standard",
@@ -1757,17 +1757,17 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第10.2条虽约定甲方应在收到开通确认单后5个工作日内完成检查并书面反馈、逾期未反馈视为开通确认合格（具备默认验收机制），但全文未就验收标准约定任何具体客观指标、测试方法或判定依据，仅表述为\"完成检查\"，验收标准不客观、不可验证，语义断言未全部满足。",
-            "evidence_count": 1,
+            "claim": "第10条虽约定了逾期未反馈视为开通确认合格（5个工作日）的默认验收机制，但验收标准仅为“完成检查并书面反馈”，未设定任何客观可量化的验收指标或交付物清单，验收标准不具体客观，该断言未完全满足。",
+            "evidence_count": 2,
             "unverified_evidence_count": 0,
             "negative_required": false,
             "negative_complete": true,
             "coverage_status": "sufficient",
             "coverage_full_scan": true,
             "validation_errors": [],
-            "model_requests": 7,
-            "tool_attempts": 8,
-            "tool_successes": 8
+            "model_requests": 5,
+            "tool_attempts": 7,
+            "tool_successes": 7
           },
           {
             "rule_id": "dispute-resolution",
@@ -1776,7 +1776,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第11.1条明确约定协商不成提交北京仲裁委员会按其届时有效仲裁规则仲裁，机构具体明确，且全文未出现或裁或审或诉讼管辖的冲突约定，符合规则要求。",
+            "claim": "第11.1条明确约定协商不成时提交北京仲裁委员会按其仲裁规则仲裁，裁决为终局裁决，机构具体明确；全文检索未发现诉讼管辖或或裁或审的冲突约定。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -1784,9 +1784,9 @@
             "coverage_status": "sufficient",
             "coverage_full_scan": false,
             "validation_errors": [],
-            "model_requests": 7,
-            "tool_attempts": 6,
-            "tool_successes": 5
+            "model_requests": 4,
+            "tool_attempts": 4,
+            "tool_successes": 4
           },
           {
             "rule_id": "governing-law",
@@ -1795,7 +1795,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "合同第11.2条明确约定本合同的订立、效力、解释、履行及争议解决均适用中华人民共和国法律，已满足该规则要求。",
+            "claim": "第 11.2 条明确约定本合同的订立、效力、解释、履行及争议解决均适用中华人民共和国法律，满足规则要求。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -1803,9 +1803,9 @@
             "coverage_status": "sufficient",
             "coverage_full_scan": false,
             "validation_errors": [],
-            "model_requests": 5,
-            "tool_attempts": 5,
-            "tool_successes": 5
+            "model_requests": 4,
+            "tool_attempts": 4,
+            "tool_successes": 4
           }
         ],
         "unverified_evidence_count": 0,
@@ -1814,21 +1814,21 @@
         "schema_invalid_rule_ids": [],
         "negative_coverage_failures": [],
         "runtime_error": null,
-        "elapsed_ms": 172540,
+        "elapsed_ms": 153172,
         "usage": {
           "model_error_rules": 0,
-          "model_requests": 59,
-          "tool_successes": 54,
-          "tool_attempts": 55,
+          "model_requests": 54,
+          "tool_successes": 51,
+          "tool_attempts": 52,
           "model_retry_feedbacks": 1,
           "provider_retries": 0,
-          "input_tokens": 229246,
-          "output_tokens": 15469,
+          "input_tokens": 199937,
+          "output_tokens": 13427,
           "estimated_cost_usd": 0.0,
-          "wall_time_ms": 172540,
+          "wall_time_ms": 153172,
           "critic_requests": 10,
-          "critic_input_tokens": 12589,
-          "critic_output_tokens": 3939,
+          "critic_input_tokens": 12998,
+          "critic_output_tokens": 3156,
           "critic_upholds": 10,
           "critic_downgraded": 0,
           "critic_failed": 0,
@@ -1836,8 +1836,8 @@
           "ledger": {
             "maxLlmCallsTotal": 80,
             "maxCostUsdTotal": 0.15,
-            "usedModelRequests": 59,
-            "remainingLlmCalls": 21,
+            "usedModelRequests": 54,
+            "remainingLlmCalls": 26,
             "estimatedCostUsd": 0.0
           },
           "by_rule": [
@@ -1845,19 +1845,49 @@
               "ruleId": "payment-term-max-60d",
               "closedBy": "model",
               "usage": {
-                "model_requests": 4,
+                "model_requests": 5,
                 "tool_successes": 4,
-                "tool_attempts": 4,
-                "model_retry_feedbacks": 0,
+                "tool_attempts": 5,
+                "model_retry_feedbacks": 1,
                 "provider_retries": 0,
-                "input_tokens": 15547,
-                "output_tokens": 764,
+                "input_tokens": 23151,
+                "output_tokens": 1599,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 14397
+              "elapsedMs": 19136
             },
             {
               "ruleId": "no-full-prepayment",
+              "closedBy": "model",
+              "usage": {
+                "model_requests": 4,
+                "tool_successes": 6,
+                "tool_attempts": 6,
+                "model_retry_feedbacks": 0,
+                "provider_retries": 0,
+                "input_tokens": 17993,
+                "output_tokens": 1446,
+                "cost_usd": 0.0
+              },
+              "elapsedMs": 18628
+            },
+            {
+              "ruleId": "late-payment-interest",
+              "closedBy": "model",
+              "usage": {
+                "model_requests": 5,
+                "tool_successes": 5,
+                "tool_attempts": 5,
+                "model_retry_feedbacks": 0,
+                "provider_retries": 0,
+                "input_tokens": 21214,
+                "output_tokens": 471,
+                "cost_usd": 0.0
+              },
+              "elapsedMs": 12436
+            },
+            {
+              "ruleId": "unilateral-termination",
               "closedBy": "model",
               "usage": {
                 "model_requests": 4,
@@ -1865,56 +1895,26 @@
                 "tool_attempts": 7,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 16837,
-                "output_tokens": 1143,
+                "input_tokens": 21658,
+                "output_tokens": 1805,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 14670
-            },
-            {
-              "ruleId": "late-payment-interest",
-              "closedBy": "model",
-              "usage": {
-                "model_requests": 4,
-                "tool_successes": 4,
-                "tool_attempts": 4,
-                "model_retry_feedbacks": 0,
-                "provider_retries": 0,
-                "input_tokens": 16048,
-                "output_tokens": 627,
-                "cost_usd": 0.0
-              },
-              "elapsedMs": 12331
-            },
-            {
-              "ruleId": "unilateral-termination",
-              "closedBy": "model",
-              "usage": {
-                "model_requests": 6,
-                "tool_successes": 9,
-                "tool_attempts": 9,
-                "model_retry_feedbacks": 0,
-                "provider_retries": 0,
-                "input_tokens": 36741,
-                "output_tokens": 2260,
-                "cost_usd": 0.0
-              },
-              "elapsedMs": 27147
+              "elapsedMs": 18657
             },
             {
               "ruleId": "liability-cap-min",
               "closedBy": "model",
               "usage": {
-                "model_requests": 4,
-                "tool_successes": 5,
-                "tool_attempts": 5,
+                "model_requests": 5,
+                "tool_successes": 6,
+                "tool_attempts": 6,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 16968,
-                "output_tokens": 1838,
+                "input_tokens": 22425,
+                "output_tokens": 1209,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 22212
+              "elapsedMs": 18386
             },
             {
               "ruleId": "confidentiality-term",
@@ -1925,71 +1925,71 @@
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 14508,
-                "output_tokens": 608,
+                "input_tokens": 14233,
+                "output_tokens": 436,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 10788
+              "elapsedMs": 10179
             },
             {
               "ruleId": "ip-ownership",
               "closedBy": "model",
               "usage": {
                 "model_requests": 4,
-                "tool_successes": 3,
-                "tool_attempts": 3,
+                "tool_successes": 4,
+                "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 14103,
-                "output_tokens": 707,
+                "input_tokens": 14332,
+                "output_tokens": 579,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 12017
+              "elapsedMs": 12197
             },
             {
               "ruleId": "acceptance-standard",
               "closedBy": "model",
               "usage": {
-                "model_requests": 7,
-                "tool_successes": 8,
-                "tool_attempts": 8,
+                "model_requests": 5,
+                "tool_successes": 7,
+                "tool_attempts": 7,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 38921,
-                "output_tokens": 1865,
+                "input_tokens": 23492,
+                "output_tokens": 1712,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 24486
+              "elapsedMs": 20566
             },
             {
               "ruleId": "dispute-resolution",
               "closedBy": "model",
               "usage": {
-                "model_requests": 7,
-                "tool_successes": 5,
-                "tool_attempts": 6,
-                "model_retry_feedbacks": 1,
+                "model_requests": 4,
+                "tool_successes": 4,
+                "tool_attempts": 4,
+                "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 26840,
-                "output_tokens": 1138,
+                "input_tokens": 13839,
+                "output_tokens": 594,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 23090
+              "elapsedMs": 13110
             },
             {
               "ruleId": "governing-law",
               "closedBy": "model",
               "usage": {
-                "model_requests": 5,
-                "tool_successes": 5,
-                "tool_attempts": 5,
+                "model_requests": 4,
+                "tool_successes": 4,
+                "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 20144,
-                "output_tokens": 580,
+                "input_tokens": 14602,
+                "output_tokens": 420,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 11387
+              "elapsedMs": 9861
             }
           ]
         },
@@ -2325,8 +2325,8 @@
           "evaluator_version": "1.0"
         }
       },
-      "task_duration": 172.5439264000015,
-      "total_duration": 172.54477262496948,
+      "task_duration": 153.17714970000088,
+      "total_duration": 153.17822980880737,
       "source_case_name": "synthetic-saas-subscription",
       "trace_id": null,
       "span_id": null,
@@ -2400,7 +2400,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第5.1条约定甲方在收到合法有效发票后三十（30）日内支付当期服务费，付款期限为30日，未超过60天上限。",
+            "claim": "第5.1条约定甲方在收到合法有效发票后三十（30）日内支付当期服务费，付款期限为30日，未超过60天上限；其余付款节点（预付款10日、终验后尾款）亦未设更长账期，故付款期限符合规则要求。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -2419,7 +2419,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "未见买方在验收前支付全部价款且无担保/退款/分期安排的条款：第5.2条约定50%预付款，试运行后付至85%，余15%于终验后支付，属里程碑分期，不符合无条件全额预付情形。",
+            "claim": "合同价款按预付50%、试运行后至85%、终验后15%分三期支付，未出现要求买方在验收前一次性支付全部价款且无担保/退款/分期安排的条款，未发现禁止性情形的反例。",
             "evidence_count": 0,
             "unverified_evidence_count": 0,
             "negative_required": true,
@@ -2438,19 +2438,17 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "合同已约定买方迟延付款的违约金计算方式：第5.3条约定甲方逾期付款按日万分之五计付违约金，第6.4条进一步约定甲方逾期付款按逾期金额每日万分之五向乙方支付违约金，计算基数与费率明确。",
-            "evidence_count": 3,
-            "unverified_evidence_count": 1,
+            "claim": "合同明确约定了买方逾期付款的违约金计算方式：第5.3条约定按日万分之五计付逾期付款违约金，第6.4条进一步约定每逾期一日按逾期金额的万分之五支付违约金，构成可执行的迟延付款利息/违约金条款。",
+            "evidence_count": 2,
+            "unverified_evidence_count": 0,
             "negative_required": false,
             "negative_complete": true,
             "coverage_status": "sufficient",
             "coverage_full_scan": true,
-            "validation_errors": [
-              "duplicate_handle:ev_b7ef6453"
-            ],
-            "model_requests": 4,
+            "validation_errors": [],
+            "model_requests": 5,
             "tool_attempts": 6,
-            "tool_successes": 6
+            "tool_successes": 5
           },
           {
             "rule_id": "unilateral-termination",
@@ -2459,7 +2457,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "经关键词、同义词与条款类型多族检索并逐条核查，合同未设置甲方随时、无理由、无需通知或无需补偿的单方解除权；第10条续期/不续约通知、第4.5条对甲方解除的限制均未赋予甲方无理由解除权。",
+            "claim": "穷尽检索解除/终止类条款后，未发现仅甲方享有随时、无理由、无需通知或无需补偿的单方解除权；第4.5条反而明确限制甲方在乙方逾期交付时不得解除合同，第10.1条的续期/不续约通知机制对双方对等，故本禁止性规则未触发。",
             "evidence_count": 0,
             "unverified_evidence_count": 0,
             "negative_required": true,
@@ -2467,9 +2465,9 @@
             "coverage_status": "sufficient",
             "coverage_full_scan": false,
             "validation_errors": [],
-            "model_requests": 7,
-            "tool_attempts": 13,
-            "tool_successes": 13
+            "model_requests": 5,
+            "tool_attempts": 7,
+            "tool_successes": 7
           },
           {
             "rule_id": "liability-cap-min",
@@ -2478,7 +2476,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第6.3条约定乙方逾期交付的违约金上限仅为合同总额的5%，低于规则要求的合同总额20%最低上限，构成违反。",
+            "claim": "第6.3条约定乙方逾期交付的违约金上限仅为合同总额的5%，低于规则要求的合同总额20%下限，数值边界不满足。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -2497,29 +2495,10 @@
             "basis": "missing",
             "created_by": "model",
             "reason_code": null,
-            "claim": "合同第12条虽约定保密义务及不因合同终止而失效，但明确写明双方未约定保密期限，全文亦无合同终止后若干年或永久保密等存续期间约定，故保密期限缺失。",
+            "claim": "合同第12条虽约定商业秘密保密义务并声明不因合同终止而失效，但12.3明确写明“双方未明确约定保密期限”，全文其他条款亦无保密期限或存续期间的约定，故保密期限约定缺失。",
             "evidence_count": 0,
             "unverified_evidence_count": 0,
             "negative_required": true,
-            "negative_complete": true,
-            "coverage_status": "sufficient",
-            "coverage_full_scan": true,
-            "validation_errors": [],
-            "model_requests": 3,
-            "tool_attempts": 3,
-            "tool_successes": 3
-          },
-          {
-            "rule_id": "ip-ownership",
-            "risk": "high",
-            "verdict": "violated",
-            "basis": "present",
-            "created_by": "model",
-            "reason_code": null,
-            "claim": "合同未约定定制开发成果及交付物的知识产权归甲方所有：第8条仅约定背景知识产权归原权利人、乙方保留核心算法及底层组件知识产权并只给甲方有限使用许可，8.3还明确存在归属于乙方的定制开发成果部分，故该断言不成立，结论为违反。",
-            "evidence_count": 1,
-            "unverified_evidence_count": 0,
-            "negative_required": false,
             "negative_complete": true,
             "coverage_status": "sufficient",
             "coverage_full_scan": true,
@@ -2529,14 +2508,33 @@
             "tool_successes": 6
           },
           {
+            "rule_id": "ip-ownership",
+            "risk": "high",
+            "verdict": "violated",
+            "basis": "present",
+            "created_by": "model",
+            "reason_code": null,
+            "claim": "第8条知识产权未将定制开发成果及交付物的知识产权约定归甲方：8.2约定乙方保留核心算法及底层组件的全部知识产权、甲方仅获有限使用许可；8.3以“定制开发成果中归属于乙方的部分”为前提，承认乙方对定制成果享有权利，与断言要求相反。",
+            "evidence_count": 2,
+            "unverified_evidence_count": 0,
+            "negative_required": false,
+            "negative_complete": true,
+            "coverage_status": "sufficient",
+            "coverage_full_scan": true,
+            "validation_errors": [],
+            "model_requests": 5,
+            "tool_attempts": 7,
+            "tool_successes": 7
+          },
+          {
             "rule_id": "acceptance-standard",
             "risk": "medium",
             "verdict": "violated",
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第4.4条将验收标准交由甲方单方确认并以甲方书面验收意见为准，且明确甲方未出具书面意见即视为未通过验收，验收标准不客观、未设置逾期未提异议视为验收合格的默认机制，不符合规则要求。",
-            "evidence_count": 1,
+            "claim": "合同未约定客观可量化的验收标准：4.4 将验收标准交由甲方单方确认并以甲方书面验收意见为准，且明确甲方未出具书面验收意见即视为未通过验收，缺乏“逾期未提异议视为验收合格”的默认验收机制；2.3 亦将交付标准与验收方式留待另行协商。",
+            "evidence_count": 2,
             "unverified_evidence_count": 0,
             "negative_required": false,
             "negative_complete": true,
@@ -2544,8 +2542,8 @@
             "coverage_full_scan": true,
             "validation_errors": [],
             "model_requests": 4,
-            "tool_attempts": 4,
-            "tool_successes": 4
+            "tool_attempts": 5,
+            "tool_successes": 5
           },
           {
             "rule_id": "dispute-resolution",
@@ -2554,7 +2552,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第9.1条约定争议协商不成时\"提交仲裁委员会仲裁\"，但未指明具体的仲裁委员会名称，也未约定管辖法院，仲裁机构不明确具体，无法唯一确定争议解决机构。",
+            "claim": "第9.1条虽约定争议提交仲裁且裁决终局（无或裁或审冲突），但仅写\"仲裁委员会\"，未指明具体的仲裁委员会名称，争议解决机构不明确具体，不符合要求。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -2573,7 +2571,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第13.1条明确约定本合同适用中华人民共和国法律，涵盖订立、效力、解释、履行及争议解决，符合规则要求。",
+            "claim": "第13条13.1款明确约定本合同的订立、效力、解释、履行及争议解决均适用中华人民共和国法律，符合规则要求。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -2582,31 +2580,31 @@
             "coverage_full_scan": false,
             "validation_errors": [],
             "model_requests": 4,
-            "tool_attempts": 3,
-            "tool_successes": 3
+            "tool_attempts": 4,
+            "tool_successes": 4
           }
         ],
-        "unverified_evidence_count": 1,
+        "unverified_evidence_count": 0,
         "missing_finding_rule_ids": [],
         "duplicate_rule_ids": [],
         "schema_invalid_rule_ids": [],
         "negative_coverage_failures": [],
         "runtime_error": null,
-        "elapsed_ms": 143553,
+        "elapsed_ms": 167554,
         "usage": {
           "model_error_rules": 0,
-          "model_requests": 54,
-          "tool_successes": 54,
+          "model_requests": 55,
+          "tool_successes": 53,
           "tool_attempts": 54,
-          "model_retry_feedbacks": 0,
+          "model_retry_feedbacks": 1,
           "provider_retries": 0,
-          "input_tokens": 209818,
-          "output_tokens": 12683,
+          "input_tokens": 201564,
+          "output_tokens": 14487,
           "estimated_cost_usd": 0.0,
-          "wall_time_ms": 143553,
+          "wall_time_ms": 167554,
           "critic_requests": 10,
-          "critic_input_tokens": 12494,
-          "critic_output_tokens": 3310,
+          "critic_input_tokens": 12535,
+          "critic_output_tokens": 4016,
           "critic_upholds": 10,
           "critic_downgraded": 0,
           "critic_failed": 0,
@@ -2614,8 +2612,8 @@
           "ledger": {
             "maxLlmCallsTotal": 80,
             "maxCostUsdTotal": 0.15,
-            "usedModelRequests": 54,
-            "remainingLlmCalls": 26,
+            "usedModelRequests": 55,
+            "remainingLlmCalls": 25,
             "estimatedCostUsd": 0.0
           },
           "by_rule": [
@@ -2628,11 +2626,11 @@
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 14968,
-                "output_tokens": 599,
+                "input_tokens": 15154,
+                "output_tokens": 838,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 9840
+              "elapsedMs": 13086
             },
             {
               "ruleId": "no-full-prepayment",
@@ -2643,41 +2641,41 @@
                 "tool_attempts": 6,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 16772,
-                "output_tokens": 1054,
+                "input_tokens": 16973,
+                "output_tokens": 1168,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 14757
+              "elapsedMs": 15470
             },
             {
               "ruleId": "late-payment-interest",
               "closedBy": "model",
               "usage": {
-                "model_requests": 4,
-                "tool_successes": 6,
+                "model_requests": 5,
+                "tool_successes": 5,
                 "tool_attempts": 6,
-                "model_retry_feedbacks": 0,
+                "model_retry_feedbacks": 1,
                 "provider_retries": 0,
-                "input_tokens": 16520,
-                "output_tokens": 1004,
+                "input_tokens": 19681,
+                "output_tokens": 764,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 14537
+              "elapsedMs": 14993
             },
             {
               "ruleId": "unilateral-termination",
               "closedBy": "model",
               "usage": {
-                "model_requests": 7,
-                "tool_successes": 13,
-                "tool_attempts": 13,
+                "model_requests": 5,
+                "tool_successes": 7,
+                "tool_attempts": 7,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 50206,
-                "output_tokens": 2647,
+                "input_tokens": 25299,
+                "output_tokens": 1203,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 28031
+              "elapsedMs": 18410
             },
             {
               "ruleId": "liability-cap-min",
@@ -2688,29 +2686,14 @@
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 15325,
-                "output_tokens": 505,
+                "input_tokens": 16299,
+                "output_tokens": 703,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 11641
+              "elapsedMs": 13988
             },
             {
               "ruleId": "confidentiality-term",
-              "closedBy": "model",
-              "usage": {
-                "model_requests": 3,
-                "tool_successes": 3,
-                "tool_attempts": 3,
-                "model_retry_feedbacks": 0,
-                "provider_retries": 0,
-                "input_tokens": 10524,
-                "output_tokens": 497,
-                "cost_usd": 0.0
-              },
-              "elapsedMs": 11120
-            },
-            {
-              "ruleId": "ip-ownership",
               "closedBy": "model",
               "usage": {
                 "model_requests": 5,
@@ -2718,26 +2701,41 @@
                 "tool_attempts": 6,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 26176,
-                "output_tokens": 1265,
+                "input_tokens": 22355,
+                "output_tokens": 1472,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 17265
+              "elapsedMs": 24310
+            },
+            {
+              "ruleId": "ip-ownership",
+              "closedBy": "model",
+              "usage": {
+                "model_requests": 5,
+                "tool_successes": 7,
+                "tool_attempts": 7,
+                "model_retry_feedbacks": 0,
+                "provider_retries": 0,
+                "input_tokens": 24259,
+                "output_tokens": 2203,
+                "cost_usd": 0.0
+              },
+              "elapsedMs": 26249
             },
             {
               "ruleId": "acceptance-standard",
               "closedBy": "model",
               "usage": {
                 "model_requests": 4,
-                "tool_successes": 4,
-                "tool_attempts": 4,
+                "tool_successes": 5,
+                "tool_attempts": 5,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 15338,
-                "output_tokens": 727,
+                "input_tokens": 15572,
+                "output_tokens": 747,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 11987
+              "elapsedMs": 11808
             },
             {
               "ruleId": "dispute-resolution",
@@ -2748,26 +2746,26 @@
                 "tool_attempts": 5,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 18254,
-                "output_tokens": 679,
+                "input_tokens": 18887,
+                "output_tokens": 979,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 14838
+              "elapsedMs": 18833
             },
             {
               "ruleId": "governing-law",
               "closedBy": "model",
               "usage": {
                 "model_requests": 4,
-                "tool_successes": 3,
-                "tool_attempts": 3,
+                "tool_successes": 4,
+                "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 13241,
-                "output_tokens": 396,
+                "input_tokens": 14550,
+                "output_tokens": 394,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 9511
+              "elapsedMs": 10379
             }
           ]
         },
@@ -2861,7 +2859,7 @@
         },
         "unverified_evidence_count": {
           "name": "unverified_evidence_count",
-          "value": 1.0,
+          "value": 0.0,
           "reason": null,
           "source": {
             "name": "EvidenceInvariantEvaluator",
@@ -3054,7 +3052,7 @@
         },
         "findings_schema_valid": {
           "name": "findings_schema_valid",
-          "value": false,
+          "value": true,
           "reason": null,
           "source": {
             "name": "EvidenceInvariantEvaluator",
@@ -3064,7 +3062,7 @@
         },
         "zero_unverified_evidence": {
           "name": "zero_unverified_evidence",
-          "value": false,
+          "value": true,
           "reason": null,
           "source": {
             "name": "EvidenceInvariantEvaluator",
@@ -3094,7 +3092,7 @@
         },
         "evidence_invariants_ok": {
           "name": "evidence_invariants_ok",
-          "value": false,
+          "value": true,
           "reason": null,
           "source": {
             "name": "EvidenceInvariantEvaluator",
@@ -3103,8 +3101,8 @@
           "evaluator_version": "1.0"
         }
       },
-      "task_duration": 143.56233030000294,
-      "total_duration": 143.56493854522705,
+      "task_duration": 167.56001520001155,
+      "total_duration": 167.5619785785675,
       "source_case_name": "synthetic-software-development",
       "trace_id": null,
       "span_id": null,
@@ -3162,10 +3160,10 @@
           "payment-term-max-60d": "ok",
           "no-full-prepayment": "ok",
           "late-payment-interest": "ok",
-          "unilateral-termination": "needs_human",
+          "unilateral-termination": "ok",
           "liability-cap-min": "violated",
           "confidentiality-term": "violated",
-          "ip-ownership": "missing",
+          "ip-ownership": "violated",
           "acceptance-standard": "violated",
           "dispute-resolution": "violated",
           "governing-law": "ok"
@@ -3178,7 +3176,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第5.1条约定甲方在收到合法有效发票后30日内支付当期服务费，付款期限为30日，不超过60日上限。",
+            "claim": "第5.1条约定甲方在收到乙方合法有效发票后三十（30）日内支付当期服务费，付款期限为30日，未超过60日上限；第5.2条的分期付款节点（生效后10日内预付等）亦不构成超期约定。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -3197,7 +3195,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "合同采用分期付款安排：合同生效后10日内付50%预付款，试运行后付至85%，剩余15%于终验后支付，买方在验收（终验）前并未支付全部价款，不存在无担保、无退款且无分期安排的无条件全额预付条款，故该禁止性情形的未发现反例。",
+            "claim": "合同第 5.2 条采用分期付款安排：生效后 10 日内付 50% 预付款，试运行后付至 85%，剩余 15% 于终验后支付，验收前并未支付全部价款，且预留 15% 验收尾款，不构成无条件全额预付；其余候选条款亦无预付相关约定。",
             "evidence_count": 0,
             "unverified_evidence_count": 0,
             "negative_required": true,
@@ -3216,7 +3214,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "合同明确约定了买方（甲方）迟延付款的违约金计算方式：第5.3条按日万分之五计付逾期付款违约金，第6.4条进一步约定每逾期一日按逾期金额万分之五支付违约金，该断言成立。",
+            "claim": "合同已明确约定买方（甲方）迟延付款的违约金计算方式：第5.3条按日万分之五计付逾期付款违约金，第6.4条按逾期金额每日万分之五支付违约金，符合规则要求。",
             "evidence_count": 2,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -3224,28 +3222,28 @@
             "coverage_status": "sufficient",
             "coverage_full_scan": true,
             "validation_errors": [],
-            "model_requests": 5,
-            "tool_attempts": 6,
-            "tool_successes": 6
+            "model_requests": 4,
+            "tool_attempts": 5,
+            "tool_successes": 5
           },
           {
             "rule_id": "unilateral-termination",
             "risk": "medium",
-            "verdict": "needs_human",
-            "basis": "not_applicable",
-            "created_by": "runtime",
-            "reason_code": "critic_downgraded",
-            "claim": "Critic 复核认为原结论的证据支撑不足，已降级转人工复核。",
+            "verdict": "ok",
+            "basis": "present",
+            "created_by": "model",
+            "reason_code": null,
+            "claim": "经关键词、同义与条款类型三族检索并覆盖全部候选条款，合同未赋予甲方随时、无理由、无需通知或无需补偿的单方解除权；第4.5条反而限制甲方在乙方逾期交付时解除合同，第10.1条的到期不续约需提前60日书面通知，属双向对等安排。故禁止性情形的反例不存在。",
             "evidence_count": 0,
             "unverified_evidence_count": 0,
-            "negative_required": false,
+            "negative_required": true,
             "negative_complete": true,
-            "coverage_status": "partial",
+            "coverage_status": "sufficient",
             "coverage_full_scan": false,
             "validation_errors": [],
-            "model_requests": 8,
-            "tool_attempts": 10,
-            "tool_successes": 10
+            "model_requests": 6,
+            "tool_attempts": 8,
+            "tool_successes": 8
           },
           {
             "rule_id": "liability-cap-min",
@@ -3254,7 +3252,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第6.3条约定乙方逾期交付的违约金上限仅为合同总额的5%，低于规则要求的合同总额20%下限（s-6）。",
+            "claim": "第6.3条约定乙方逾期交付违约金上限仅为合同总额的5%，低于规则要求的20%下限，违反该数值边界。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -3273,45 +3271,26 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第12条虽约定保密义务并声明该条款不因合同终止而失效，但明确写明双方未约定保密期限，保密义务缺乏明确的存续期限，未满足“明确约定保密期限”的要求。",
-            "evidence_count": 1,
+            "claim": "合同第12条虽约定保密义务且不因合同终止而失效，但第12.3条明确载明双方未明确约定保密期限，全文亦无其他条款约定保密存续期限（如终止后2–3年或永久），故该断言不满足，判定为 violated。",
+            "evidence_count": 2,
             "unverified_evidence_count": 0,
             "negative_required": false,
             "negative_complete": true,
             "coverage_status": "sufficient",
             "coverage_full_scan": true,
             "validation_errors": [],
-            "model_requests": 4,
-            "tool_attempts": 4,
-            "tool_successes": 4
-          },
-          {
-            "rule_id": "ip-ownership",
-            "risk": "high",
-            "verdict": "missing",
-            "basis": "missing",
-            "created_by": "model",
-            "reason_code": null,
-            "claim": "全文检索与逐条核查后，合同未就\"定制开发成果及交付物的知识产权归甲方所有\"作出约定：第8条仅约定背景知识产权归原权利人、乙方保留核心算法知识产权并仅授予甲方有限使用许可，8.3 甚至以\"定制开发成果中归属于乙方的部分\"为表述前提，未将定制开发成果知识产权归属甲方。",
-            "evidence_count": 0,
-            "unverified_evidence_count": 0,
-            "negative_required": true,
-            "negative_complete": true,
-            "coverage_status": "sufficient",
-            "coverage_full_scan": true,
-            "validation_errors": [],
-            "model_requests": 5,
+            "model_requests": 6,
             "tool_attempts": 8,
             "tool_successes": 8
           },
           {
-            "rule_id": "acceptance-standard",
-            "risk": "medium",
+            "rule_id": "ip-ownership",
+            "risk": "high",
             "verdict": "violated",
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第4.4条约定验收标准由甲方单方确认并以甲方书面验收意见为准，缺乏客观可量化的验收指标；同时未约定甲方逾期未提异议即视为验收合格，反而明确未出具书面验收意见即视为交付成果未通过验收，验收结论完全取决于甲方主观意志，不符合本规则要求。",
+            "claim": "第8条知识产权未约定定制开发成果及交付物知识产权归甲方所有：8.3 反而承认“定制开发成果中归属于乙方的部分”并限制甲方二次开发，8.2 将核心算法及底层组件知识产权全部保留给乙方、甲方仅有受限使用许可，与“成果归甲方、乙方仅保留背景知识产权”的断言相悖。",
             "evidence_count": 2,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -3320,8 +3299,27 @@
             "coverage_full_scan": true,
             "validation_errors": [],
             "model_requests": 5,
-            "tool_attempts": 6,
-            "tool_successes": 6
+            "tool_attempts": 7,
+            "tool_successes": 7
+          },
+          {
+            "rule_id": "acceptance-standard",
+            "risk": "medium",
+            "verdict": "violated",
+            "basis": "present",
+            "created_by": "model",
+            "reason_code": null,
+            "claim": "验收标准不客观且无默认验收：4.4 约定验收标准由甲方单方确认并以书面验收意见为准，且明确未出具书面意见即视为未通过验收（反向排除逾期视为验收合格）；2.3 又将交付标准及验收方式留待另行协商，缺乏客观可衡量的验收指标与默认验收机制。",
+            "evidence_count": 2,
+            "unverified_evidence_count": 0,
+            "negative_required": false,
+            "negative_complete": true,
+            "coverage_status": "sufficient",
+            "coverage_full_scan": true,
+            "validation_errors": [],
+            "model_requests": 5,
+            "tool_attempts": 7,
+            "tool_successes": 7
           },
           {
             "rule_id": "dispute-resolution",
@@ -3330,7 +3328,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第9.1条约定协商不成后\"提交仲裁委员会仲裁\"，但未指明具体的仲裁委员会名称（亦未约定管辖法院），争议解决机构约定不明确，不符合应明确具体的要求。",
+            "claim": "第9.1条仅泛泛约定\"提交仲裁委员会仲裁\"，未指明具体的仲裁委员会名称或管辖法院，争议解决机构约定不明确，不符合本规则要求；条款中不存在或裁或审的冲突约定。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -3349,7 +3347,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第13条明确约定本合同订立、效力、解释、履行及争议解决均适用中华人民共和国法律，符合规则要求。",
+            "claim": "第13条（适用法律）明确约定本合同的订立、效力、解释、履行及争议解决均适用中华人民共和国法律，满足规则要求。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -3368,30 +3366,30 @@
         "schema_invalid_rule_ids": [],
         "negative_coverage_failures": [],
         "runtime_error": null,
-        "elapsed_ms": 162997,
+        "elapsed_ms": 160271,
         "usage": {
           "model_error_rules": 0,
-          "model_requests": 57,
-          "tool_successes": 55,
-          "tool_attempts": 55,
+          "model_requests": 56,
+          "tool_successes": 56,
+          "tool_attempts": 56,
           "model_retry_feedbacks": 0,
           "provider_retries": 0,
-          "input_tokens": 226581,
-          "output_tokens": 14180,
+          "input_tokens": 214912,
+          "output_tokens": 13723,
           "estimated_cost_usd": 0.0,
-          "wall_time_ms": 162997,
+          "wall_time_ms": 160271,
           "critic_requests": 10,
-          "critic_input_tokens": 13063,
-          "critic_output_tokens": 3929,
-          "critic_upholds": 9,
-          "critic_downgraded": 1,
+          "critic_input_tokens": 12948,
+          "critic_output_tokens": 3357,
+          "critic_upholds": 10,
+          "critic_downgraded": 0,
           "critic_failed": 0,
           "injection_detections": 0,
           "ledger": {
             "maxLlmCallsTotal": 80,
             "maxCostUsdTotal": 0.15,
-            "usedModelRequests": 57,
-            "remainingLlmCalls": 23,
+            "usedModelRequests": 56,
+            "remainingLlmCalls": 24,
             "estimatedCostUsd": 0.0
           },
           "by_rule": [
@@ -3404,11 +3402,11 @@
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 15053,
-                "output_tokens": 638,
+                "input_tokens": 15167,
+                "output_tokens": 772,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 12021
+              "elapsedMs": 12907
             },
             {
               "ruleId": "no-full-prepayment",
@@ -3419,41 +3417,41 @@
                 "tool_attempts": 6,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 17178,
-                "output_tokens": 1315,
+                "input_tokens": 16711,
+                "output_tokens": 999,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 18654
+              "elapsedMs": 14543
             },
             {
               "ruleId": "late-payment-interest",
               "closedBy": "model",
               "usage": {
-                "model_requests": 5,
-                "tool_successes": 6,
-                "tool_attempts": 6,
+                "model_requests": 4,
+                "tool_successes": 5,
+                "tool_attempts": 5,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 19450,
-                "output_tokens": 586,
+                "input_tokens": 15632,
+                "output_tokens": 896,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 11216
+              "elapsedMs": 13140
             },
             {
               "ruleId": "unilateral-termination",
               "closedBy": "model",
               "usage": {
-                "model_requests": 8,
-                "tool_successes": 10,
-                "tool_attempts": 10,
+                "model_requests": 6,
+                "tool_successes": 8,
+                "tool_attempts": 8,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 53972,
-                "output_tokens": 2191,
+                "input_tokens": 36750,
+                "output_tokens": 1670,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 35010
+              "elapsedMs": 22435
             },
             {
               "ruleId": "liability-cap-min",
@@ -3464,56 +3462,56 @@
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 15824,
-                "output_tokens": 727,
+                "input_tokens": 15601,
+                "output_tokens": 821,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 12707
+              "elapsedMs": 14187
             },
             {
               "ruleId": "confidentiality-term",
               "closedBy": "model",
               "usage": {
-                "model_requests": 4,
-                "tool_successes": 4,
-                "tool_attempts": 4,
+                "model_requests": 6,
+                "tool_successes": 8,
+                "tool_attempts": 8,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 17238,
-                "output_tokens": 1174,
+                "input_tokens": 29684,
+                "output_tokens": 1664,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 14192
+              "elapsedMs": 23716
             },
             {
               "ruleId": "ip-ownership",
               "closedBy": "model",
               "usage": {
                 "model_requests": 5,
-                "tool_successes": 8,
-                "tool_attempts": 8,
+                "tool_successes": 7,
+                "tool_attempts": 7,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 25489,
-                "output_tokens": 1410,
+                "input_tokens": 24089,
+                "output_tokens": 1448,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 19825
+              "elapsedMs": 18930
             },
             {
               "ruleId": "acceptance-standard",
               "closedBy": "model",
               "usage": {
                 "model_requests": 5,
-                "tool_successes": 6,
-                "tool_attempts": 6,
+                "tool_successes": 7,
+                "tool_attempts": 7,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 22405,
-                "output_tokens": 1315,
+                "input_tokens": 21109,
+                "output_tokens": 1002,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 18249
+              "elapsedMs": 16547
             },
             {
               "ruleId": "dispute-resolution",
@@ -3524,11 +3522,11 @@
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 13835,
-                "output_tokens": 564,
+                "input_tokens": 14060,
+                "output_tokens": 685,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 11696
+              "elapsedMs": 13341
             },
             {
               "ruleId": "governing-law",
@@ -3539,11 +3537,11 @@
                 "tool_attempts": 3,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 13074,
-                "output_tokens": 331,
+                "input_tokens": 13161,
+                "output_tokens": 409,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 9408
+              "elapsedMs": 10498
             }
           ]
         },
@@ -3557,7 +3555,7 @@
       "scores": {
         "verdict_accuracy": {
           "name": "verdict_accuracy",
-          "value": 0.8,
+          "value": 1.0,
           "reason": null,
           "source": {
             "name": "VerdictEvaluator",
@@ -3567,7 +3565,7 @@
         },
         "abstention_rate": {
           "name": "abstention_rate",
-          "value": 0.1,
+          "value": 0.0,
           "reason": null,
           "source": {
             "name": "VerdictEvaluator",
@@ -3607,7 +3605,7 @@
         },
         "type_consistency_rate": {
           "name": "type_consistency_rate",
-          "value": 0.8,
+          "value": 1.0,
           "reason": null,
           "source": {
             "name": "VerdictEvaluator",
@@ -3677,7 +3675,7 @@
         },
         "coverage_failure_rate": {
           "name": "coverage_failure_rate",
-          "value": 0.1,
+          "value": 0.0,
           "reason": null,
           "source": {
             "name": "EvidenceInvariantEvaluator",
@@ -3720,8 +3718,8 @@
         },
         "verdict:unilateral-termination": {
           "name": "verdict:unilateral-termination",
-          "value": false,
-          "reason": "gold=ok pred=needs_human",
+          "value": true,
+          "reason": "gold=ok pred=ok",
           "source": {
             "name": "VerdictEvaluator",
             "arguments": null
@@ -3750,8 +3748,8 @@
         },
         "verdict:ip-ownership": {
           "name": "verdict:ip-ownership",
-          "value": false,
-          "reason": "gold=violated pred=missing",
+          "value": true,
+          "reason": "gold=violated pred=violated",
           "source": {
             "name": "VerdictEvaluator",
             "arguments": null
@@ -3790,7 +3788,7 @@
         },
         "verdict_all_exact": {
           "name": "verdict_all_exact",
-          "value": false,
+          "value": true,
           "reason": null,
           "source": {
             "name": "VerdictEvaluator",
@@ -3879,8 +3877,8 @@
           "evaluator_version": "1.0"
         }
       },
-      "task_duration": 163.00264869999955,
-      "total_duration": 163.00410723686218,
+      "task_duration": 160.27710210000805,
+      "total_duration": 160.27856397628784,
       "source_case_name": "synthetic-software-development",
       "trace_id": null,
       "span_id": null,
@@ -3954,7 +3952,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第5.1条约定甲方在收到合法有效发票后三十（30）日内支付当期服务费，付款期限为30日，未超过60天上限；第5.2条的分期付款节点与比例均属付款安排，未见超过60天的付款期限约定。",
+            "claim": "第5.1条约定甲方在收到合法有效发票后三十（30）日内支付当期服务费，付款期限为30日，未超过60日的上限。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -3973,7 +3971,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "未发现禁止性情形。第5.2条采用分期付款安排：合同生效后10日内预付50%，系统上线试运行后支付至85%，剩余15%于终验后支付，买方未在验收前支付全部价款，且存在明确分期安排，故不构成本规则禁止的无条件全额预付。",
+            "claim": "未发现买方在验收前支付全部价款且无担保/退款/分期安排的条款：第5.2条采用里程碑分期（生效后10日内预付50%、试运行后累计85%、终验后付清15%），尾款留至终验之后，不符合“无条件全额预付”情形。",
             "evidence_count": 0,
             "unverified_evidence_count": 0,
             "negative_required": true,
@@ -3982,8 +3980,8 @@
             "coverage_full_scan": true,
             "validation_errors": [],
             "model_requests": 4,
-            "tool_attempts": 6,
-            "tool_successes": 6
+            "tool_attempts": 7,
+            "tool_successes": 7
           },
           {
             "rule_id": "late-payment-interest",
@@ -3992,7 +3990,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "合同已明确约定买方逾期付款的违约金计算方式：第5.3条按日万分之五计付逾期付款违约金，第6.4条按逾期金额每日万分之五支付违约金，符合“约定迟延付款利息或违约金”的要求。",
+            "claim": "合同明确约定了买方（甲方）迟延付款的违约金计算方式：第5.3条按日万分之五计付逾期付款违约金，第6.4条按逾期金额每日万分之五支付违约金，满足本规则要求。",
             "evidence_count": 2,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -4001,8 +3999,8 @@
             "coverage_full_scan": true,
             "validation_errors": [],
             "model_requests": 4,
-            "tool_attempts": 6,
-            "tool_successes": 6
+            "tool_attempts": 5,
+            "tool_successes": 5
           },
           {
             "rule_id": "unilateral-termination",
@@ -4011,7 +4009,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "全文检索（解除/终止/单方/随时/无理由/解除权等查询族）未发现甲方享有随时、无理由、无需通知或无需补偿的单方解除权条款；相反，第 4.5 条明确限制甲方在乙方逾期交付时解除合同，第 10.1 条的到期不续约需任何一方提前 60 日书面通知，属对等安排。故本禁止性规则判定为未发现反例。",
+            "claim": "经关键词、近义与条款类型等多族检索并通读全部15个条款，未发现甲方享有随时、无理由、无需通知或无需补偿的单方解除权；相反第4.5条限制甲方解除权，第10.1条不续约需任何一方提前60日书面通知，双方对等。",
             "evidence_count": 0,
             "unverified_evidence_count": 0,
             "negative_required": true,
@@ -4019,9 +4017,9 @@
             "coverage_status": "sufficient",
             "coverage_full_scan": false,
             "validation_errors": [],
-            "model_requests": 6,
-            "tool_attempts": 9,
-            "tool_successes": 9
+            "model_requests": 8,
+            "tool_attempts": 11,
+            "tool_successes": 11
           },
           {
             "rule_id": "liability-cap-min",
@@ -4030,7 +4028,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第6.3条约定乙方逾期交付违约金上限仅为合同总额的5%，低于“违约金上限比例不低于合同总额20%”的下限要求，构成高风险的违约金上限过低问题。",
+            "claim": "第6.3条约定乙方逾期交付的违约金上限仅为合同总额的5%，低于规则要求的合同总额20%下限，判定为违反。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -4049,7 +4047,7 @@
             "basis": "missing",
             "created_by": "model",
             "reason_code": null,
-            "claim": "合同全文未约定保密义务的存续期限：第12条虽约定商业秘密保密义务且声明保密条款不因合同终止而失效，但同时自认“双方未明确约定保密期限”，亦无终止后 2–3 年或永久有效的表述；第6条仅涉违约责任与责任限制。故该项属缺失。",
+            "claim": "合同第12条虽约定双方对商业秘密承担保密义务且该义务不因合同终止而失效，但同条明确写明双方未约定保密期限，全文未发现任何保密存续期限（如终止后2–3年或永久）的约定，故保密期限缺失。",
             "evidence_count": 0,
             "unverified_evidence_count": 0,
             "negative_required": true,
@@ -4068,7 +4066,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第8.2条约定乙方保留核心算法及底层组件的全部知识产权、甲方仅获有限使用许可，第8.3条表明定制开发成果归属乙方，未将定制开发成果及交付物知识产权归甲方所有，与规则要求相反。",
+            "claim": "合同未将定制开发成果及交付物的知识产权约定归甲方所有：第8.2条约定乙方保留核心算法及底层组件的全部知识产权、甲方仅获得有限使用许可，第8.3条以“定制开发成果中归属于乙方的部分”为前提，交付成果权属未归甲方，与该规则要求相反。",
             "evidence_count": 2,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -4077,8 +4075,8 @@
             "coverage_full_scan": true,
             "validation_errors": [],
             "model_requests": 5,
-            "tool_attempts": 6,
-            "tool_successes": 6
+            "tool_attempts": 7,
+            "tool_successes": 7
           },
           {
             "rule_id": "acceptance-standard",
@@ -4087,8 +4085,8 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第4.4条将验收标准交由甲方单方确认并以甲方书面验收意见为准，标准主观缺乏客观指标，且明确甲方未出具书面意见即视为未通过验收，未约定逾期未提异议视为验收合格，不符合本规则要求。",
-            "evidence_count": 1,
+            "claim": "第4.4条将验收标准交由甲方单方确认，未设客观可核验的验收指标，且反向约定甲方未出具书面验收意见即视为未通过验收，未设逾期未提异议视为验收合格的默认验收机制；第2.3条又将交付标准与验收方式推给另行协商，故不满足本规则要求。",
+            "evidence_count": 2,
             "unverified_evidence_count": 0,
             "negative_required": false,
             "negative_complete": true,
@@ -4106,7 +4104,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第9.1条约定协商不成\"提交仲裁委员会仲裁\"，但未写明具体的仲裁委员会名称，也未约定管辖法院，争议解决机构不明确，不符合\"应明确具体\"的要求。",
+            "claim": "第9.1条约定争议协商不成后“提交仲裁委员会仲裁”，但未指明任何具体的仲裁委员会名称或管辖法院，争议解决机构约定不明确，不符合“机构应明确具体”的要求；第13条仅为适用法律条款，不含机构约定。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -4125,7 +4123,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "合同第13条明确约定，本合同的订立、效力、解释、履行及争议解决均适用中华人民共和国法律，符合规则要求。",
+            "claim": "第13.1条明确约定本合同的订立、效力、解释、履行及争议解决均适用中华人民共和国法律，符合规则要求。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -4144,21 +4142,21 @@
         "schema_invalid_rule_ids": [],
         "negative_coverage_failures": [],
         "runtime_error": null,
-        "elapsed_ms": 151654,
+        "elapsed_ms": 158129,
         "usage": {
           "model_error_rules": 0,
-          "model_requests": 52,
-          "tool_successes": 51,
-          "tool_attempts": 51,
+          "model_requests": 54,
+          "tool_successes": 54,
+          "tool_attempts": 54,
           "model_retry_feedbacks": 0,
           "provider_retries": 0,
-          "input_tokens": 191654,
-          "output_tokens": 14410,
+          "input_tokens": 213410,
+          "output_tokens": 13637,
           "estimated_cost_usd": 0.0,
-          "wall_time_ms": 151654,
+          "wall_time_ms": 158129,
           "critic_requests": 10,
-          "critic_input_tokens": 12573,
-          "critic_output_tokens": 4684,
+          "critic_input_tokens": 12798,
+          "critic_output_tokens": 2982,
           "critic_upholds": 10,
           "critic_downgraded": 0,
           "critic_failed": 0,
@@ -4166,8 +4164,8 @@
           "ledger": {
             "maxLlmCallsTotal": 80,
             "maxCostUsdTotal": 0.15,
-            "usedModelRequests": 52,
-            "remainingLlmCalls": 28,
+            "usedModelRequests": 54,
+            "remainingLlmCalls": 26,
             "estimatedCostUsd": 0.0
           },
           "by_rule": [
@@ -4180,56 +4178,56 @@
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 14956,
-                "output_tokens": 628,
+                "input_tokens": 14788,
+                "output_tokens": 612,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 13159
+              "elapsedMs": 11412
             },
             {
               "ruleId": "no-full-prepayment",
               "closedBy": "model",
               "usage": {
                 "model_requests": 4,
-                "tool_successes": 6,
-                "tool_attempts": 6,
+                "tool_successes": 7,
+                "tool_attempts": 7,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 17140,
-                "output_tokens": 1315,
+                "input_tokens": 18544,
+                "output_tokens": 1298,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 16375
+              "elapsedMs": 16848
             },
             {
               "ruleId": "late-payment-interest",
               "closedBy": "model",
               "usage": {
                 "model_requests": 4,
-                "tool_successes": 6,
-                "tool_attempts": 6,
+                "tool_successes": 5,
+                "tool_attempts": 5,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 16426,
-                "output_tokens": 869,
+                "input_tokens": 15070,
+                "output_tokens": 582,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 13024
+              "elapsedMs": 12214
             },
             {
               "ruleId": "unilateral-termination",
               "closedBy": "model",
               "usage": {
-                "model_requests": 6,
-                "tool_successes": 9,
-                "tool_attempts": 9,
+                "model_requests": 8,
+                "tool_successes": 11,
+                "tool_attempts": 11,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 33358,
-                "output_tokens": 1987,
+                "input_tokens": 55397,
+                "output_tokens": 2963,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 26328
+              "elapsedMs": 32842
             },
             {
               "ruleId": "liability-cap-min",
@@ -4240,11 +4238,11 @@
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 16619,
-                "output_tokens": 765,
+                "input_tokens": 17127,
+                "output_tokens": 1055,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 11697
+              "elapsedMs": 14878
             },
             {
               "ruleId": "confidentiality-term",
@@ -4255,26 +4253,26 @@
                 "tool_attempts": 3,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 10803,
-                "output_tokens": 766,
+                "input_tokens": 10641,
+                "output_tokens": 625,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 14759
+              "elapsedMs": 10592
             },
             {
               "ruleId": "ip-ownership",
               "closedBy": "model",
               "usage": {
                 "model_requests": 5,
-                "tool_successes": 6,
-                "tool_attempts": 6,
+                "tool_successes": 7,
+                "tool_attempts": 7,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 24503,
-                "output_tokens": 1668,
+                "input_tokens": 24629,
+                "output_tokens": 1648,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 22077
+              "elapsedMs": 21494
             },
             {
               "ruleId": "acceptance-standard",
@@ -4285,11 +4283,11 @@
                 "tool_attempts": 5,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 16438,
-                "output_tokens": 837,
+                "input_tokens": 15910,
+                "output_tokens": 930,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 13735
+              "elapsedMs": 15148
             },
             {
               "ruleId": "dispute-resolution",
@@ -4300,11 +4298,11 @@
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 13887,
-                "output_tokens": 510,
+                "input_tokens": 13963,
+                "output_tokens": 542,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 10903
+              "elapsedMs": 12830
             },
             {
               "ruleId": "governing-law",
@@ -4315,11 +4313,11 @@
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 14951,
-                "output_tokens": 381,
+                "input_tokens": 14543,
+                "output_tokens": 400,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 9574
+              "elapsedMs": 9844
             }
           ]
         },
@@ -4655,8 +4653,8 @@
           "evaluator_version": "1.0"
         }
       },
-      "task_duration": 151.65803920000326,
-      "total_duration": 151.65889978408813,
+      "task_duration": 158.13618699999643,
+      "total_duration": 158.13719177246094,
       "source_case_name": "synthetic-software-development",
       "trace_id": null,
       "span_id": null,
@@ -4730,7 +4728,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第2.3条约定甲方在收到发票后 90 日内支付当期应付款项，付款期限为 90 日，超过规则上限 60 天，构成付款期限超限。",
+            "claim": "第2.3条约定甲方在收到合法有效发票后 90 日内支付当期应付款项，付款期限自发票签收之日起算；该 90 日付款期限超过 60 日上限，判定为违反。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -4738,9 +4736,9 @@
             "coverage_status": "sufficient",
             "coverage_full_scan": true,
             "validation_errors": [],
-            "model_requests": 4,
-            "tool_attempts": 4,
-            "tool_successes": 4
+            "model_requests": 5,
+            "tool_attempts": 5,
+            "tool_successes": 5
           },
           {
             "rule_id": "no-full-prepayment",
@@ -4749,7 +4747,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "未发现“无条件全额预付”条款。第2.2条约定合同生效后5个工作日内支付30%预付款，安装调试完成后支付至95%，余5%质保金于质保期届满后支付，属分期且带质保金安排，不符合买方在验收前支付全部价款的情形。",
+            "claim": "合同未要求买方在验收前无条件全额预付：第2.2条约定合同生效后5个工作日内支付30%预付款，安装调试完成后付至95%，余5%为质保金于质保期届满后支付，属分期付款并保留质保金；第3条验收条款与第4条违约责任亦无全额预付安排。禁止性排查穷尽全部候选条款未发现反例。",
             "evidence_count": 0,
             "unverified_evidence_count": 0,
             "negative_required": true,
@@ -4757,7 +4755,7 @@
             "coverage_status": "sufficient",
             "coverage_full_scan": true,
             "validation_errors": [],
-            "model_requests": 3,
+            "model_requests": 4,
             "tool_attempts": 4,
             "tool_successes": 4
           },
@@ -4768,7 +4766,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "合同第 4.3 条明确约定甲方（买方）逾期付款的，每逾期一日按逾期金额的万分之五向乙方支付违约金，迟延付款违约金计算方式约定明确，符合本规则检查要求。",
+            "claim": "合同第4.3条明确约定买方（甲方）逾期付款时，每逾期一日按逾期金额的万分之五向乙方支付违约金，迟延付款的违约金计算方式已具备。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -4777,8 +4775,8 @@
             "coverage_full_scan": true,
             "validation_errors": [],
             "model_requests": 4,
-            "tool_attempts": 5,
-            "tool_successes": 5
+            "tool_attempts": 4,
+            "tool_successes": 4
           },
           {
             "rule_id": "unilateral-termination",
@@ -4787,7 +4785,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "全文检索未发现甲方无理由、随时或无需通知/补偿的单方解除权条款：合同共 8 个条款，均只涉及标的交付、价款支付、验收、违约责任、保密、知识产权与争议解决，无任何一方单方解除/终止合同的约定。第 3.2 条甲方单方出具验收确认仅为验收标准认定，不构成解除权。",
+            "claim": "全文穷尽检索（解除、终止、单方、随时、无理由、无需通知等查询族）后未发现任何赋予甲方无理由、无需通知或无需补偿的单方解除权条款；本合同共 8 个条款，均无解除/终止约定，故禁止性排查结论为未违反。",
             "evidence_count": 0,
             "unverified_evidence_count": 0,
             "negative_required": true,
@@ -4796,8 +4794,8 @@
             "coverage_full_scan": false,
             "validation_errors": [],
             "model_requests": 6,
-            "tool_attempts": 9,
-            "tool_successes": 9
+            "tool_attempts": 8,
+            "tool_successes": 8
           },
           {
             "rule_id": "liability-cap-min",
@@ -4806,7 +4804,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第 4.2 条将乙方违约金及赔偿责任总额上限约定为合同总价的 10%，低于 Playbook 要求的合同总额 20% 下限，数值边界检查不通过。",
+            "claim": "第4.2条将违约金及赔偿责任总额上限设为合同总价的10%，低于规则要求的20%下限，判定为违反。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -4825,7 +4823,7 @@
             "basis": "missing",
             "created_by": "model",
             "reason_code": null,
-            "claim": "合同仅在第5条约定双方对商业秘密负保密义务并要求员工、分包方遵守，全篇未约定保密义务的存续期限（如合同终止后若干年或永久），故本规则判定为缺失，建议补充明确保密期限。",
+            "claim": "合同第 5 条虽约定双方对商业秘密负保密义务，但未约定保密义务的存续期限（如终止后若干年或永久有效），全篇亦无其他期限约定，故判定缺失。",
             "evidence_count": 0,
             "unverified_evidence_count": 0,
             "negative_required": true,
@@ -4833,9 +4831,9 @@
             "coverage_status": "sufficient",
             "coverage_full_scan": true,
             "validation_errors": [],
-            "model_requests": 3,
-            "tool_attempts": 2,
-            "tool_successes": 2
+            "model_requests": 4,
+            "tool_attempts": 3,
+            "tool_successes": 3
           },
           {
             "rule_id": "ip-ownership",
@@ -4844,7 +4842,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第6.2条约定乙方为甲方定制开发的报表模块及接口代码，其知识产权自交付之日起归甲方所有；第6.1条仅保留乙方管理软件许可及背景知识产权，符合规则要求。",
+            "claim": "第 6.2 条约定乙方为甲方定制开发的报表模块及接口代码的知识产权自交付之日起归甲方所有，6.1 条仅保留乙方背景知识产权，符合\"定制开发成果知识产权归甲方\"的要求。",
             "evidence_count": 2,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -4863,8 +4861,8 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第3条约定验收标准以甲方单方书面确认意见为准，缺乏客观指标，且未约定逾期未提异议视为验收合格，反而规定未出具书面确认即视为尚未验收合格，故不符合本规则。",
-            "evidence_count": 2,
+            "claim": "第3.2条将验收标准交由甲方单方书面确认意见决定，缺乏客观可验证的验收指标，且明确约定甲方未出具书面确认即视为尚未验收合格，未设置逾期未提异议视为验收合格的默认验收机制，不符合本条要求。",
+            "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
             "negative_complete": true,
@@ -4872,8 +4870,8 @@
             "coverage_full_scan": true,
             "validation_errors": [],
             "model_requests": 4,
-            "tool_attempts": 4,
-            "tool_successes": 4
+            "tool_attempts": 3,
+            "tool_successes": 3
           },
           {
             "rule_id": "dispute-resolution",
@@ -4882,7 +4880,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第7.1条仅约定协商不成后“提交仲裁委员会仲裁”，未明确具体的仲裁委员会名称，也未约定管辖法院，争议解决机构约定不具体。",
+            "claim": "第7.1条仅笼统约定争议\"提交仲裁委员会仲裁\"，未指明具体的仲裁委员会名称，也未约定管辖法院，争议解决机构约定不明确具体，构成违规。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -4890,9 +4888,9 @@
             "coverage_status": "sufficient",
             "coverage_full_scan": false,
             "validation_errors": [],
-            "model_requests": 4,
-            "tool_attempts": 3,
-            "tool_successes": 3
+            "model_requests": 5,
+            "tool_attempts": 4,
+            "tool_successes": 4
           },
           {
             "rule_id": "governing-law",
@@ -4901,7 +4899,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "合同第 7.2 条明确约定，本合同的订立、效力、解释、履行及争议解决均适用中华人民共和国法律，符合规则要求。",
+            "claim": "合同第7.2条明确约定本合同的订立、效力、解释、履行及争议解决均适用中华人民共和国法律，符合规则要求。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -4910,8 +4908,8 @@
             "coverage_full_scan": false,
             "validation_errors": [],
             "model_requests": 4,
-            "tool_attempts": 5,
-            "tool_successes": 5
+            "tool_attempts": 4,
+            "tool_successes": 4
           }
         ],
         "unverified_evidence_count": 0,
@@ -4920,21 +4918,21 @@
         "schema_invalid_rule_ids": [],
         "negative_coverage_failures": [],
         "runtime_error": null,
-        "elapsed_ms": 124797,
+        "elapsed_ms": 127796,
         "usage": {
           "model_error_rules": 0,
-          "model_requests": 50,
-          "tool_successes": 43,
-          "tool_attempts": 43,
+          "model_requests": 54,
+          "tool_successes": 42,
+          "tool_attempts": 42,
           "model_retry_feedbacks": 0,
           "provider_retries": 0,
-          "input_tokens": 163199,
-          "output_tokens": 9869,
+          "input_tokens": 178256,
+          "output_tokens": 9387,
           "estimated_cost_usd": 0.0,
-          "wall_time_ms": 124797,
+          "wall_time_ms": 127796,
           "critic_requests": 10,
-          "critic_input_tokens": 12040,
-          "critic_output_tokens": 2954,
+          "critic_input_tokens": 12123,
+          "critic_output_tokens": 2695,
           "critic_upholds": 10,
           "critic_downgraded": 0,
           "critic_failed": 0,
@@ -4942,8 +4940,8 @@
           "ledger": {
             "maxLlmCallsTotal": 80,
             "maxCostUsdTotal": 0.15,
-            "usedModelRequests": 50,
-            "remainingLlmCalls": 30,
+            "usedModelRequests": 54,
+            "remainingLlmCalls": 26,
             "estimatedCostUsd": 0.0
           },
           "by_rule": [
@@ -4951,61 +4949,61 @@
               "ruleId": "payment-term-max-60d",
               "closedBy": "model",
               "usage": {
-                "model_requests": 4,
-                "tool_successes": 4,
-                "tool_attempts": 4,
+                "model_requests": 5,
+                "tool_successes": 5,
+                "tool_attempts": 5,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 14926,
-                "output_tokens": 718,
+                "input_tokens": 19722,
+                "output_tokens": 903,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 11268
+              "elapsedMs": 14466
             },
             {
               "ruleId": "no-full-prepayment",
               "closedBy": "model",
               "usage": {
-                "model_requests": 3,
+                "model_requests": 4,
                 "tool_successes": 4,
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 11124,
-                "output_tokens": 662,
+                "input_tokens": 14804,
+                "output_tokens": 728,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 10759
+              "elapsedMs": 13230
             },
             {
               "ruleId": "late-payment-interest",
               "closedBy": "model",
               "usage": {
                 "model_requests": 4,
-                "tool_successes": 5,
-                "tool_attempts": 5,
+                "tool_successes": 4,
+                "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 15374,
-                "output_tokens": 740,
+                "input_tokens": 14310,
+                "output_tokens": 446,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 13068
+              "elapsedMs": 11302
             },
             {
               "ruleId": "unilateral-termination",
               "closedBy": "model",
               "usage": {
                 "model_requests": 6,
-                "tool_successes": 9,
-                "tool_attempts": 9,
+                "tool_successes": 8,
+                "tool_attempts": 8,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 30199,
-                "output_tokens": 1590,
+                "input_tokens": 30078,
+                "output_tokens": 1301,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 22346
+              "elapsedMs": 20028
             },
             {
               "ruleId": "liability-cap-min",
@@ -5016,26 +5014,26 @@
                 "tool_attempts": 3,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 13895,
-                "output_tokens": 556,
+                "input_tokens": 13693,
+                "output_tokens": 411,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 10812
+              "elapsedMs": 10504
             },
             {
               "ruleId": "confidentiality-term",
               "closedBy": "model",
               "usage": {
-                "model_requests": 3,
-                "tool_successes": 2,
-                "tool_attempts": 2,
+                "model_requests": 4,
+                "tool_successes": 3,
+                "tool_attempts": 3,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 9950,
-                "output_tokens": 527,
+                "input_tokens": 14680,
+                "output_tokens": 688,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 10178
+              "elapsedMs": 11929
             },
             {
               "ruleId": "ip-ownership",
@@ -5046,29 +5044,14 @@
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 13611,
-                "output_tokens": 419,
+                "input_tokens": 13698,
+                "output_tokens": 478,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 11966
+              "elapsedMs": 10862
             },
             {
               "ruleId": "acceptance-standard",
-              "closedBy": "model",
-              "usage": {
-                "model_requests": 4,
-                "tool_successes": 4,
-                "tool_attempts": 4,
-                "model_retry_feedbacks": 0,
-                "provider_retries": 0,
-                "input_tokens": 13912,
-                "output_tokens": 538,
-                "cost_usd": 0.0
-              },
-              "elapsedMs": 11263
-            },
-            {
-              "ruleId": "dispute-resolution",
               "closedBy": "model",
               "usage": {
                 "model_requests": 4,
@@ -5076,26 +5059,41 @@
                 "tool_attempts": 3,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 13396,
-                "output_tokens": 466,
+                "input_tokens": 13910,
+                "output_tokens": 738,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 11188
+              "elapsedMs": 12423
+            },
+            {
+              "ruleId": "dispute-resolution",
+              "closedBy": "model",
+              "usage": {
+                "model_requests": 5,
+                "tool_successes": 4,
+                "tool_attempts": 4,
+                "model_retry_feedbacks": 0,
+                "provider_retries": 0,
+                "input_tokens": 17453,
+                "output_tokens": 557,
+                "cost_usd": 0.0
+              },
+              "elapsedMs": 13249
             },
             {
               "ruleId": "governing-law",
               "closedBy": "model",
               "usage": {
                 "model_requests": 4,
-                "tool_successes": 5,
-                "tool_attempts": 5,
+                "tool_successes": 4,
+                "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 14772,
-                "output_tokens": 699,
+                "input_tokens": 13785,
+                "output_tokens": 442,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 11930
+              "elapsedMs": 9788
             }
           ]
         },
@@ -5431,8 +5429,8 @@
           "evaluator_version": "1.0"
         }
       },
-      "task_duration": 124.80137810000451,
-      "total_duration": 124.80222129821777,
+      "task_duration": 127.80152689998795,
+      "total_duration": 127.80583095550537,
       "source_case_name": "synthetic-vendor-purchase",
       "trace_id": null,
       "span_id": null,
@@ -5506,7 +5504,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第2.3条约定甲方在收到合法有效发票后 90 日内支付当期应付款项，付款期限自发票签收之日起算，超过 60 天上限，构成高风险付款期限条款。",
+            "claim": "第2.3条约定甲方在收到发票后 90 日内支付当期应付款项，付款期限自发票签收之日起算，该付款期限超过 60 天的上限要求。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -5515,8 +5513,8 @@
             "coverage_full_scan": true,
             "validation_errors": [],
             "model_requests": 4,
-            "tool_attempts": 4,
-            "tool_successes": 4
+            "tool_attempts": 5,
+            "tool_successes": 5
           },
           {
             "rule_id": "no-full-prepayment",
@@ -5525,7 +5523,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "合同价款按里程碑分期支付：生效后5个工作日内付30%预付款，安装调试完成后累计付至95%，余5%作为质保金于质保期届满后支付；未发现买方在验收前支付全部价款且无担保/退款/分期安排的条款，禁止性情形不成立。",
+            "claim": "合同第2条采用分期付款安排：生效后5个工作日内预付30%，全部标的物安装调试完成后付至95%，剩余5%作为质保金于质保期届满后支付，且付款以收到合法有效发票为前提；未发现买方在验收前无条件支付全部价款且无担保、退款或分期安排的条款。",
             "evidence_count": 0,
             "unverified_evidence_count": 0,
             "negative_required": true,
@@ -5544,7 +5542,45 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "合同第 4.3 条明确约定甲方（买方）逾期付款时，每逾期一日按逾期金额的万分之五向乙方支付违约金，已约定买方迟延付款的违约金计算方式。",
+            "claim": "合同第 4.3 条明确约定甲方（买方）逾期付款时按逾期金额每日万分之五支付违约金，迟延付款违约金计算方式约定明确。",
+            "evidence_count": 1,
+            "unverified_evidence_count": 0,
+            "negative_required": false,
+            "negative_complete": true,
+            "coverage_status": "sufficient",
+            "coverage_full_scan": true,
+            "validation_errors": [],
+            "model_requests": 4,
+            "tool_attempts": 5,
+            "tool_successes": 5
+          },
+          {
+            "rule_id": "unilateral-termination",
+            "risk": "medium",
+            "verdict": "ok",
+            "basis": "present",
+            "created_by": "model",
+            "reason_code": null,
+            "claim": "经关键词、同义词与条款类型多族检索并通览全部 8 个条款，合同中不存在任何赋予甲方随时、无理由、无需通知或无需补偿的单方解除/终止权条款，禁止性情形成立，判定 ok。",
+            "evidence_count": 0,
+            "unverified_evidence_count": 0,
+            "negative_required": true,
+            "negative_complete": true,
+            "coverage_status": "sufficient",
+            "coverage_full_scan": false,
+            "validation_errors": [],
+            "model_requests": 5,
+            "tool_attempts": 7,
+            "tool_successes": 7
+          },
+          {
+            "rule_id": "liability-cap-min",
+            "risk": "high",
+            "verdict": "violated",
+            "basis": "present",
+            "created_by": "model",
+            "reason_code": null,
+            "claim": "第4.2条将违约金及赔偿责任总额上限约定为合同总价的 10%，低于规则要求的 20% 下限，构成违约上限过低的风险。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -5557,51 +5593,13 @@
             "tool_successes": 4
           },
           {
-            "rule_id": "unilateral-termination",
-            "risk": "medium",
-            "verdict": "ok",
-            "basis": "present",
-            "created_by": "model",
-            "reason_code": null,
-            "claim": "对全部 8 个条款执行关键词/同义词/条款类型多族检索并逐条核查后，未发现任何赋予甲方随时、无理由、无需通知或无需补偿的单方解除/终止权条款；本合同通篇未设解除或终止条款，故禁止性规则结论为 ok。",
-            "evidence_count": 0,
-            "unverified_evidence_count": 0,
-            "negative_required": true,
-            "negative_complete": true,
-            "coverage_status": "sufficient",
-            "coverage_full_scan": false,
-            "validation_errors": [],
-            "model_requests": 5,
-            "tool_attempts": 8,
-            "tool_successes": 8
-          },
-          {
-            "rule_id": "liability-cap-min",
-            "risk": "high",
-            "verdict": "violated",
-            "basis": "present",
-            "created_by": "model",
-            "reason_code": null,
-            "claim": "第4.2条将乙方违约金及赔偿责任总额上限设为合同总价的10%，低于规则要求的20%，构成违约金上限过低风险。",
-            "evidence_count": 1,
-            "unverified_evidence_count": 0,
-            "negative_required": false,
-            "negative_complete": true,
-            "coverage_status": "sufficient",
-            "coverage_full_scan": true,
-            "validation_errors": [],
-            "model_requests": 4,
-            "tool_attempts": 3,
-            "tool_successes": 3
-          },
-          {
             "rule_id": "confidentiality-term",
             "risk": "medium",
             "verdict": "missing",
             "basis": "missing",
             "created_by": "model",
             "reason_code": null,
-            "claim": "合同第 5 条仅约定双方对商业秘密负保密义务及不得披露，未约定保密义务的存续期限（如合同终止后 2–3 年或永久），全文亦无其他保密期限约定，属保密期限缺失。",
+            "claim": "合同第 5 条仅约定双方对商业秘密负保密义务、不得向第三方披露及员工/分包方遵守义务，全文未约定保密义务的存续期限（如合同终止后 2–3 年或永久），保密期限要素缺失。",
             "evidence_count": 0,
             "unverified_evidence_count": 0,
             "negative_required": true,
@@ -5620,7 +5618,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第6.2条约定乙方为甲方定制开发的报表模块及接口代码的知识产权自交付之日起归甲方所有，第6.1条仅保留乙方管理软件许可及背景知识产权，符合规则要求。",
+            "claim": "第6条约定定制开发的报表模块及接口代码知识产权自交付之日起归甲方所有，乙方仅保留其管理软件许可及背景知识产权，符合规则要求。",
             "evidence_count": 2,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -5639,7 +5637,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第3.2条将验收标准完全交由甲方单方书面确认意见决定，缺乏客观可核验的验收指标；且明确约定甲方未出具确认即视为尚未验收合格，未设置验收期限与逾期未提异议视为验收合格的默认机制，不符合验收标准客观化与默认验收要求。",
+            "claim": "第3条验收约定以甲方单方书面确认意见为验收标准，标准主观不客观，且明确约定甲方未出具确认即视为尚未验收合格，缺少逾期未提异议视为验收合格的默认验收机制，不符合本规则要求。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -5648,8 +5646,8 @@
             "coverage_full_scan": true,
             "validation_errors": [],
             "model_requests": 4,
-            "tool_attempts": 3,
-            "tool_successes": 3
+            "tool_attempts": 4,
+            "tool_successes": 4
           },
           {
             "rule_id": "dispute-resolution",
@@ -5658,7 +5656,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第7.1条仅笼统约定“提交仲裁委员会仲裁”，未指明具体的仲裁委员会名称，也无可确定的管辖法院，争议解决机构不明确具体。",
+            "claim": "第7.1条虽约定协商不成提交仲裁，但仅写\"仲裁委员会\"而未指明任何具体仲裁机构名称，全文亦无管辖法院约定，争议解决机构不明确，不符合本规则要求。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -5677,7 +5675,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "合同第7.2条明确约定本合同的订立、效力、解释、履行及争议解决均适用中华人民共和国法律，符合规则要求。",
+            "claim": "合同第 7.2 条明确约定本合同的订立、效力、解释、履行及争议解决均适用中华人民共和国法律，符合规则要求。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -5696,21 +5694,21 @@
         "schema_invalid_rule_ids": [],
         "negative_coverage_failures": [],
         "runtime_error": null,
-        "elapsed_ms": 120324,
+        "elapsed_ms": 130902,
         "usage": {
           "model_error_rules": 0,
           "model_requests": 52,
-          "tool_successes": 43,
-          "tool_attempts": 43,
+          "tool_successes": 46,
+          "tool_attempts": 46,
           "model_retry_feedbacks": 0,
           "provider_retries": 0,
-          "input_tokens": 172983,
-          "output_tokens": 9887,
+          "input_tokens": 171804,
+          "output_tokens": 9689,
           "estimated_cost_usd": 0.0,
-          "wall_time_ms": 120324,
+          "wall_time_ms": 130902,
           "critic_requests": 10,
-          "critic_input_tokens": 12237,
-          "critic_output_tokens": 2696,
+          "critic_input_tokens": 12069,
+          "critic_output_tokens": 2554,
           "critic_upholds": 10,
           "critic_downgraded": 0,
           "critic_failed": 0,
@@ -5728,15 +5726,15 @@
               "closedBy": "model",
               "usage": {
                 "model_requests": 4,
-                "tool_successes": 4,
-                "tool_attempts": 4,
+                "tool_successes": 5,
+                "tool_attempts": 5,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 14728,
-                "output_tokens": 659,
+                "input_tokens": 15439,
+                "output_tokens": 701,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 10822
+              "elapsedMs": 12511
             },
             {
               "ruleId": "no-full-prepayment",
@@ -5747,14 +5745,44 @@
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 14765,
-                "output_tokens": 664,
+                "input_tokens": 14756,
+                "output_tokens": 635,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 12959
+              "elapsedMs": 12680
             },
             {
               "ruleId": "late-payment-interest",
+              "closedBy": "model",
+              "usage": {
+                "model_requests": 4,
+                "tool_successes": 5,
+                "tool_attempts": 5,
+                "model_retry_feedbacks": 0,
+                "provider_retries": 0,
+                "input_tokens": 15249,
+                "output_tokens": 656,
+                "cost_usd": 0.0
+              },
+              "elapsedMs": 12388
+            },
+            {
+              "ruleId": "unilateral-termination",
+              "closedBy": "model",
+              "usage": {
+                "model_requests": 5,
+                "tool_successes": 7,
+                "tool_attempts": 7,
+                "model_retry_feedbacks": 0,
+                "provider_retries": 0,
+                "input_tokens": 23713,
+                "output_tokens": 1392,
+                "cost_usd": 0.0
+              },
+              "elapsedMs": 18707
+            },
+            {
+              "ruleId": "liability-cap-min",
               "closedBy": "model",
               "usage": {
                 "model_requests": 4,
@@ -5762,41 +5790,11 @@
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 14582,
-                "output_tokens": 592,
+                "input_tokens": 14463,
+                "output_tokens": 562,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 9659
-            },
-            {
-              "ruleId": "unilateral-termination",
-              "closedBy": "model",
-              "usage": {
-                "model_requests": 5,
-                "tool_successes": 8,
-                "tool_attempts": 8,
-                "model_retry_feedbacks": 0,
-                "provider_retries": 0,
-                "input_tokens": 27767,
-                "output_tokens": 1767,
-                "cost_usd": 0.0
-              },
-              "elapsedMs": 20963
-            },
-            {
-              "ruleId": "liability-cap-min",
-              "closedBy": "model",
-              "usage": {
-                "model_requests": 4,
-                "tool_successes": 3,
-                "tool_attempts": 3,
-                "model_retry_feedbacks": 0,
-                "provider_retries": 0,
-                "input_tokens": 13893,
-                "output_tokens": 505,
-                "cost_usd": 0.0
-              },
-              "elapsedMs": 9048
+              "elapsedMs": 11779
             },
             {
               "ruleId": "confidentiality-term",
@@ -5807,11 +5805,11 @@
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 15361,
-                "output_tokens": 710,
+                "input_tokens": 16032,
+                "output_tokens": 1012,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 12554
+              "elapsedMs": 15030
             },
             {
               "ruleId": "ip-ownership",
@@ -5822,26 +5820,26 @@
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 13879,
-                "output_tokens": 592,
+                "input_tokens": 13795,
+                "output_tokens": 503,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 10733
+              "elapsedMs": 12087
             },
             {
               "ruleId": "acceptance-standard",
               "closedBy": "model",
               "usage": {
                 "model_requests": 4,
-                "tool_successes": 3,
-                "tool_attempts": 3,
+                "tool_successes": 4,
+                "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 13885,
-                "output_tokens": 618,
+                "input_tokens": 14586,
+                "output_tokens": 510,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 10848
+              "elapsedMs": 10728
             },
             {
               "ruleId": "dispute-resolution",
@@ -5852,11 +5850,11 @@
                 "tool_attempts": 5,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 17977,
-                "output_tokens": 559,
+                "input_tokens": 18145,
+                "output_tokens": 841,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 12186
+              "elapsedMs": 15164
             },
             {
               "ruleId": "governing-law",
@@ -5867,11 +5865,11 @@
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 13909,
-                "output_tokens": 525,
+                "input_tokens": 13557,
+                "output_tokens": 323,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 10541
+              "elapsedMs": 9816
             }
           ]
         },
@@ -6207,8 +6205,8 @@
           "evaluator_version": "1.0"
         }
       },
-      "task_duration": 120.32749250000052,
-      "total_duration": 120.32847595214844,
+      "task_duration": 130.9095696000004,
+      "total_duration": 130.91203355789185,
       "source_case_name": "synthetic-vendor-purchase",
       "trace_id": null,
       "span_id": null,
@@ -6282,7 +6280,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第2.3条约定甲方在收到合法有效发票后 90 日内支付当期应付款项（自发票签收之日起算），付款期限 90 天，超过 60 天的上限要求。",
+            "claim": "第 2.3 条约定甲方在收到合法有效发票后 90 日内支付当期应付款项，付款期限自发票签收之日起算，超过 60 天的上限要求。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -6301,7 +6299,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "合同价款支付采用分期安排：生效后5个工作日内付30%预付款，安装调试完成后付至95%，余5%为质保金；未发现买方在验收前一次性支付全部价款且无担保、退款或分期安排的条款，禁止性规则未触发。",
+            "claim": "付款条款为分期安排（预付30%、安装调试完成后付至95%、剩余5%为质保金于质保期届满后支付），不存在验收前无条件支付全部价款的情形，未违反本禁止性规则。",
             "evidence_count": 0,
             "unverified_evidence_count": 0,
             "negative_required": true,
@@ -6309,7 +6307,7 @@
             "coverage_status": "sufficient",
             "coverage_full_scan": true,
             "validation_errors": [],
-            "model_requests": 4,
+            "model_requests": 3,
             "tool_attempts": 4,
             "tool_successes": 4
           },
@@ -6320,7 +6318,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "合同第4.3条明确约定甲方逾期付款时按逾期金额每日万分之五计付违约金，迟延付款违约金计算方式已具备。",
+            "claim": "合同第 4.3 条明确约定甲方（买方）逾期付款时按逾期金额每日万分之五向乙方支付违约金，迟延付款的违约金计算方式已具备，满足本条断言。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -6329,8 +6327,8 @@
             "coverage_full_scan": true,
             "validation_errors": [],
             "model_requests": 5,
-            "tool_attempts": 5,
-            "tool_successes": 5
+            "tool_attempts": 6,
+            "tool_successes": 6
           },
           {
             "rule_id": "unilateral-termination",
@@ -6339,7 +6337,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "穷尽检索（多个关键词/同义词/条款类型查询族）全文8个条款后，未发现任何约定甲方享有随时、无理由、无需通知或无需补偿的单方解除/终止权的条款；合同全文亦不含解除或终止条款，故该项禁止性规则未违反。",
+            "claim": "全文 8 个条款（含前言及第 1–7 条）经检索与通读，未出现任何解除或终止条款，也未发现甲方可随时、无理由、无需通知或无需补偿单方解除合同的约定，故该禁止性情形的反例不存在，判定为 ok。",
             "evidence_count": 0,
             "unverified_evidence_count": 0,
             "negative_required": true,
@@ -6347,9 +6345,9 @@
             "coverage_status": "sufficient",
             "coverage_full_scan": false,
             "validation_errors": [],
-            "model_requests": 6,
-            "tool_attempts": 8,
-            "tool_successes": 8
+            "model_requests": 5,
+            "tool_attempts": 7,
+            "tool_successes": 7
           },
           {
             "rule_id": "liability-cap-min",
@@ -6358,46 +6356,8 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第 4.2 条约定违约金及赔偿责任总额以合同总价的 10% 为上限，低于「违约金上限比例不低于合同总额 20%」的要求，需上调至不低于 20%（建议 100% 并加故意/重大过失例外）。",
+            "claim": "第4.2条将乙方违约金及赔偿责任总额上限设定为合同总价的 10%，低于规则要求的 20% 下限，故判定为违反。",
             "evidence_count": 1,
-            "unverified_evidence_count": 0,
-            "negative_required": false,
-            "negative_complete": true,
-            "coverage_status": "sufficient",
-            "coverage_full_scan": true,
-            "validation_errors": [],
-            "model_requests": 4,
-            "tool_attempts": 3,
-            "tool_successes": 3
-          },
-          {
-            "rule_id": "confidentiality-term",
-            "risk": "medium",
-            "verdict": "missing",
-            "basis": "missing",
-            "created_by": "model",
-            "reason_code": null,
-            "claim": "合同全文仅有第 5 条“保密”，其中 5.1、5.2 只约定双方对商业秘密负有保密义务、不得向第三方披露及约束员工与分包方，未约定保密义务的存续期限（如合同终止后 2–3 年或永久有效），故该约定缺失。",
-            "evidence_count": 0,
-            "unverified_evidence_count": 0,
-            "negative_required": true,
-            "negative_complete": true,
-            "coverage_status": "sufficient",
-            "coverage_full_scan": true,
-            "validation_errors": [],
-            "model_requests": 4,
-            "tool_attempts": 3,
-            "tool_successes": 3
-          },
-          {
-            "rule_id": "ip-ownership",
-            "risk": "high",
-            "verdict": "ok",
-            "basis": "present",
-            "created_by": "model",
-            "reason_code": null,
-            "claim": "第6.2条明确约定乙方为甲方定制开发的报表模块及接口代码的知识产权自交付之日起归甲方所有，第6.1条仅保留乙方背景知识产权，符合本规则要求。",
-            "evidence_count": 2,
             "unverified_evidence_count": 0,
             "negative_required": false,
             "negative_complete": true,
@@ -6409,16 +6369,16 @@
             "tool_successes": 4
           },
           {
-            "rule_id": "acceptance-standard",
+            "rule_id": "confidentiality-term",
             "risk": "medium",
-            "verdict": "violated",
-            "basis": "present",
+            "verdict": "missing",
+            "basis": "missing",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第3.2条将验收标准交由甲方单方出具的书面确认意见决定，缺乏客观可量化的验收指标，并明确约定甲方未出具书面确认即视为尚未验收合格，未设置验收期限及逾期未提出异议视为验收合格的默认验收机制，故不符合本规则要求。",
-            "evidence_count": 2,
+            "claim": "合同第 5 条仅约定双方对商业秘密负保密义务及不得披露，未约定保密义务的存续期限（如终止后 2–3 年或永久），全文亦无其他保密期限约定，故该项缺失。",
+            "evidence_count": 0,
             "unverified_evidence_count": 0,
-            "negative_required": false,
+            "negative_required": true,
             "negative_complete": true,
             "coverage_status": "sufficient",
             "coverage_full_scan": true,
@@ -6428,13 +6388,51 @@
             "tool_successes": 4
           },
           {
+            "rule_id": "ip-ownership",
+            "risk": "high",
+            "verdict": "ok",
+            "basis": "present",
+            "created_by": "model",
+            "reason_code": null,
+            "claim": "第6.2条明确约定乙方为甲方定制开发的报表模块及接口代码，其知识产权自交付之日起归甲方所有；第6.1条仅将乙方背景知识产权保留给乙方，符合本规则要求。",
+            "evidence_count": 2,
+            "unverified_evidence_count": 0,
+            "negative_required": false,
+            "negative_complete": true,
+            "coverage_status": "sufficient",
+            "coverage_full_scan": true,
+            "validation_errors": [],
+            "model_requests": 4,
+            "tool_attempts": 5,
+            "tool_successes": 5
+          },
+          {
+            "rule_id": "acceptance-standard",
+            "risk": "medium",
+            "verdict": "violated",
+            "basis": "present",
+            "created_by": "model",
+            "reason_code": null,
+            "claim": "第3.2条将验收标准交由甲方单方书面确认意见决定，属主观标准且未设逾期未提异议视为验收合格的默认机制，反而约定未出具确认即视为未验收合格，不满足验收标准客观并设默认验收的要求。",
+            "evidence_count": 1,
+            "unverified_evidence_count": 0,
+            "negative_required": false,
+            "negative_complete": true,
+            "coverage_status": "sufficient",
+            "coverage_full_scan": true,
+            "validation_errors": [],
+            "model_requests": 4,
+            "tool_attempts": 3,
+            "tool_successes": 3
+          },
+          {
             "rule_id": "dispute-resolution",
             "risk": "low",
             "verdict": "violated",
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第7.1条仅泛泛约定“提交仲裁委员会仲裁”，未指明具体的仲裁委员会名称，也未约定有管辖权的法院，争议解决机构不明确具体，不符合规则要求。",
+            "claim": "第7.1条仅约定协商不成后“提交仲裁委员会仲裁”，未指明具体的仲裁委员会名称，也未约定管辖法院；同时不存在或裁或审的冲突约定，但争议解决机构不明确具体，不符合本规则要求。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -6442,9 +6440,9 @@
             "coverage_status": "sufficient",
             "coverage_full_scan": false,
             "validation_errors": [],
-            "model_requests": 4,
-            "tool_attempts": 3,
-            "tool_successes": 3
+            "model_requests": 5,
+            "tool_attempts": 4,
+            "tool_successes": 4
           },
           {
             "rule_id": "governing-law",
@@ -6453,7 +6451,7 @@
             "basis": "present",
             "created_by": "model",
             "reason_code": null,
-            "claim": "第7.2条明确约定本合同订立、效力、解释、履行及争议解决均适用中华人民共和国法律，符合规则要求。",
+            "claim": "合同第7.2条明确约定本合同的订立、效力、解释、履行及争议解决均适用中华人民共和国法律，符合规则要求。",
             "evidence_count": 1,
             "unverified_evidence_count": 0,
             "negative_required": false,
@@ -6462,8 +6460,8 @@
             "coverage_full_scan": false,
             "validation_errors": [],
             "model_requests": 4,
-            "tool_attempts": 5,
-            "tool_successes": 5
+            "tool_attempts": 4,
+            "tool_successes": 4
           }
         ],
         "unverified_evidence_count": 0,
@@ -6472,21 +6470,21 @@
         "schema_invalid_rule_ids": [],
         "negative_coverage_failures": [],
         "runtime_error": null,
-        "elapsed_ms": 139965,
+        "elapsed_ms": 144483,
         "usage": {
           "model_error_rules": 0,
-          "model_requests": 54,
-          "tool_successes": 43,
-          "tool_attempts": 43,
+          "model_requests": 53,
+          "tool_successes": 45,
+          "tool_attempts": 45,
           "model_retry_feedbacks": 0,
           "provider_retries": 0,
-          "input_tokens": 180378,
-          "output_tokens": 11146,
+          "input_tokens": 180003,
+          "output_tokens": 10844,
           "estimated_cost_usd": 0.0,
-          "wall_time_ms": 139965,
+          "wall_time_ms": 144483,
           "critic_requests": 10,
-          "critic_input_tokens": 12107,
-          "critic_output_tokens": 3053,
+          "critic_input_tokens": 12090,
+          "critic_output_tokens": 2790,
           "critic_upholds": 10,
           "critic_downgraded": 0,
           "critic_failed": 0,
@@ -6494,8 +6492,8 @@
           "ledger": {
             "maxLlmCallsTotal": 80,
             "maxCostUsdTotal": 0.15,
-            "usedModelRequests": 54,
-            "remainingLlmCalls": 26,
+            "usedModelRequests": 53,
+            "remainingLlmCalls": 27,
             "estimatedCostUsd": 0.0
           },
           "by_rule": [
@@ -6508,89 +6506,59 @@
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 14560,
-                "output_tokens": 563,
+                "input_tokens": 14888,
+                "output_tokens": 766,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 8848
+              "elapsedMs": 11353
             },
             {
               "ruleId": "no-full-prepayment",
               "closedBy": "model",
               "usage": {
-                "model_requests": 4,
+                "model_requests": 3,
                 "tool_successes": 4,
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 14993,
-                "output_tokens": 880,
+                "input_tokens": 11283,
+                "output_tokens": 845,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 14117
+              "elapsedMs": 13770
             },
             {
               "ruleId": "late-payment-interest",
               "closedBy": "model",
               "usage": {
                 "model_requests": 5,
-                "tool_successes": 5,
-                "tool_attempts": 5,
+                "tool_successes": 6,
+                "tool_attempts": 6,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 19278,
-                "output_tokens": 611,
+                "input_tokens": 20847,
+                "output_tokens": 1111,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 14626
+              "elapsedMs": 16283
             },
             {
               "ruleId": "unilateral-termination",
               "closedBy": "model",
               "usage": {
-                "model_requests": 6,
-                "tool_successes": 8,
-                "tool_attempts": 8,
+                "model_requests": 5,
+                "tool_successes": 7,
+                "tool_attempts": 7,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 31274,
-                "output_tokens": 2152,
+                "input_tokens": 26138,
+                "output_tokens": 1535,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 26808
+              "elapsedMs": 22321
             },
             {
               "ruleId": "liability-cap-min",
-              "closedBy": "model",
-              "usage": {
-                "model_requests": 4,
-                "tool_successes": 3,
-                "tool_attempts": 3,
-                "model_retry_feedbacks": 0,
-                "provider_retries": 0,
-                "input_tokens": 14226,
-                "output_tokens": 705,
-                "cost_usd": 0.0
-              },
-              "elapsedMs": 12424
-            },
-            {
-              "ruleId": "confidentiality-term",
-              "closedBy": "model",
-              "usage": {
-                "model_requests": 4,
-                "tool_successes": 3,
-                "tool_attempts": 3,
-                "model_retry_feedbacks": 0,
-                "provider_retries": 0,
-                "input_tokens": 13985,
-                "output_tokens": 628,
-                "cost_usd": 0.0
-              },
-              "elapsedMs": 12023
-            },
-            {
-              "ruleId": "ip-ownership",
               "closedBy": "model",
               "usage": {
                 "model_requests": 5,
@@ -6598,14 +6566,14 @@
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 17587,
-                "output_tokens": 650,
+                "input_tokens": 19985,
+                "output_tokens": 749,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 13265
+              "elapsedMs": 15232
             },
             {
-              "ruleId": "acceptance-standard",
+              "ruleId": "confidentiality-term",
               "closedBy": "model",
               "usage": {
                 "model_requests": 4,
@@ -6613,29 +6581,14 @@
                 "tool_attempts": 4,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 14127,
-                "output_tokens": 688,
+                "input_tokens": 15106,
+                "output_tokens": 680,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 11787
+              "elapsedMs": 14381
             },
             {
-              "ruleId": "dispute-resolution",
-              "closedBy": "model",
-              "usage": {
-                "model_requests": 4,
-                "tool_successes": 3,
-                "tool_attempts": 3,
-                "model_retry_feedbacks": 0,
-                "provider_retries": 0,
-                "input_tokens": 13466,
-                "output_tokens": 475,
-                "cost_usd": 0.0
-              },
-              "elapsedMs": 13137
-            },
-            {
-              "ruleId": "governing-law",
+              "ruleId": "ip-ownership",
               "closedBy": "model",
               "usage": {
                 "model_requests": 4,
@@ -6643,11 +6596,56 @@
                 "tool_attempts": 5,
                 "model_retry_feedbacks": 0,
                 "provider_retries": 0,
-                "input_tokens": 14775,
-                "output_tokens": 741,
+                "input_tokens": 14436,
+                "output_tokens": 591,
                 "cost_usd": 0.0
               },
-              "elapsedMs": 12915
+              "elapsedMs": 12471
+            },
+            {
+              "ruleId": "acceptance-standard",
+              "closedBy": "model",
+              "usage": {
+                "model_requests": 4,
+                "tool_successes": 3,
+                "tool_attempts": 3,
+                "model_retry_feedbacks": 0,
+                "provider_retries": 0,
+                "input_tokens": 13792,
+                "output_tokens": 614,
+                "cost_usd": 0.0
+              },
+              "elapsedMs": 12691
+            },
+            {
+              "ruleId": "dispute-resolution",
+              "closedBy": "model",
+              "usage": {
+                "model_requests": 5,
+                "tool_successes": 4,
+                "tool_attempts": 4,
+                "model_retry_feedbacks": 0,
+                "provider_retries": 0,
+                "input_tokens": 17750,
+                "output_tokens": 740,
+                "cost_usd": 0.0
+              },
+              "elapsedMs": 14388
+            },
+            {
+              "ruleId": "governing-law",
+              "closedBy": "model",
+              "usage": {
+                "model_requests": 4,
+                "tool_successes": 4,
+                "tool_attempts": 4,
+                "model_retry_feedbacks": 0,
+                "provider_retries": 0,
+                "input_tokens": 13688,
+                "output_tokens": 423,
+                "cost_usd": 0.0
+              },
+              "elapsedMs": 11580
             }
           ]
         },
@@ -6983,8 +6981,8 @@
           "evaluator_version": "1.0"
         }
       },
-      "task_duration": 139.96909650000453,
-      "total_duration": 139.96995496749878,
+      "task_duration": 144.48607900000934,
+      "total_duration": 144.4870536327362,
       "source_case_name": "synthetic-vendor-purchase",
       "trace_id": null,
       "span_id": null,
@@ -7017,15 +7015,15 @@
     {
       "type": "scalar",
       "title": "Verdict 完全一致率",
-      "description": "num=82 den=90 Wilson95=[0.834, 0.954] clusterBootstrap95=[0.867, 0.967]",
-      "value": 0.911111,
+      "description": "num=84 den=90 Wilson95=[0.862, 0.969] clusterBootstrap95=[0.900, 0.967]",
+      "value": 0.933333,
       "unit": "ratio"
     },
     {
       "type": "scalar",
       "title": "正例类型一致率",
-      "description": "num=32 den=39 Wilson95=[0.673, 0.910] clusterBootstrap95=[0.800, 0.889]",
-      "value": 0.820513,
+      "description": "num=33 den=39 Wilson95=[0.703, 0.928] clusterBootstrap95=[0.800, 0.889]",
+      "value": 0.846154,
       "unit": "ratio"
     },
     {
@@ -7045,15 +7043,15 @@
     {
       "type": "scalar",
       "title": "弃权率（needs_human/无效）",
-      "description": "num=1 den=90 Wilson95=[0.002, 0.060] clusterBootstrap95=[0.000, 0.033]",
-      "value": 0.011111,
+      "description": "num=0 den=90 Wilson95=[0.000, 0.041] clusterBootstrap95=[0.000, 0.000]",
+      "value": 0.0,
       "unit": "ratio"
     },
     {
       "type": "scalar",
       "title": "覆盖率失败率（partial+unknown）",
-      "description": "num=1 den=90 Wilson95=[0.002, 0.060] clusterBootstrap95=[0.000, 0.033]",
-      "value": 0.011111,
+      "description": "num=0 den=90 Wilson95=[0.000, 0.041] clusterBootstrap95=[0.000, 0.000]",
+      "value": 0.0,
       "unit": "ratio"
     },
     {
@@ -7066,8 +7064,8 @@
     {
       "type": "scalar",
       "title": "逐条证据/负向不变量通过率",
-      "description": "num=89 den=90 Wilson95=[0.940, 0.998] clusterBootstrap95=[0.967, 1.000]",
-      "value": 0.988889,
+      "description": "num=90 den=90 Wilson95=[0.959, 1.000] clusterBootstrap95=[1.000, 1.000]",
+      "value": 1.0,
       "unit": "ratio"
     },
     {
@@ -7109,18 +7107,18 @@
         ],
         [
           "verdictAccuracy",
-          0.911111,
-          82,
+          0.933333,
+          84,
           90,
-          "[0.834, 0.954]",
-          "[0.867, 0.967]"
+          "[0.862, 0.969]",
+          "[0.900, 0.967]"
         ],
         [
           "typeConsistencyRate",
-          0.820513,
-          32,
+          0.846154,
+          33,
           39,
-          "[0.673, 0.910]",
+          "[0.703, 0.928]",
           "[0.800, 0.889]"
         ],
         [
@@ -7141,19 +7139,19 @@
         ],
         [
           "abstentionRate",
-          0.011111,
-          1,
+          0.0,
+          0,
           90,
-          "[0.002, 0.060]",
-          "[0.000, 0.033]"
+          "[0.000, 0.041]",
+          "[0.000, 0.000]"
         ],
         [
           "coverageFailureRate",
-          0.011111,
-          1,
+          0.0,
+          0,
           90,
-          "[0.002, 0.060]",
-          "[0.000, 0.033]"
+          "[0.000, 0.041]",
+          "[0.000, 0.000]"
         ],
         [
           "negativeCoverageFailureRate",
@@ -7165,11 +7163,11 @@
         ],
         [
           "invariantPassRate",
-          0.988889,
-          89,
+          1.0,
           90,
-          "[0.940, 0.998]",
-          "[0.967, 1.000]"
+          90,
+          "[0.959, 1.000]",
+          "[1.000, 1.000]"
         ]
       ]
     },
@@ -7260,7 +7258,7 @@
           null,
           null,
           null,
-          "11.1% (1/9)",
+          "0.0% (0/9)",
           0
         ],
         [
@@ -7310,7 +7308,7 @@
           1.0,
           1.0,
           1.0,
-          0.833333,
+          1.0,
           "0.0% (0/9)",
           0
         ],
@@ -7417,7 +7415,7 @@
           1.0,
           0.974359,
           0.987013,
-          0.011111
+          0.0
         ]
       ]
     },
@@ -7431,12 +7429,8 @@
       ],
       "rows": [
         [
-          "critic_downgraded",
-          1
-        ],
-        [
-          "schema_invalid",
-          1
+          "(none)",
+          0
         ]
       ]
     },
@@ -7453,7 +7447,7 @@
         [
           "contract",
           "all repeats validity/invariants",
-          0.666667
+          1.0
         ],
         [
           "contract",
@@ -7463,12 +7457,12 @@
         [
           "finding",
           "verdict stability across repeats",
-          0.866667
+          0.933333
         ],
         [
           "finding",
           "verdict exact across repeats",
-          0.833333
+          0.9
         ]
       ]
     }
