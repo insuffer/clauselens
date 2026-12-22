@@ -62,38 +62,38 @@ def test_seeded_dashboard_contract(client: TestClient, auth: dict[str, str]) -> 
     dash = client.get("/api/dashboard", headers=auth).json()
     assert "0 份合同等待审查" in dash["greeting"]
     assert "7 份高风险报告待确认" in dash["greeting"]
-    assert [s["value"] for s in dash["stats"]] == ["7", "47", seed_data.ANALYTICS["avgReviewTime"], "32.9"]
+    assert [s["value"] for s in dash["stats"]] == ["7", "45", seed_data.ANALYTICS["avgReviewTime"], "35.7"]
     assert [s["unit"] for s in dash["stats"]] == ["份", "条", "毫秒", "%"]
     assert [s["delta"] for s in dash["stats"]] == [
         "CCL-DRR 7 类测试样本",
-        "高风险 20 条",
+        "高风险 18 条",
         "确定性引擎本地实测",
-        "23/70 条规则通过",
+        "25/70 条规则通过",
     ]
     assert dash["taskTotal"] == 7 and len(dash["recentTasks"]) == 5
     assert dash["riskDistribution"] == {
-        "total": 47, "high": 20, "medium": 21, "low": 6,
-        "note": "共 47 条 · 高风险 20 条（42.6%）",
+        "total": 45, "high": 18, "medium": 21, "low": 6,
+        "note": "共 45 条 · 高风险 18 条（40.0%）",
     }
     assert len(dash["trend"]) == 6 and dash["quota"] == {"used": 7, "total": 200}
 
     detail = client.get("/api/contracts/ct_ccl_01", headers=auth).json()
     assert detail["title"] == "技术开发与知识产权合同（CCL-DRR-01）"
     assert detail["meta"]["source"] == "CCL-DRR 测试样本"
-    assert detail["riskScore"] == 82
+    assert detail["riskScore"] == 88
     summary = detail["riskSummary"]
-    assert (summary["total"], summary["high"], summary["medium"], summary["low"]) == (6, 3, 2, 1)
+    assert (summary["total"], summary["high"], summary["medium"], summary["low"]) == (5, 2, 2, 1)
     assert [(t["name"], t["count"]) for t in summary["types"]] == [
-        ("付款结算", 2), ("责任与赔偿", 2), ("争议解决", 1), ("知识产权", 1),
+        ("责任与赔偿", 2), ("争议解决", 1), ("付款结算", 1), ("知识产权", 1),
     ]
     assert [(r["clauseLabel"], r["title"], r["riskLevel"]) for r in detail["risks"][:5]] == [
         ("第 2 条", "知识产权归属与许可", "high"),
         ("合同全文", "违约金上限不低于合同总额的 20%", "high"),
-        ("合同全文", "付款期限不超过 60 天", "high"),
         ("合同全文", "约定迟延付款利息或违约金", "medium"),
         ("第 4 条", "知识产权瑕疵解除权", "medium"),
+        ("合同全文", "明确约定适用中华人民共和国法律", "low"),
     ]
-    assert detail["suggestionTotal"] == 6
+    assert detail["suggestionTotal"] == 5
     assert [s["title"] for s in detail["suggestions"][:2]] == [
         "第 2 条 · 定制开发成果知识产权应归甲方",
         "合同全文 · 违约金上限不低于合同总额的 20%",
@@ -139,8 +139,8 @@ def test_upload_review_creates_contract_and_updates_analytics(client: TestClient
 
     dash = client.get("/api/dashboard", headers=auth).json()
     assert dash["stats"][0]["value"] == "8"
-    assert dash["stats"][1]["value"] == "52"
-    assert dash["riskDistribution"]["total"] == 52
+    assert dash["stats"][1]["value"] == "50"
+    assert dash["riskDistribution"]["total"] == 50
     assert dash["quota"]["used"] == 8
     assert dash["taskTotal"] == 8
     assert dash["recentTasks"][0]["name"] == "接口上传测试合同"

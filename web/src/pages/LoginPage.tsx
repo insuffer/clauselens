@@ -161,7 +161,7 @@ export default function LoginPage() {
         <div className="login-showcase" aria-hidden="true">
           <div className="showcase-badge">
             <ShieldCheck size={15} />
-            已识别 6 条风险
+            已识别 5 条风险
           </div>
 
           <div className="showcase-contract">
@@ -170,7 +170,7 @@ export default function LoginPage() {
                 <FileText size={17} />
               </span>
               <strong>技术开发与知识产权合同（CCL-DRR-01）.txt</strong>
-              <span className="showcase-percent">82%</span>
+              <span className="showcase-percent">88%</span>
             </div>
             <div className="showcase-progress">
               <span />

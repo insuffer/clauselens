@@ -42,7 +42,7 @@ from clauselens.playbook import load_playbook  # noqa: E402
 SOURCE_PATH = ROOT / "samples" / "ccl-drr" / "source_clauses.json"
 CONTRACTS_DIR = ROOT / "samples" / "ccl-drr" / "contracts"
 OUTPUT_PATH = ROOT / "src" / "clauselens" / "seed_ccl_drr.py"
-SEED_VERSION = "ccl-drr-7x12-v1"
+SEED_VERSION = "ccl-drr-7x12-v2"
 FIXTURE_NOW = datetime(2026, 12, 22, 10, 0, 0)
 OWNER_NAME = "林知远"
 QUOTA_TOTAL = 200

@@ -80,7 +80,7 @@ def test_ccl_drr_source_subset_has_license_and_balanced_clauses() -> None:
 
 def test_seed_fixtures_are_real_engine_outputs_on_committed_texts() -> None:
     playbook = load_playbook()
-    assert seed_data.SEED_VERSION == seed_ccl_drr.SEED_VERSION == "ccl-drr-7x12-v1"
+    assert seed_data.SEED_VERSION == seed_ccl_drr.SEED_VERSION == "ccl-drr-7x12-v2"
     assert seed_data.CCL_DRR_SOURCE["license"] == "MIT"
     assert seed_data.CCL_DRR_SOURCE["selectedClauses"] == 84
     assert len(seed_data.CONTRACTS) == 7
@@ -137,19 +137,19 @@ def test_seed_fixtures_are_real_engine_outputs_on_committed_texts() -> None:
     risks = [risk for contract in seed_data.CONTRACTS for risk in contract["risks"]]
     findings = [finding for contract in seed_data.CONTRACTS for finding in contract["findingsJson"]]
     level_counts = Counter(risk["riskLevel"] for risk in risks)
-    assert len(risks) == 47
-    assert dict(level_counts) == {"high": 20, "medium": 21, "low": 6}
-    assert seed_data.RISK_DISTRIBUTION_BASE == {"total": 47, "high": 20, "medium": 21, "low": 6}
+    assert len(risks) == 45
+    assert dict(level_counts) == {"high": 18, "medium": 21, "low": 6}
+    assert seed_data.RISK_DISTRIBUTION_BASE == {"total": 45, "high": 18, "medium": 21, "low": 6}
     assert seed_data.ANALYTICS["monthlyContracts"] == 7
-    assert seed_data.ANALYTICS["riskClauses"] == 47
-    assert seed_data.ANALYTICS["highRiskClauses"] == 20
-    assert seed_data.ANALYTICS["passRate"] == 32.9
+    assert seed_data.ANALYTICS["riskClauses"] == 45
+    assert seed_data.ANALYTICS["highRiskClauses"] == 18
+    assert seed_data.ANALYTICS["passRate"] == 35.7
     ok_count = sum(1 for finding in findings if finding["verdict"] == "ok")
-    assert ok_count == 23 and len(findings) == 70
+    assert ok_count == 25 and len(findings) == 70
     assert seed_data.ANALYTICS["avgReviewUnit"] == "毫秒"
     assert len(seed_data.TREND) == 6
     assert sum(point["contracts"] for point in seed_data.TREND) == 7
-    assert sum(point["highRisk"] for point in seed_data.TREND) == 20
+    assert sum(point["highRisk"] for point in seed_data.TREND) == 18
     assert set(seed_data.RULE_HIT_COUNTS) == {rule.id for rule in playbook.rules}
     assert sum(seed_data.RULE_HIT_COUNTS.values()) == len(risks)
 
@@ -212,4 +212,4 @@ def test_store_migrates_legacy_seed_and_keeps_dynamic_contracts(tmp_path: Path) 
         assert version == seed_data.SEED_VERSION
     dash = migrated.dashboard("林知远")
     assert dash["stats"][0]["value"] == "8"
-    assert dash["stats"][1]["value"] == str(47 + len(migrated.get_contract("ct_dynamic")["risks"]))
+    assert dash["stats"][1]["value"] == str(45 + len(migrated.get_contract("ct_dynamic")["risks"]))

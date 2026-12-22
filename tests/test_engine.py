@@ -291,6 +291,60 @@ def test_ip_clause_without_ownership_terms_is_missing_not_violated() -> None:
     assert finding.coverage.candidate_count == len(finding.negative_evidence.excluded)
 
 
+def test_more_template_awareness_for_blank_formulas_conditional_termination_ip_and_acceptance() -> None:
+    text = (
+        "综合服务合同\n"
+        "第1条 委托费用\n"
+        "甲方逾期 日支付委托费用的，应当按 的标准支付违约金。\n"
+        "第2条 合同解除\n"
+        "有下列情形之一的，甲方有权单方解除合同：\n"
+        "（1）乙方违反合同约定造成重大数据泄露事件的；\n"
+        "（2）乙方未履行合同主要义务且经甲方催告仍不履行义务的。\n"
+        "第3条 知识产权\n"
+        "甲方保证所提供的数据不侵害任何第三方知识产权；若造成损失，甲方应赔偿乙方因此遭受的所有损失。\n"
+        "第4条 验收\n"
+        "乙方提交验收标准；委托人逾期未答复的，视为委托人认可。\n"
+    )
+    parsed = parse_contract_bytes(text.encode("utf-8"), "more-template-aware.txt", engine="builtin")
+    by_rule = {f.rule_id: f for f in review_contract(parsed, PB).findings}
+    late = by_rule["late-payment-interest"]
+    assert late.verdict is Verdict.violated and "空白" in late.claim
+    assert late.evidence and "按 的标准" in late.evidence[0].normalized_quote
+    # Enumerated breach-based termination is conditional, not an arbitrary Party-A right.
+    assert by_rule["unilateral-termination"].verdict is Verdict.ok
+    # Unrelated non-infringement / "all losses" wording is not an IP ownership clause.
+    ip = by_rule["ip-ownership"]
+    assert ip.verdict is Verdict.missing and ip.evidence == [] and ip.negative_evidence is not None
+    # "视为委托人认可" is not "视为验收合格"; objective words alone cannot satisfy acceptance.
+    acceptance = by_rule["acceptance-standard"]
+    assert acceptance.verdict is Verdict.violated
+    assert "未同时设置" in acceptance.claim
+
+
+def test_payment_term_with_subject_between_months_and_payment_is_detected() -> None:
+    text = (
+        "设计合同\n"
+        "第1条 设计费支付\n"
+        "施工图设计文件提交后 3 个月内，发包人向设计人支付设计费总额的 10%。\n"
+    )
+    parsed = parse_contract_bytes(text.encode("utf-8"), "design-payment.txt", engine="builtin")
+    payment = next(f for f in review_contract(parsed, PB).findings if f.rule_id == "payment-term-max-60d")
+    assert payment.verdict is Verdict.violated
+    assert payment.numeric is not None and payment.numeric.raw_value == 3 and payment.numeric.unit == "month"
+    assert payment.numeric.value_in_base == 90 and payment.numeric.satisfied is False
+
+
+def test_cure_period_after_non_payment_is_not_a_payment_term() -> None:
+    text = (
+        "造价咨询合同\n"
+        "第1条 酬金\n"
+        "委托人未按约定支付服务酬金，经咨询人催告后，在 28 天内仍未支付的，咨询人可以解除合同。\n"
+    )
+    parsed = parse_contract_bytes(text.encode("utf-8"), "cure-period.txt", engine="builtin")
+    payment = next(f for f in review_contract(parsed, PB).findings if f.rule_id == "payment-term-max-60d")
+    assert payment.verdict is Verdict.missing
+
+
 def test_outcome_shape_has_unique_finding_per_rule_and_suggestions() -> None:
     parsed = parse_contract_file(SAMPLE)
     outcome = review_contract(parsed, PB)

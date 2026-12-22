@@ -109,6 +109,22 @@ def _has_blank_amount(text: str) -> bool:
     return False
 
 
+def _has_blank_formula_slot(text: str) -> bool:
+    """Whether a penalty/interest formula still has a blank template slot.
+
+    Official templates often write ``按照 的标准支付违约金`` or ``每逾期 日`` with
+    only whitespace left for a missing value (no unit such as 元/% follows), so
+    ``_has_blank_amount`` alone misses them and a rule could wrongly report ok.
+    """
+    if not text:
+        return False
+    if re.search(r"按照?\s+(?:的\s*)?(?:标准|比例|利率|费率|金额|方式)", text):
+        return True
+    if re.search(r"(?:每)?逾期\s+(?:日|天|个月|月)", text):
+        return True
+    return False
+
+
 def _has_blank_dispute_slot(text: str) -> bool:
     """Blank ordinal / forum name left unfilled in a dispute-resolution template."""
     return bool(
@@ -311,6 +327,7 @@ def _check_payment_term(rule: Rule, parsed: ParsedContract) -> HandlerResult:
         rf"(?:付款期限|付款周期|账期|支付期限)[^。；;\n]{{0,14}}?(?:为|不超过|是|：|:)?\s*{num}",
         rf"(?:验收合格|验收通过|交付|签收)[^。；;\n]{{0,18}}?{num}\s*内?[^。；;\n]{{0,8}}?(?:支付|付款|结清|付清)",
         rf"{num}\s*内\s*(?:支付|付款|结清|付清)",
+        rf"{num}\s*内[^。；;\n]{{0,24}}?(?:支付|付款|结清|付清)",
     ]
     best: tuple[int, int, ClauseNode, str, int, str, str] | None = None
     # (priority: higher better, term days, clause, quote, raw_num, raw_unit)
@@ -321,6 +338,10 @@ def _check_payment_term(rule: Rule, parsed: ParsedContract) -> HandlerResult:
                 # "交付房屋，每逾期一日，应当…支付违约金" is a late-delivery penalty,
                 # not a payment term. Skip penalty matches instead of reading "一日" as net 1 day.
                 if re.search(r"逾期|迟延|延迟|违约金|违约", m.group(0)):
+                    continue
+                if pi == 4 and re.search(r"仍未支付|未按.{0,8}支付|催告|解除合同", m.group(0)):
+                    # A cure period after non-payment (e.g. "催告后 28 天内仍未支付…可解除")
+                    # is not the payment term itself.
                     continue
                 arabic, cn_parenthetical, unit = m.group(1), m.group(2), m.group(3)
                 value = int(cn_parenthetical) if cn_parenthetical else _parse_number(arabic)
@@ -337,6 +358,9 @@ def _check_payment_term(rule: Rule, parsed: ParsedContract) -> HandlerResult:
                 elif pi == 2:
                     base_days = convert_to_base(x, _base_unit(unit))
                     priority = 8
+                elif pi == 4:
+                    base_days = convert_to_base(x, _base_unit(unit))
+                    priority = 7
                 else:
                     base_days = convert_to_base(x, _base_unit(unit))
                     priority = 5
@@ -456,7 +480,7 @@ def _check_late_payment_interest(rule: Rule, parsed: ParsedContract) -> HandlerR
             if not (has_delay and has_interest):
                 continue
             rate_match = re.search(r"(?:日万分之[一二三四五六七八九十\d.]+|每日万分之[一二三四五六七八九十\d.]+|万分之[一二三四五六七八九十\d.]+|同期\s*LPR[^。；\n]{0,10}|年利率\s*\d+(?:\.\d+)?\s*%)", sentence)
-            if rate_match is None and _has_blank_amount(sentence):
+            if rate_match is None and (_has_blank_amount(sentence) or _has_blank_formula_slot(sentence)):
                 if blank_hit is None:
                     blank_hit = (clause, sentence)
                 continue
@@ -518,10 +542,19 @@ def _check_unilateral_termination(rule: Rule, parsed: ParsedContract) -> Handler
         r"|双方(?:均)?|任何一方|任一方"
         r"|乙方.*?(?:同样|同等|亦|也|均)(?:享有|有权)"
     )
+    conditional_heading = re.compile(r"(?:有)?(?:下列|以下)(?:情形|情况)之一|有(?:下列|以下)(?:情形|情况)")
+    conditional_cause = re.compile(
+        r"违约|违反|不履行|不支付|未按|催告|重大(?:泄露|问题|事件|损失|过错)|严重(?:违反|损失)"
+        r"|不合格|不符合|不可抗力|破产|清算|法定解除|丧失履约能力|无法履行|不能实现合同目的"
+    )
     for clause in candidates:
         for sentence in _sentences(clause.body_text):
             if any(re.search(p, sentence) for p in patterns):
                 if legitimate.search(sentence):
+                    continue
+                # "有下列情形之一的，甲方有权单方解除本合同：(1) 乙方违约…"
+                # is a conditional remedy, not a Party-A arbitrary termination right.
+                if conditional_heading.search(sentence) and conditional_cause.search(clause.body_text):
                     continue
                 return HandlerResult(
                     Decision(
@@ -729,6 +762,15 @@ def _check_ip_ownership(rule: Rule, parsed: ParsedContract) -> HandlerResult:
         r"甲方(?:独立)?(?:享有|拥有|取得)[^。；\n]{0,30}?(?:全部)?知识产权",
     ]
     ip_term = re.compile(r"知识产权|著作权|版权|专利权|源代码|核心算法|交付成果|开发成果")
+    ownership_signal = re.compile(
+        r"(?:知识产权|著作权|版权|专利权|专利申请权|技术成果|开发成果|交付成果|研发成果|服务成果|工作成果|软件|作品)"
+        r"[^。；\n]{0,16}?(?:归|由)[^。；\n]{0,14}?(?:甲方|乙方|委托人|受托方?|监理人|设计人|承包人|买卖双方|双方|各方|任何一方|对方)?[^。；\n]{0,6}?(?:所有|享有|共有|持有)"
+        r"|(?:知识产权|著作权|版权|专利权|专利申请权|技术成果|开发成果|交付成果|研发成果|服务成果|工作成果|软件|作品)[^。；\n]{0,16}?属于"
+        r"|(?:知识产权|著作权|版权|专利权)[^。；\n]{0,10}?(?:的)?(?:归属|权属)"
+        r"|(?:甲方|乙方|委托人|受托方?|监理人|设计人|承包人|双方|任何一方|各方)[^。；\n]{0,14}?(?:享有|拥有|保留|共有|所有)[^。；\n]{0,12}?(?:知识产权|著作权|版权|专利权)"
+        r"|(?:知识产权|著作权|版权|专利权)[^。；\n]{0,12}?(?:许可|转让)"
+        r"|(?:许可|转让)[^。；\n]{0,12}?(?:知识产权|著作权|版权|专利权)"
+    )
 
     def _has_substantive_ip_text(clause: ClauseNode) -> bool:
         for line in clause.text.splitlines():
@@ -775,15 +817,22 @@ def _check_ip_ownership(rule: Rule, parsed: ParsedContract) -> HandlerResult:
                     candidates,
                 )
     ownership_clauses = [
-        c for c in ip_clauses
-        if re.search(r"归|归属|所有|享有|保留|许可|转让|版权|权属", c.body_text)
+        c
+        for c in ip_clauses
+        if any(ownership_signal.search(sentence) for sentence in _sentences(c.body_text))
     ]
     if ownership_clauses:
         clause = ownership_clauses[0]
+        ownership_sentences = [
+            sentence for sentence in _sentences(clause.body_text) if ownership_signal.search(sentence)
+        ]
+        preferred = [
+            sentence
+            for sentence in ownership_sentences
+            if re.search(r"成果|作品|软件|开发|定制|设计|代码|报告", sentence)
+        ]
         quote = None
-        for sentence in _sentences(clause.body_text):
-            if not re.search(r"知识产权|著作权|版权|归属|许可|开发成果|交付成果", sentence):
-                continue
+        for sentence in preferred + ownership_sentences:
             if "□" in sentence and not re.search(r"归|归属|所有|享有|保留|许可|转让|版权", sentence):
                 continue
             quote = sentence
@@ -824,7 +873,10 @@ def _check_acceptance(rule: Rule, parsed: ParsedContract) -> HandlerResult:
         r"经甲方(?:单方)?(?:确认|认可|同意)后[^。；\n]{0,10}?视为验收",
     ]
     objective = re.compile(r"验收标准|技术指标|功能指标|性能指标|测试用例|测试报告|验收清单")
-    deemed = re.compile(r"视为验收合格|视为通过验收|视为验收通过|默认验收|逾期未(?:提出)?(?:书面)?(?:异议|答复|回复)[^。；\n]{0,16}?(?:视为|即视为)")
+    deemed = re.compile(
+        r"视为验收合格|视为通过验收|视为验收通过|默认验收"
+        r"|逾期未(?:提出)?(?:书面)?(?:异议|答复|回复)[^。；\n]{0,16}?(?:视为|即视为)[^。；\n]{0,8}?(?:验收(?:合格|通过)?|通过验收|合格)"
+    )
     for clause in acceptance_clauses:
         for sentence in _sentences(clause.body_text):
             if any(re.search(p, sentence) for p in bad_patterns):
