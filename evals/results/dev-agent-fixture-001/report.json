@@ -1,0 +1,1229 @@
+{
+  "name": "clauselens-dev-agent-fixture-r1",
+  "cases": [
+    {
+      "name": "synthetic-software-development",
+      "inputs": {
+        "case_id": "synthetic-software-development",
+        "contract_path": "samples/software-development-service.txt",
+        "source_type": "synthetic",
+        "split": "dev",
+        "language": "zh",
+        "title": "软件开发与技术服务合同（合成开发集）"
+      },
+      "metadata": {
+        "caseId": "synthetic-software-development",
+        "sourceType": "synthetic",
+        "split": "dev",
+        "language": "zh",
+        "title": "软件开发与技术服务合同（合成开发集）",
+        "tags": [
+          "software-services",
+          "synthetic-dev"
+        ],
+        "description": "合成示例合同，用作 M4 评测管线开发用例；标签为合成开发 gold，不代表真实合同分布或独立法律标注。"
+      },
+      "expected_output": {
+        "case_id": "synthetic-software-development",
+        "gold_version": "1.0",
+        "labels": {
+          "payment-term-max-60d": "ok",
+          "no-full-prepayment": "ok",
+          "late-payment-interest": "ok",
+          "unilateral-termination": "ok",
+          "liability-cap-min": "violated",
+          "confidentiality-term": "violated",
+          "ip-ownership": "violated",
+          "acceptance-standard": "violated",
+          "dispute-resolution": "violated",
+          "governing-law": "ok"
+        },
+        "exclusions": [],
+        "notes": "合成开发集标签，由项目按 Playbook 定义编写，仅用于 M4 评测管线验证与开发回归，不是独立法律标注、不是 holdout。 标注约定：合同存在相关条款但缺少规则要求的必备要素时记为 violated；全文没有相关约定时记为 missing。 confidentiality-term 在此约定下为 violated（第12条有保密义务但未写期限）。"
+      },
+      "output": {
+        "case_id": "synthetic-software-development",
+        "engine_mode": "agent",
+        "model": "fixture-sample-10",
+        "exit_code": 0,
+        "incomplete": false,
+        "rule_count": 10,
+        "findings_count": 10,
+        "verdicts": {
+          "payment-term-max-60d": "ok",
+          "no-full-prepayment": "ok",
+          "late-payment-interest": "ok",
+          "unilateral-termination": "ok",
+          "liability-cap-min": "violated",
+          "confidentiality-term": "violated",
+          "ip-ownership": "violated",
+          "acceptance-standard": "violated",
+          "dispute-resolution": "violated",
+          "governing-law": "ok"
+        },
+        "outcomes": [
+          {
+            "rule_id": "payment-term-max-60d",
+            "risk": "high",
+            "verdict": "ok",
+            "basis": "present",
+            "created_by": "model",
+            "reason_code": null,
+            "claim": "约定付款期限为 30 日（折合 30 天），符合不超过 60 天的要求。",
+            "evidence_count": 1,
+            "unverified_evidence_count": 0,
+            "negative_required": false,
+            "negative_complete": true,
+            "coverage_status": "sufficient",
+            "coverage_full_scan": true,
+            "validation_errors": [],
+            "model_requests": 3,
+            "tool_attempts": 2,
+            "tool_successes": 2
+          },
+          {
+            "rule_id": "no-full-prepayment",
+            "risk": "high",
+            "verdict": "ok",
+            "basis": "present",
+            "created_by": "model",
+            "reason_code": null,
+            "claim": "未发现验收前无条件全额预付的安排；候选支付条款均已排除。",
+            "evidence_count": 0,
+            "unverified_evidence_count": 0,
+            "negative_required": true,
+            "negative_complete": true,
+            "coverage_status": "sufficient",
+            "coverage_full_scan": true,
+            "validation_errors": [],
+            "model_requests": 2,
+            "tool_attempts": 1,
+            "tool_successes": 1
+          },
+          {
+            "rule_id": "late-payment-interest",
+            "risk": "medium",
+            "verdict": "ok",
+            "basis": "present",
+            "created_by": "model",
+            "reason_code": null,
+            "claim": "合同已约定买方迟延付款的违约金计算方式（日万分之五）。",
+            "evidence_count": 1,
+            "unverified_evidence_count": 0,
+            "negative_required": false,
+            "negative_complete": true,
+            "coverage_status": "sufficient",
+            "coverage_full_scan": true,
+            "validation_errors": [],
+            "model_requests": 3,
+            "tool_attempts": 2,
+            "tool_successes": 2
+          },
+          {
+            "rule_id": "unilateral-termination",
+            "risk": "medium",
+            "verdict": "ok",
+            "basis": "present",
+            "created_by": "model",
+            "reason_code": null,
+            "claim": "未发现仅赋予甲方无理由单方解除权的条款，候选解除条款均已排除。",
+            "evidence_count": 0,
+            "unverified_evidence_count": 0,
+            "negative_required": true,
+            "negative_complete": true,
+            "coverage_status": "sufficient",
+            "coverage_full_scan": false,
+            "validation_errors": [],
+            "model_requests": 2,
+            "tool_attempts": 1,
+            "tool_successes": 1
+          },
+          {
+            "rule_id": "liability-cap-min",
+            "risk": "high",
+            "verdict": "violated",
+            "basis": "present",
+            "created_by": "model",
+            "reason_code": null,
+            "claim": "违约金上限为合同总额的 5%，低于 20% 的最低建议比例，对乙方违约约束不足。",
+            "evidence_count": 1,
+            "unverified_evidence_count": 0,
+            "negative_required": false,
+            "negative_complete": true,
+            "coverage_status": "sufficient",
+            "coverage_full_scan": true,
+            "validation_errors": [],
+            "model_requests": 3,
+            "tool_attempts": 2,
+            "tool_successes": 2
+          },
+          {
+            "rule_id": "confidentiality-term",
+            "risk": "medium",
+            "verdict": "violated",
+            "basis": "present",
+            "created_by": "model",
+            "reason_code": null,
+            "claim": "保密条款未明确约定保密期限，商业秘密存续期保护存在缺口。",
+            "evidence_count": 1,
+            "unverified_evidence_count": 0,
+            "negative_required": false,
+            "negative_complete": true,
+            "coverage_status": "sufficient",
+            "coverage_full_scan": true,
+            "validation_errors": [],
+            "model_requests": 3,
+            "tool_attempts": 2,
+            "tool_successes": 2
+          },
+          {
+            "rule_id": "ip-ownership",
+            "risk": "high",
+            "verdict": "violated",
+            "basis": "present",
+            "created_by": "model",
+            "reason_code": null,
+            "claim": "乙方保留核心算法全部知识产权，甲方仅获得有限使用许可，定制成果权属存在重大缺口。",
+            "evidence_count": 1,
+            "unverified_evidence_count": 0,
+            "negative_required": false,
+            "negative_complete": true,
+            "coverage_status": "sufficient",
+            "coverage_full_scan": true,
+            "validation_errors": [],
+            "model_requests": 3,
+            "tool_attempts": 2,
+            "tool_successes": 2
+          },
+          {
+            "rule_id": "acceptance-standard",
+            "risk": "medium",
+            "verdict": "violated",
+            "basis": "present",
+            "created_by": "model",
+            "reason_code": null,
+            "claim": "验收标准依赖甲方单方确认，缺少客观指标与默认验收时限。",
+            "evidence_count": 1,
+            "unverified_evidence_count": 0,
+            "negative_required": false,
+            "negative_complete": true,
+            "coverage_status": "sufficient",
+            "coverage_full_scan": true,
+            "validation_errors": [],
+            "model_requests": 3,
+            "tool_attempts": 2,
+            "tool_successes": 2
+          },
+          {
+            "rule_id": "dispute-resolution",
+            "risk": "low",
+            "verdict": "violated",
+            "basis": "present",
+            "created_by": "model",
+            "reason_code": null,
+            "claim": "仲裁机构名称表述不完整，建议明确具体仲裁委员会。",
+            "evidence_count": 1,
+            "unverified_evidence_count": 0,
+            "negative_required": false,
+            "negative_complete": true,
+            "coverage_status": "sufficient",
+            "coverage_full_scan": false,
+            "validation_errors": [],
+            "model_requests": 3,
+            "tool_attempts": 2,
+            "tool_successes": 2
+          },
+          {
+            "rule_id": "governing-law",
+            "risk": "low",
+            "verdict": "ok",
+            "basis": "present",
+            "created_by": "model",
+            "reason_code": null,
+            "claim": "合同明确约定适用中华人民共和国法律，准据法清晰。",
+            "evidence_count": 1,
+            "unverified_evidence_count": 0,
+            "negative_required": false,
+            "negative_complete": true,
+            "coverage_status": "sufficient",
+            "coverage_full_scan": false,
+            "validation_errors": [],
+            "model_requests": 3,
+            "tool_attempts": 2,
+            "tool_successes": 2
+          }
+        ],
+        "unverified_evidence_count": 0,
+        "missing_finding_rule_ids": [],
+        "duplicate_rule_ids": [],
+        "schema_invalid_rule_ids": [],
+        "negative_coverage_failures": [],
+        "runtime_error": null,
+        "elapsed_ms": 1248,
+        "usage": {
+          "model_error_rules": 0,
+          "model_requests": 28,
+          "tool_successes": 18,
+          "tool_attempts": 18,
+          "model_retry_feedbacks": 0,
+          "provider_retries": 0,
+          "input_tokens": 3917,
+          "output_tokens": 534,
+          "estimated_cost_usd": 0.0,
+          "wall_time_ms": 1248,
+          "ledger": {
+            "maxLlmCallsTotal": 60,
+            "maxCostUsdTotal": 0.15,
+            "usedModelRequests": 28,
+            "remainingLlmCalls": 32,
+            "estimatedCostUsd": 0.0
+          },
+          "by_rule": [
+            {
+              "ruleId": "payment-term-max-60d",
+              "closedBy": "model",
+              "usage": {
+                "model_requests": 3,
+                "tool_successes": 2,
+                "tool_attempts": 2,
+                "model_retry_feedbacks": 0,
+                "provider_retries": 0,
+                "input_tokens": 374,
+                "output_tokens": 71,
+                "cost_usd": 0.0
+              },
+              "elapsedMs": 114
+            },
+            {
+              "ruleId": "no-full-prepayment",
+              "closedBy": "model",
+              "usage": {
+                "model_requests": 2,
+                "tool_successes": 1,
+                "tool_attempts": 1,
+                "model_retry_feedbacks": 0,
+                "provider_retries": 0,
+                "input_tokens": 302,
+                "output_tokens": 82,
+                "cost_usd": 0.0
+              },
+              "elapsedMs": 27
+            },
+            {
+              "ruleId": "late-payment-interest",
+              "closedBy": "model",
+              "usage": {
+                "model_requests": 3,
+                "tool_successes": 2,
+                "tool_attempts": 2,
+                "model_retry_feedbacks": 0,
+                "provider_retries": 0,
+                "input_tokens": 413,
+                "output_tokens": 45,
+                "cost_usd": 0.0
+              },
+              "elapsedMs": 31
+            },
+            {
+              "ruleId": "unilateral-termination",
+              "closedBy": "model",
+              "usage": {
+                "model_requests": 2,
+                "tool_successes": 1,
+                "tool_attempts": 1,
+                "model_retry_feedbacks": 0,
+                "provider_retries": 0,
+                "input_tokens": 212,
+                "output_tokens": 46,
+                "cost_usd": 0.0
+              },
+              "elapsedMs": 27
+            },
+            {
+              "ruleId": "liability-cap-min",
+              "closedBy": "model",
+              "usage": {
+                "model_requests": 3,
+                "tool_successes": 2,
+                "tool_attempts": 2,
+                "model_retry_feedbacks": 0,
+                "provider_retries": 0,
+                "input_tokens": 551,
+                "output_tokens": 65,
+                "cost_usd": 0.0
+              },
+              "elapsedMs": 31
+            },
+            {
+              "ruleId": "confidentiality-term",
+              "closedBy": "model",
+              "usage": {
+                "model_requests": 3,
+                "tool_successes": 2,
+                "tool_attempts": 2,
+                "model_retry_feedbacks": 0,
+                "provider_retries": 0,
+                "input_tokens": 368,
+                "output_tokens": 45,
+                "cost_usd": 0.0
+              },
+              "elapsedMs": 35
+            },
+            {
+              "ruleId": "ip-ownership",
+              "closedBy": "model",
+              "usage": {
+                "model_requests": 3,
+                "tool_successes": 2,
+                "tool_attempts": 2,
+                "model_retry_feedbacks": 0,
+                "provider_retries": 0,
+                "input_tokens": 548,
+                "output_tokens": 45,
+                "cost_usd": 0.0
+              },
+              "elapsedMs": 36
+            },
+            {
+              "ruleId": "acceptance-standard",
+              "closedBy": "model",
+              "usage": {
+                "model_requests": 3,
+                "tool_successes": 2,
+                "tool_attempts": 2,
+                "model_retry_feedbacks": 0,
+                "provider_retries": 0,
+                "input_tokens": 458,
+                "output_tokens": 45,
+                "cost_usd": 0.0
+              },
+              "elapsedMs": 31
+            },
+            {
+              "ruleId": "dispute-resolution",
+              "closedBy": "model",
+              "usage": {
+                "model_requests": 3,
+                "tool_successes": 2,
+                "tool_attempts": 2,
+                "model_retry_feedbacks": 0,
+                "provider_retries": 0,
+                "input_tokens": 368,
+                "output_tokens": 45,
+                "cost_usd": 0.0
+              },
+              "elapsedMs": 34
+            },
+            {
+              "ruleId": "governing-law",
+              "closedBy": "model",
+              "usage": {
+                "model_requests": 3,
+                "tool_successes": 2,
+                "tool_attempts": 2,
+                "model_retry_feedbacks": 0,
+                "provider_retries": 0,
+                "input_tokens": 323,
+                "output_tokens": 45,
+                "cost_usd": 0.0
+              },
+              "elapsedMs": 36
+            }
+          ]
+        }
+      },
+      "metrics": {},
+      "attributes": {},
+      "scores": {
+        "verdict_accuracy": {
+          "name": "verdict_accuracy",
+          "value": 1.0,
+          "reason": null,
+          "source": {
+            "name": "VerdictEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "abstention_rate": {
+          "name": "abstention_rate",
+          "value": 0.0,
+          "reason": null,
+          "source": {
+            "name": "VerdictEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "detection_precision": {
+          "name": "detection_precision",
+          "value": 1.0,
+          "reason": null,
+          "source": {
+            "name": "VerdictEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "detection_recall": {
+          "name": "detection_recall",
+          "value": 1.0,
+          "reason": null,
+          "source": {
+            "name": "VerdictEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "detection_f1": {
+          "name": "detection_f1",
+          "value": 1.0,
+          "reason": null,
+          "source": {
+            "name": "VerdictEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "type_consistency_rate": {
+          "name": "type_consistency_rate",
+          "value": 1.0,
+          "reason": null,
+          "source": {
+            "name": "VerdictEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "negative_false_positive_rate": {
+          "name": "negative_false_positive_rate",
+          "value": 0.0,
+          "reason": null,
+          "source": {
+            "name": "VerdictEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "high_risk_recall": {
+          "name": "high_risk_recall",
+          "value": 1.0,
+          "reason": null,
+          "source": {
+            "name": "VerdictEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "unverified_evidence_count": {
+          "name": "unverified_evidence_count",
+          "value": 0.0,
+          "reason": null,
+          "source": {
+            "name": "EvidenceInvariantEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "negative_coverage_failure_count": {
+          "name": "negative_coverage_failure_count",
+          "value": 0.0,
+          "reason": null,
+          "source": {
+            "name": "EvidenceInvariantEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "missing_finding_count": {
+          "name": "missing_finding_count",
+          "value": 0.0,
+          "reason": null,
+          "source": {
+            "name": "EvidenceInvariantEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "rule_coverage_rate": {
+          "name": "rule_coverage_rate",
+          "value": 1.0,
+          "reason": null,
+          "source": {
+            "name": "EvidenceInvariantEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "coverage_failure_rate": {
+          "name": "coverage_failure_rate",
+          "value": 0.0,
+          "reason": null,
+          "source": {
+            "name": "EvidenceInvariantEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        }
+      },
+      "labels": {},
+      "assertions": {
+        "verdict:payment-term-max-60d": {
+          "name": "verdict:payment-term-max-60d",
+          "value": true,
+          "reason": "gold=ok pred=ok",
+          "source": {
+            "name": "VerdictEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "verdict:no-full-prepayment": {
+          "name": "verdict:no-full-prepayment",
+          "value": true,
+          "reason": "gold=ok pred=ok",
+          "source": {
+            "name": "VerdictEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "verdict:late-payment-interest": {
+          "name": "verdict:late-payment-interest",
+          "value": true,
+          "reason": "gold=ok pred=ok",
+          "source": {
+            "name": "VerdictEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "verdict:unilateral-termination": {
+          "name": "verdict:unilateral-termination",
+          "value": true,
+          "reason": "gold=ok pred=ok",
+          "source": {
+            "name": "VerdictEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "verdict:liability-cap-min": {
+          "name": "verdict:liability-cap-min",
+          "value": true,
+          "reason": "gold=violated pred=violated",
+          "source": {
+            "name": "VerdictEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "verdict:confidentiality-term": {
+          "name": "verdict:confidentiality-term",
+          "value": true,
+          "reason": "gold=violated pred=violated",
+          "source": {
+            "name": "VerdictEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "verdict:ip-ownership": {
+          "name": "verdict:ip-ownership",
+          "value": true,
+          "reason": "gold=violated pred=violated",
+          "source": {
+            "name": "VerdictEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "verdict:acceptance-standard": {
+          "name": "verdict:acceptance-standard",
+          "value": true,
+          "reason": "gold=violated pred=violated",
+          "source": {
+            "name": "VerdictEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "verdict:dispute-resolution": {
+          "name": "verdict:dispute-resolution",
+          "value": true,
+          "reason": "gold=violated pred=violated",
+          "source": {
+            "name": "VerdictEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "verdict:governing-law": {
+          "name": "verdict:governing-law",
+          "value": true,
+          "reason": "gold=ok pred=ok",
+          "source": {
+            "name": "VerdictEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "verdict_all_exact": {
+          "name": "verdict_all_exact",
+          "value": true,
+          "reason": null,
+          "source": {
+            "name": "VerdictEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "findings_count_matches_rule_count": {
+          "name": "findings_count_matches_rule_count",
+          "value": true,
+          "reason": null,
+          "source": {
+            "name": "EvidenceInvariantEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "no_duplicate_rule_ids": {
+          "name": "no_duplicate_rule_ids",
+          "value": true,
+          "reason": null,
+          "source": {
+            "name": "EvidenceInvariantEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "no_missing_findings": {
+          "name": "no_missing_findings",
+          "value": true,
+          "reason": null,
+          "source": {
+            "name": "EvidenceInvariantEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "findings_schema_valid": {
+          "name": "findings_schema_valid",
+          "value": true,
+          "reason": null,
+          "source": {
+            "name": "EvidenceInvariantEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "zero_unverified_evidence": {
+          "name": "zero_unverified_evidence",
+          "value": true,
+          "reason": null,
+          "source": {
+            "name": "EvidenceInvariantEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "negative_evidence_complete": {
+          "name": "negative_evidence_complete",
+          "value": true,
+          "reason": null,
+          "source": {
+            "name": "EvidenceInvariantEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "no_runtime_error": {
+          "name": "no_runtime_error",
+          "value": true,
+          "reason": null,
+          "source": {
+            "name": "EvidenceInvariantEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        },
+        "evidence_invariants_ok": {
+          "name": "evidence_invariants_ok",
+          "value": true,
+          "reason": null,
+          "source": {
+            "name": "EvidenceInvariantEvaluator",
+            "arguments": null
+          },
+          "evaluator_version": "1.0"
+        }
+      },
+      "task_duration": 1.288245799994911,
+      "total_duration": 1.2894229888916016,
+      "source_case_name": null,
+      "trace_id": null,
+      "span_id": null,
+      "evaluator_failures": []
+    }
+  ],
+  "failures": [],
+  "analyses": [
+    {
+      "type": "scalar",
+      "title": "检出 Precision（micro）",
+      "description": "num=5 den=5 Wilson95=[0.566, 1.000] clusterBootstrap95=n/a",
+      "value": 1.0,
+      "unit": "ratio"
+    },
+    {
+      "type": "scalar",
+      "title": "检出 Recall（micro）",
+      "description": "num=5 den=5 Wilson95=[0.566, 1.000] clusterBootstrap95=n/a",
+      "value": 1.0,
+      "unit": "ratio"
+    },
+    {
+      "type": "scalar",
+      "title": "检出 F1（micro）",
+      "description": "num=None den=None Wilson95=n/a clusterBootstrap95=n/a",
+      "value": 1.0,
+      "unit": "ratio"
+    },
+    {
+      "type": "scalar",
+      "title": "Verdict 完全一致率",
+      "description": "num=10 den=10 Wilson95=[0.722, 1.000] clusterBootstrap95=n/a",
+      "value": 1.0,
+      "unit": "ratio"
+    },
+    {
+      "type": "scalar",
+      "title": "正例类型一致率",
+      "description": "num=5 den=5 Wilson95=[0.566, 1.000] clusterBootstrap95=n/a",
+      "value": 1.0,
+      "unit": "ratio"
+    },
+    {
+      "type": "scalar",
+      "title": "高风险规则 Recall",
+      "description": "num=2 den=2 Wilson95=[0.342, 1.000] clusterBootstrap95=n/a",
+      "value": 1.0,
+      "unit": "ratio"
+    },
+    {
+      "type": "scalar",
+      "title": "负例误报率",
+      "description": "num=0 den=5 Wilson95=[0.000, 0.434] clusterBootstrap95=n/a",
+      "value": 0.0,
+      "unit": "ratio"
+    },
+    {
+      "type": "scalar",
+      "title": "弃权率（needs_human/无效）",
+      "description": "num=0 den=10 Wilson95=[0.000, 0.278] clusterBootstrap95=n/a",
+      "value": 0.0,
+      "unit": "ratio"
+    },
+    {
+      "type": "scalar",
+      "title": "覆盖率失败率（partial+unknown）",
+      "description": "num=0 den=10 Wilson95=[0.000, 0.278] clusterBootstrap95=n/a",
+      "value": 0.0,
+      "unit": "ratio"
+    },
+    {
+      "type": "scalar",
+      "title": "负向证据覆盖失败率",
+      "description": "num=0 den=2 Wilson95=[0.000, 0.658] clusterBootstrap95=n/a",
+      "value": 0.0,
+      "unit": "ratio"
+    },
+    {
+      "type": "scalar",
+      "title": "逐条证据/负向不变量通过率",
+      "description": "num=10 den=10 Wilson95=[0.722, 1.000] clusterBootstrap95=n/a",
+      "value": 1.0,
+      "unit": "ratio"
+    },
+    {
+      "type": "table",
+      "title": "Micro metrics and 95% CIs",
+      "description": null,
+      "columns": [
+        "metric",
+        "value",
+        "numerator",
+        "denominator",
+        "wilson95",
+        "clusterBootstrap95"
+      ],
+      "rows": [
+        [
+          "detectionPrecision",
+          1.0,
+          5,
+          5,
+          "[0.566, 1.000]",
+          "n/a"
+        ],
+        [
+          "detectionRecall",
+          1.0,
+          5,
+          5,
+          "[0.566, 1.000]",
+          "n/a"
+        ],
+        [
+          "detectionF1",
+          1.0,
+          null,
+          null,
+          "n/a",
+          "n/a"
+        ],
+        [
+          "verdictAccuracy",
+          1.0,
+          10,
+          10,
+          "[0.722, 1.000]",
+          "n/a"
+        ],
+        [
+          "typeConsistencyRate",
+          1.0,
+          5,
+          5,
+          "[0.566, 1.000]",
+          "n/a"
+        ],
+        [
+          "highRiskRecall",
+          1.0,
+          2,
+          2,
+          "[0.342, 1.000]",
+          "n/a"
+        ],
+        [
+          "negativeFalsePositiveRate",
+          0.0,
+          0,
+          5,
+          "[0.000, 0.434]",
+          "n/a"
+        ],
+        [
+          "abstentionRate",
+          0.0,
+          0,
+          10,
+          "[0.000, 0.278]",
+          "n/a"
+        ],
+        [
+          "coverageFailureRate",
+          0.0,
+          0,
+          10,
+          "[0.000, 0.278]",
+          "n/a"
+        ],
+        [
+          "negativeCoverageFailureRate",
+          0.0,
+          0,
+          2,
+          "[0.000, 0.658]",
+          "n/a"
+        ],
+        [
+          "invariantPassRate",
+          1.0,
+          10,
+          10,
+          "[0.722, 1.000]",
+          "n/a"
+        ]
+      ]
+    },
+    {
+      "type": "table",
+      "title": "Per-rule metrics",
+      "description": null,
+      "columns": [
+        "ruleId",
+        "risk",
+        "items",
+        "goldPositives",
+        "goldNegatives",
+        "predictedPositives",
+        "tp",
+        "fp",
+        "fn",
+        "precision",
+        "recall",
+        "f1",
+        "typeConsistency",
+        "abstentions",
+        "negFailures"
+      ],
+      "rows": [
+        [
+          "payment-term-max-60d",
+          "high",
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          null,
+          null,
+          null,
+          null,
+          "0.0% (0/1)",
+          0
+        ],
+        [
+          "no-full-prepayment",
+          "high",
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          null,
+          null,
+          null,
+          null,
+          "0.0% (0/1)",
+          0
+        ],
+        [
+          "late-payment-interest",
+          "medium",
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          null,
+          null,
+          null,
+          null,
+          "0.0% (0/1)",
+          0
+        ],
+        [
+          "unilateral-termination",
+          "medium",
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          null,
+          null,
+          null,
+          null,
+          "0.0% (0/1)",
+          0
+        ],
+        [
+          "liability-cap-min",
+          "high",
+          1,
+          1,
+          0,
+          1,
+          1,
+          0,
+          0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          "0.0% (0/1)",
+          0
+        ],
+        [
+          "confidentiality-term",
+          "medium",
+          1,
+          1,
+          0,
+          1,
+          1,
+          0,
+          0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          "0.0% (0/1)",
+          0
+        ],
+        [
+          "ip-ownership",
+          "high",
+          1,
+          1,
+          0,
+          1,
+          1,
+          0,
+          0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          "0.0% (0/1)",
+          0
+        ],
+        [
+          "acceptance-standard",
+          "medium",
+          1,
+          1,
+          0,
+          1,
+          1,
+          0,
+          0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          "0.0% (0/1)",
+          0
+        ],
+        [
+          "dispute-resolution",
+          "low",
+          1,
+          1,
+          0,
+          1,
+          1,
+          0,
+          0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          "0.0% (0/1)",
+          0
+        ],
+        [
+          "governing-law",
+          "low",
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          null,
+          null,
+          null,
+          null,
+          "0.0% (0/1)",
+          0
+        ]
+      ]
+    },
+    {
+      "type": "table",
+      "title": "Macro metrics",
+      "description": null,
+      "columns": [
+        "macroMetric",
+        "value",
+        "rulesScored"
+      ],
+      "rows": [
+        [
+          "detectionPrecision",
+          1.0,
+          5
+        ],
+        [
+          "detectionRecall",
+          1.0,
+          5
+        ],
+        [
+          "detectionF1",
+          1.0,
+          5
+        ]
+      ]
+    },
+    {
+      "type": "table",
+      "title": "Synthetic vs real split",
+      "description": null,
+      "columns": [
+        "sourceType",
+        "contracts",
+        "items",
+        "goldPositives",
+        "precision",
+        "recall",
+        "f1",
+        "abstentionRate"
+      ],
+      "rows": [
+        [
+          "synthetic",
+          1,
+          10,
+          5,
+          1.0,
+          1.0,
+          1.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "table",
+      "title": "Failure reasons",
+      "description": null,
+      "columns": [
+        "reason",
+        "count"
+      ],
+      "rows": [
+        [
+          "(none)",
+          0
+        ]
+      ]
+    }
+  ],
+  "report_evaluator_failures": [],
+  "experiment_metadata": {
+    "split": "dev",
+    "backend": "agent-fixture",
+    "repeat": 1,
+    "model": "fixture-sample-10",
+    "cases": [
+      "synthetic-software-development"
+    ]
+  },
+  "trace_id": null,
+  "span_id": null,
+  "dataset_name": "clauselens-dev-agent-fixture"
+}

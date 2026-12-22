@@ -1,0 +1,547 @@
+{
+  "schemaVersion": "1.0.0",
+  "run": {
+    "name": "clauselens-dev-agent-fixture-r1",
+    "datasetName": "clauselens-dev-agent-fixture",
+    "split": "dev",
+    "backend": "agent-fixture",
+    "model": "fixture-sample-10",
+    "repeat": 1,
+    "maxConcurrency": 2,
+    "cases": [
+      "synthetic-software-development"
+    ],
+    "startedAt": "2026-12-22T03:48:22.379726+00:00",
+    "finishedAt": "2026-12-22T03:48:25.325265+00:00",
+    "durationMs": 2945,
+    "codeVersion": "0.4.1",
+    "gitCommit": "19cf87614d7ae018bd9760f91aaf2001bc7ffb4e",
+    "playbookId": "vendor-purchase-cn",
+    "playbookSha256": "635ff41c6154a1da3b3559ebc83ec057b85fa17352e977eef3df32db59aacaa3",
+    "datasetSha256": "f95016a360552dea2902838d0b9e174b6125ef3697356e9d9d1921a5c010f329",
+    "promptSha256": "a18792f70dba16a5869a9aae91635d90d89a8b9b282c7ec4b0a2e9cfe7b136ce",
+    "ci": {
+      "method": "Wilson 95% (statsmodels proportion_confint) + contract-cluster bootstrap percentile 95% (scipy.stats.bootstrap)",
+      "clusterUnit": "contract",
+      "bootstrapResamples": 2000,
+      "bootstrapSeed": 20250601,
+      "contracts": 1,
+      "goldPositives": 5,
+      "items": 10
+    },
+    "sourceHashes": {
+      "cases/dev/synthetic-software-development.yaml": "c6c927a076babbb6006fa9dff2b5066ea6d4d797e249dbbf450f46e4ceb3d8ab",
+      "gold/dev/synthetic-software-development.yaml": "18757c89b430afe9988494d3a1af0c2b7695957ba963761196d9631c20403a24",
+      "contract:synthetic-software-development": "ecff969f7883217b4c680bcab2ef1f49be52e9216a3924fdd4897608d465d00f"
+    }
+  },
+  "counts": {
+    "items": 10,
+    "goldPositives": 5,
+    "goldNegatives": 5,
+    "predictedPositives": 5,
+    "tp": 5,
+    "fp": 0,
+    "fn": 0,
+    "tn": 5,
+    "exact": 10,
+    "positiveTypeMatches": 5,
+    "abstentions": 0,
+    "negativeRequired": 2,
+    "negativeFailures": 0,
+    "unverifiedEvidence": 0,
+    "invariantOkItems": 10,
+    "coverageFailures": 0,
+    "coverageUnknown": 0,
+    "coveragePartial": 0,
+    "coverageMissing": 0,
+    "highRiskItems": 4,
+    "highRiskGoldPositives": 2,
+    "highRiskTp": 2,
+    "contracts": 1,
+    "runs": 1,
+    "excludedItems": 0,
+    "taskFailures": 0,
+    "evaluatorFailures": 0,
+    "reportEvaluatorFailures": 0
+  },
+  "micro": {
+    "detectionPrecision": {
+      "value": 1.0,
+      "numerator": 5,
+      "denominator": 5,
+      "wilson95": [
+        0.565518,
+        1.0
+      ],
+      "clusterBootstrap95": null
+    },
+    "detectionRecall": {
+      "value": 1.0,
+      "numerator": 5,
+      "denominator": 5,
+      "wilson95": [
+        0.565518,
+        1.0
+      ],
+      "clusterBootstrap95": null
+    },
+    "detectionF1": {
+      "value": 1.0,
+      "numerator": null,
+      "denominator": null,
+      "wilson95": null,
+      "clusterBootstrap95": null
+    },
+    "verdictAccuracy": {
+      "value": 1.0,
+      "numerator": 10,
+      "denominator": 10,
+      "wilson95": [
+        0.722467,
+        1.0
+      ],
+      "clusterBootstrap95": null
+    },
+    "typeConsistencyRate": {
+      "value": 1.0,
+      "numerator": 5,
+      "denominator": 5,
+      "wilson95": [
+        0.565518,
+        1.0
+      ],
+      "clusterBootstrap95": null
+    },
+    "highRiskRecall": {
+      "value": 1.0,
+      "numerator": 2,
+      "denominator": 2,
+      "wilson95": [
+        0.34238,
+        1.0
+      ],
+      "clusterBootstrap95": null
+    },
+    "negativeFalsePositiveRate": {
+      "value": 0.0,
+      "numerator": 0,
+      "denominator": 5,
+      "wilson95": [
+        0.0,
+        0.434482
+      ],
+      "clusterBootstrap95": null
+    },
+    "abstentionRate": {
+      "value": 0.0,
+      "numerator": 0,
+      "denominator": 10,
+      "wilson95": [
+        0.0,
+        0.277533
+      ],
+      "clusterBootstrap95": null
+    },
+    "coverageFailureRate": {
+      "value": 0.0,
+      "numerator": 0,
+      "denominator": 10,
+      "wilson95": [
+        0.0,
+        0.277533
+      ],
+      "clusterBootstrap95": null
+    },
+    "negativeCoverageFailureRate": {
+      "value": 0.0,
+      "numerator": 0,
+      "denominator": 2,
+      "wilson95": [
+        0.0,
+        0.65762
+      ],
+      "clusterBootstrap95": null
+    },
+    "invariantPassRate": {
+      "value": 1.0,
+      "numerator": 10,
+      "denominator": 10,
+      "wilson95": [
+        0.722467,
+        1.0
+      ],
+      "clusterBootstrap95": null
+    }
+  },
+  "macro": {
+    "detectionPrecision": {
+      "value": 1.0,
+      "rules": 5
+    },
+    "detectionRecall": {
+      "value": 1.0,
+      "rules": 5
+    },
+    "detectionF1": {
+      "value": 1.0,
+      "rules": 5
+    }
+  },
+  "perRule": [
+    {
+      "ruleId": "payment-term-max-60d",
+      "risk": "high",
+      "items": 1,
+      "goldPositives": 0,
+      "goldNegatives": 1,
+      "predictedPositives": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "tn": 1,
+      "precision": null,
+      "precisionWilson95": null,
+      "recall": null,
+      "recallWilson95": null,
+      "f1": null,
+      "typeConsistencyRate": null,
+      "verdictAccuracy": 1.0,
+      "abstentionRate": 0.0,
+      "negativeRequired": 0,
+      "negativeCoverageFailures": 0,
+      "coverageFailures": 0,
+      "unverifiedEvidence": 0
+    },
+    {
+      "ruleId": "no-full-prepayment",
+      "risk": "high",
+      "items": 1,
+      "goldPositives": 0,
+      "goldNegatives": 1,
+      "predictedPositives": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "tn": 1,
+      "precision": null,
+      "precisionWilson95": null,
+      "recall": null,
+      "recallWilson95": null,
+      "f1": null,
+      "typeConsistencyRate": null,
+      "verdictAccuracy": 1.0,
+      "abstentionRate": 0.0,
+      "negativeRequired": 1,
+      "negativeCoverageFailures": 0,
+      "coverageFailures": 0,
+      "unverifiedEvidence": 0
+    },
+    {
+      "ruleId": "late-payment-interest",
+      "risk": "medium",
+      "items": 1,
+      "goldPositives": 0,
+      "goldNegatives": 1,
+      "predictedPositives": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "tn": 1,
+      "precision": null,
+      "precisionWilson95": null,
+      "recall": null,
+      "recallWilson95": null,
+      "f1": null,
+      "typeConsistencyRate": null,
+      "verdictAccuracy": 1.0,
+      "abstentionRate": 0.0,
+      "negativeRequired": 0,
+      "negativeCoverageFailures": 0,
+      "coverageFailures": 0,
+      "unverifiedEvidence": 0
+    },
+    {
+      "ruleId": "unilateral-termination",
+      "risk": "medium",
+      "items": 1,
+      "goldPositives": 0,
+      "goldNegatives": 1,
+      "predictedPositives": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "tn": 1,
+      "precision": null,
+      "precisionWilson95": null,
+      "recall": null,
+      "recallWilson95": null,
+      "f1": null,
+      "typeConsistencyRate": null,
+      "verdictAccuracy": 1.0,
+      "abstentionRate": 0.0,
+      "negativeRequired": 1,
+      "negativeCoverageFailures": 0,
+      "coverageFailures": 0,
+      "unverifiedEvidence": 0
+    },
+    {
+      "ruleId": "liability-cap-min",
+      "risk": "high",
+      "items": 1,
+      "goldPositives": 1,
+      "goldNegatives": 0,
+      "predictedPositives": 1,
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "tn": 0,
+      "precision": 1.0,
+      "precisionWilson95": [
+        0.206549,
+        1.0
+      ],
+      "recall": 1.0,
+      "recallWilson95": [
+        0.206549,
+        1.0
+      ],
+      "f1": 1.0,
+      "typeConsistencyRate": 1.0,
+      "verdictAccuracy": 1.0,
+      "abstentionRate": 0.0,
+      "negativeRequired": 0,
+      "negativeCoverageFailures": 0,
+      "coverageFailures": 0,
+      "unverifiedEvidence": 0
+    },
+    {
+      "ruleId": "confidentiality-term",
+      "risk": "medium",
+      "items": 1,
+      "goldPositives": 1,
+      "goldNegatives": 0,
+      "predictedPositives": 1,
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "tn": 0,
+      "precision": 1.0,
+      "precisionWilson95": [
+        0.206549,
+        1.0
+      ],
+      "recall": 1.0,
+      "recallWilson95": [
+        0.206549,
+        1.0
+      ],
+      "f1": 1.0,
+      "typeConsistencyRate": 1.0,
+      "verdictAccuracy": 1.0,
+      "abstentionRate": 0.0,
+      "negativeRequired": 0,
+      "negativeCoverageFailures": 0,
+      "coverageFailures": 0,
+      "unverifiedEvidence": 0
+    },
+    {
+      "ruleId": "ip-ownership",
+      "risk": "high",
+      "items": 1,
+      "goldPositives": 1,
+      "goldNegatives": 0,
+      "predictedPositives": 1,
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "tn": 0,
+      "precision": 1.0,
+      "precisionWilson95": [
+        0.206549,
+        1.0
+      ],
+      "recall": 1.0,
+      "recallWilson95": [
+        0.206549,
+        1.0
+      ],
+      "f1": 1.0,
+      "typeConsistencyRate": 1.0,
+      "verdictAccuracy": 1.0,
+      "abstentionRate": 0.0,
+      "negativeRequired": 0,
+      "negativeCoverageFailures": 0,
+      "coverageFailures": 0,
+      "unverifiedEvidence": 0
+    },
+    {
+      "ruleId": "acceptance-standard",
+      "risk": "medium",
+      "items": 1,
+      "goldPositives": 1,
+      "goldNegatives": 0,
+      "predictedPositives": 1,
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "tn": 0,
+      "precision": 1.0,
+      "precisionWilson95": [
+        0.206549,
+        1.0
+      ],
+      "recall": 1.0,
+      "recallWilson95": [
+        0.206549,
+        1.0
+      ],
+      "f1": 1.0,
+      "typeConsistencyRate": 1.0,
+      "verdictAccuracy": 1.0,
+      "abstentionRate": 0.0,
+      "negativeRequired": 0,
+      "negativeCoverageFailures": 0,
+      "coverageFailures": 0,
+      "unverifiedEvidence": 0
+    },
+    {
+      "ruleId": "dispute-resolution",
+      "risk": "low",
+      "items": 1,
+      "goldPositives": 1,
+      "goldNegatives": 0,
+      "predictedPositives": 1,
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "tn": 0,
+      "precision": 1.0,
+      "precisionWilson95": [
+        0.206549,
+        1.0
+      ],
+      "recall": 1.0,
+      "recallWilson95": [
+        0.206549,
+        1.0
+      ],
+      "f1": 1.0,
+      "typeConsistencyRate": 1.0,
+      "verdictAccuracy": 1.0,
+      "abstentionRate": 0.0,
+      "negativeRequired": 0,
+      "negativeCoverageFailures": 0,
+      "coverageFailures": 0,
+      "unverifiedEvidence": 0
+    },
+    {
+      "ruleId": "governing-law",
+      "risk": "low",
+      "items": 1,
+      "goldPositives": 0,
+      "goldNegatives": 1,
+      "predictedPositives": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "tn": 1,
+      "precision": null,
+      "precisionWilson95": null,
+      "recall": null,
+      "recallWilson95": null,
+      "f1": null,
+      "typeConsistencyRate": null,
+      "verdictAccuracy": 1.0,
+      "abstentionRate": 0.0,
+      "negativeRequired": 0,
+      "negativeCoverageFailures": 0,
+      "coverageFailures": 0,
+      "unverifiedEvidence": 0
+    }
+  ],
+  "bySourceType": {
+    "synthetic": {
+      "counts": {
+        "items": 10,
+        "goldPositives": 5,
+        "goldNegatives": 5,
+        "predictedPositives": 5,
+        "tp": 5,
+        "fp": 0,
+        "fn": 0,
+        "tn": 5,
+        "exact": 10,
+        "positiveTypeMatches": 5,
+        "abstentions": 0,
+        "negativeRequired": 2,
+        "negativeFailures": 0,
+        "unverifiedEvidence": 0,
+        "invariantOkItems": 10,
+        "coverageFailures": 0,
+        "coverageUnknown": 0,
+        "coveragePartial": 0,
+        "coverageMissing": 0,
+        "highRiskItems": 4,
+        "highRiskGoldPositives": 2,
+        "highRiskTp": 2
+      },
+      "micro": {
+        "detectionPrecision": 1.0,
+        "detectionRecall": 1.0,
+        "detectionF1": 1.0,
+        "verdictAccuracy": 1.0,
+        "typeConsistencyRate": 1.0,
+        "highRiskRecall": 1.0,
+        "negativeFalsePositiveRate": 0.0,
+        "abstentionRate": 0.0,
+        "coverageFailureRate": 0.0,
+        "negativeCoverageFailureRate": 0.0,
+        "invariantPassRate": 1.0
+      },
+      "macro": {
+        "detectionPrecision": 1.0,
+        "detectionRecall": 1.0,
+        "detectionF1": 1.0
+      },
+      "contracts": 1
+    }
+  },
+  "passK": {
+    "repeat": 1,
+    "observedRunsPerCase": {
+      "min": 1,
+      "max": 1
+    },
+    "contractInvariantsAllRunsRate": null,
+    "contractExactAllRunsRate": null,
+    "findingStabilityRate": null,
+    "findingExactAllRunsRate": null,
+    "pass3ContractInvariantsRate": null,
+    "pass3ContractExactRate": null,
+    "pass3FindingStabilityRate": null,
+    "pass3FindingExactRate": null,
+    "note": "requires repeat>=2; pass^3 requires repeat>=3"
+  },
+  "failureReasons": {},
+  "usage": {
+    "runs": 1,
+    "modelRequests": 28,
+    "toolAttempts": 18,
+    "toolSuccesses": 18,
+    "inputTokens": 3917,
+    "outputTokens": 534,
+    "estimatedCostUsd": 0.0,
+    "wallTimeMs": 1248,
+    "meanElapsedMsPerRun": 1248.0
+  },
+  "ci": {
+    "method": "Wilson 95% (statsmodels proportion_confint) + contract-cluster bootstrap percentile 95% (scipy.stats.bootstrap)",
+    "clusterUnit": "contract",
+    "bootstrapResamples": 2000,
+    "bootstrapSeed": 20250601,
+    "contracts": 1,
+    "goldPositives": 5,
+    "items": 10
+  }
+}

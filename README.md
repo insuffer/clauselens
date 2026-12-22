@@ -396,7 +396,11 @@ cd web; npm run build                      # tsc --noEmit + vite build
    - B0 / B1 / B2a / B2 消融、CUAD 条款抽取层、真实合同人工 gold、holdout 最终评测与注入配对实验（M5 / M6）；
    - 报告中的原文页图 bbox 高亮层（当前报告包含条款原文、证据句柄、偏移与页码文本）；真实模型 `pass^3`、多模型对比与成本/额度统计。
 6. **评测（M4）**  
-   已接入 `pydantic-evals` 并有完整 dev 结果目录（`evals/results/`）：但当前只有 **3 份合成合同的 dev split（30 个评分项）**，gold 由项目按 Playbook 规则编写，**没有独立人工标注、真实合同、CUAD 抽取层或 holdout**；合同级 cluster bootstrap 的合同数 n=3，CI 只用于管线自检。确定性基线在 `synthetic-vendor-purchase/ip-ownership` 上有 1 个 FP（29/30 完全一致，micro P=13/14≈92.9%，R=100%，F1=96.3%），该差异被评测指标如实暴露；`agent-fixture` 只支持 `synthetic-software-development`；`agent` 实时后端会真实调用模型（结果见 `evals/results/dev-agent-001/` 或 README/evals 说明）。详见 [`evals/README.md`](./evals/README.md)。
+   已接入 `pydantic-evals` 并有完整 dev 结果目录（`evals/results/`）：dev 集为 3 份合成合同 / 30 个评分项（`synthetic` only，无 `real` 分组），gold 由项目按 Playbook 规则编写，**没有独立人工标注、真实合同、CUAD 抽取层或 holdout**；合同级 cluster bootstrap 的合同数 n=3，CI 只用于管线自检。三项结果：
+   - `dev-deterministic-001`（deterministic，repeat=3）：micro P=92.9% / R=100% / F1=96.3%，Verdict 完全一致 29/30；`synthetic-vendor-purchase/ip-ownership` 暴露 1 个 FP；pass^3 合同级不变量 1.0、合同级完全正确 2/3、finding 稳定 1.0、finding 完全正确 29/30。
+   - `dev-agent-fixture-001`（agent-fixture，软件合同）：10/10、不变量全通过；模型请求 28 / 工具 18。
+   - `dev-agent-001`（真实 OpenCode Go `deepseek-v4.1-flash`，3 合同，无 fixture 回退）：检出 P/R/F1 = 100%/100%/100%，Verdict 完全一致 29/30（96.7%），正例类型一致 12/13（92.3%，唯一差异为 vendor `confidentiality-term` 模型 `missing` vs gold `violated`），高风险 Recall 100%，负例误报 0%，弃权 0%，逐条证据不变量 100%；132 次模型请求 / 150 次工具调用 / 244.2 秒；仅 repeat=1，尚未做 `pass^3`。
+   评测管线本身不能弥补 gold 的覆盖不足；`agent-fixture` 只支持软件合同；详见 [`evals/README.md`](./evals/README.md)。
 
 ---
 
@@ -404,7 +408,7 @@ cd web; npm run build                      # tsc --noEmit + vite build
 
 1. **M0 真机冒烟（进行中）**：OpenCode Go + `deepseek-v4.1-flash` 已在 3 份合成合同上跑通（`runs/agent-live-0003/0004/0005`，每份 43–44 次请求、0 次重试、10/10 规则模型终态），预算余量清晰；下一步做 `pass^3` 重复、成本/额度观测、真实（脱敏）合同与 Prompt 稳定性评估。
 2. **M1/M3 增强（已完成）**：Docling 适配器 + 内置解析器回退（`docling_adapter.py`，`docling.json` 含 `DoclingDocument` / `offsetMap` / bbox）、OTel spans 导出（Pydantic AI 原生 + harness guardrail spans，`spans.json` + 可选 OTLP）、3 份合同上的预算余量验证；Docling PDF 确定性审查记录在 `runs/parser-pdf-docling-0001/`。剩余可选项：跨页表格单元格证据、TOC 处理、DOCX 重建块视图。
-3. **M4 评测管线（已完成开发版）**：`evals/cases` + `evals/gold` → `pydantic-evals` `Dataset`/`Case`/领域 `Evaluator`/`ReportEvaluator`；`clauselens eval` 输出 `metrics.json` / `report.json` / `report.txt` / `dataset.json` / `manifest.json`，覆盖逐规则 P/R/F1、micro/macro、synthetic/real 拆分、覆盖率失败率、失败原因、pass^k、Wilson + 合同级 cluster bootstrap 95% CI；dev 基线、agent-fixture 与真实模型结果在 `evals/results/`（当前 dev 集只有 3 份合成合同，尚无 holdout/真实 gold）。
+3. **M4 评测管线（已完成开发版）**：`evals/cases` + `evals/gold` → `pydantic-evals` `Dataset`/`Case`/领域 `Evaluator`/`ReportEvaluator`；`clauselens eval` 输出 `metrics.json` / `report.json` / `report.txt` / `dataset.json` / `manifest.json`，覆盖逐规则 P/R/F1、micro/macro、synthetic/real 拆分、覆盖率失败率、失败原因、pass^k、Wilson + 合同级 cluster bootstrap 95% CI；dev 集只有 3 份合成合同，已产出确定性 repeat=3、agent-fixture（软件合同）与真实模型 dev 结果（`evals/results/dev-deterministic-001`、`dev-agent-fixture-001`、`dev-agent-001`）。下一步需要真实/脱敏合同与独立人工 gold、holdout 冻结以及更多重复实验。
 4. **M5/M6**：Critic 只降级协议、Harness 检测与 `OutputGuardrail`、注入配对实验与 Wilson CI（`InjectionPairEvaluator`）、B0/B1/B2a/B2 消融、真实人工标注 holdout、CUAD 抽取层与 `EVAL.md` / `FAILURES.md`。
 
 ---

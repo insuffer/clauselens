@@ -1,0 +1,23 @@
+{
+  "schemaVersion": "1.0.0",
+  "runId": "dev-agent-fixture-001",
+  "createdAt": "2026-12-22T03:48:25.325265+00:00",
+  "codeVersion": "0.4.1",
+  "gitCommit": "19cf87614d7ae018bd9760f91aaf2001bc7ffb4e",
+  "playbookId": "vendor-purchase-cn",
+  "playbookSha256": "635ff41c6154a1da3b3559ebc83ec057b85fa17352e977eef3df32db59aacaa3",
+  "datasetSha256": "f95016a360552dea2902838d0b9e174b6125ef3697356e9d9d1921a5c010f329",
+  "promptSha256": "a18792f70dba16a5869a9aae91635d90d89a8b9b282c7ec4b0a2e9cfe7b136ce",
+  "backend": "agent-fixture",
+  "model": "fixture-sample-10",
+  "split": "dev",
+  "repeat": 1,
+  "caseCount": 1,
+  "itemCount": 10,
+  "files": {
+    "metrics": "metrics.json",
+    "report": "report.json",
+    "reportText": "report.txt",
+    "dataset": "dataset.json"
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "1.0.0",
+  "name": "clauselens-dev-agent-fixture",
+  "split": "dev",
+  "cases": [
+    {
+      "name": "synthetic-software-development",
+      "inputs": {
+        "case_id": "synthetic-software-development",
+        "contract_path": "samples/software-development-service.txt",
+        "source_type": "synthetic",
+        "split": "dev",
+        "language": "zh",
+        "title": "软件开发与技术服务合同（合成开发集）"
+      },
+      "metadata": {
+        "caseId": "synthetic-software-development",
+        "sourceType": "synthetic",
+        "split": "dev",
+        "language": "zh",
+        "title": "软件开发与技术服务合同（合成开发集）",
+        "tags": [
+          "software-services",
+          "synthetic-dev"
+        ],
+        "description": "合成示例合同，用作 M4 评测管线开发用例；标签为合成开发 gold，不代表真实合同分布或独立法律标注。"
+      },
+      "expectedOutput": {
+        "case_id": "synthetic-software-development",
+        "gold_version": "1.0",
+        "labels": {
+          "payment-term-max-60d": "ok",
+          "no-full-prepayment": "ok",
+          "late-payment-interest": "ok",
+          "unilateral-termination": "ok",
+          "liability-cap-min": "violated",
+          "confidentiality-term": "violated",
+          "ip-ownership": "violated",
+          "acceptance-standard": "violated",
+          "dispute-resolution": "violated",
+          "governing-law": "ok"
+        },
+        "exclusions": [],
+        "notes": "合成开发集标签，由项目按 Playbook 定义编写，仅用于 M4 评测管线验证与开发回归，不是独立法律标注、不是 holdout。 标注约定：合同存在相关条款但缺少规则要求的必备要素时记为 violated；全文没有相关约定时记为 missing。 confidentiality-term 在此约定下为 violated（第12条有保密义务但未写期限）。"
+      }
+    }
+  ],
+  "evaluators": [
+    "VerdictEvaluator",
+    "EvidenceInvariantEvaluator"
+  ],
+  "reportEvaluators": [
+    "ContractMetricsReportEvaluator"
+  ]
+}

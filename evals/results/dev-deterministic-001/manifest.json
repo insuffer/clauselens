@@ -1,0 +1,23 @@
+{
+  "schemaVersion": "1.0.0",
+  "runId": "dev-deterministic-001",
+  "createdAt": "2026-12-22T03:48:19.287836+00:00",
+  "codeVersion": "0.4.1",
+  "gitCommit": "19cf87614d7ae018bd9760f91aaf2001bc7ffb4e",
+  "playbookId": "vendor-purchase-cn",
+  "playbookSha256": "635ff41c6154a1da3b3559ebc83ec057b85fa17352e977eef3df32db59aacaa3",
+  "datasetSha256": "056adb884fdb54a8615568e4e207334e8bebe86a2fce09873ef2850bb796d531",
+  "promptSha256": "a18792f70dba16a5869a9aae91635d90d89a8b9b282c7ec4b0a2e9cfe7b136ce",
+  "backend": "deterministic",
+  "model": null,
+  "split": "dev",
+  "repeat": 3,
+  "caseCount": 3,
+  "itemCount": 90,
+  "files": {
+    "metrics": "metrics.json",
+    "report": "report.json",
+    "reportText": "report.txt",
+    "dataset": "dataset.json"
+  }
+}

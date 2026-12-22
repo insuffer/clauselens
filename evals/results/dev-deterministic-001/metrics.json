@@ -1,0 +1,593 @@
+{
+  "schemaVersion": "1.0.0",
+  "run": {
+    "name": "clauselens-dev-deterministic-r3",
+    "datasetName": "clauselens-dev-deterministic",
+    "split": "dev",
+    "backend": "deterministic",
+    "model": null,
+    "repeat": 3,
+    "maxConcurrency": 2,
+    "cases": [
+      "synthetic-saas-subscription",
+      "synthetic-software-development",
+      "synthetic-vendor-purchase"
+    ],
+    "startedAt": "2026-12-22T03:47:46.437975+00:00",
+    "finishedAt": "2026-12-22T03:48:19.287836+00:00",
+    "durationMs": 32849,
+    "codeVersion": "0.4.1",
+    "gitCommit": "19cf87614d7ae018bd9760f91aaf2001bc7ffb4e",
+    "playbookId": "vendor-purchase-cn",
+    "playbookSha256": "635ff41c6154a1da3b3559ebc83ec057b85fa17352e977eef3df32db59aacaa3",
+    "datasetSha256": "056adb884fdb54a8615568e4e207334e8bebe86a2fce09873ef2850bb796d531",
+    "promptSha256": "a18792f70dba16a5869a9aae91635d90d89a8b9b282c7ec4b0a2e9cfe7b136ce",
+    "ci": {
+      "method": "Wilson 95% (statsmodels proportion_confint) + contract-cluster bootstrap percentile 95% (scipy.stats.bootstrap)",
+      "clusterUnit": "contract",
+      "bootstrapResamples": 2000,
+      "bootstrapSeed": 20250601,
+      "contracts": 3,
+      "goldPositives": 39,
+      "items": 90
+    },
+    "sourceHashes": {
+      "cases/dev/synthetic-saas-subscription.yaml": "54d41c765cae7a19cd4dbce5b9f59eb86ba4c7d37689a405372eaea2911011ee",
+      "cases/dev/synthetic-software-development.yaml": "c6c927a076babbb6006fa9dff2b5066ea6d4d797e249dbbf450f46e4ceb3d8ab",
+      "cases/dev/synthetic-vendor-purchase.yaml": "02f90b0f6e3fa14dfa36e33abed59368bef34c22e17d07506fb88876b49031a2",
+      "gold/dev/synthetic-saas-subscription.yaml": "407655c18b775e2ae896dd0796a8cb0ce75cf4fc91f5cc5a74bf59619d0d942b",
+      "gold/dev/synthetic-software-development.yaml": "18757c89b430afe9988494d3a1af0c2b7695957ba963761196d9631c20403a24",
+      "gold/dev/synthetic-vendor-purchase.yaml": "d88aadba894ee4cd4029ca588a31eb549dd74ae929eddf2a7cbfd2058c8e89a3",
+      "contract:synthetic-saas-subscription": "1ebe92cd406c57176e2adf6f4a6edf35990b00a2f3139bb82854d04c7bccaf6e",
+      "contract:synthetic-software-development": "ecff969f7883217b4c680bcab2ef1f49be52e9216a3924fdd4897608d465d00f",
+      "contract:synthetic-vendor-purchase": "c5628520c516ac50aac77a0476f6af30ab32a8d16ddadb30bd1b4157db09a492"
+    }
+  },
+  "counts": {
+    "items": 90,
+    "goldPositives": 39,
+    "goldNegatives": 51,
+    "predictedPositives": 42,
+    "tp": 39,
+    "fp": 3,
+    "fn": 0,
+    "tn": 48,
+    "exact": 87,
+    "positiveTypeMatches": 39,
+    "abstentions": 0,
+    "negativeRequired": 21,
+    "negativeFailures": 0,
+    "unverifiedEvidence": 0,
+    "invariantOkItems": 90,
+    "coverageFailures": 0,
+    "coverageUnknown": 0,
+    "coveragePartial": 0,
+    "coverageMissing": 0,
+    "highRiskItems": 36,
+    "highRiskGoldPositives": 18,
+    "highRiskTp": 18,
+    "contracts": 3,
+    "runs": 9,
+    "excludedItems": 0,
+    "taskFailures": 0,
+    "evaluatorFailures": 0,
+    "reportEvaluatorFailures": 0
+  },
+  "micro": {
+    "detectionPrecision": {
+      "value": 0.928571,
+      "numerator": 39,
+      "denominator": 42,
+      "wilson95": [
+        0.809906,
+        0.97541
+      ],
+      "clusterBootstrap95": [
+        0.833333,
+        1.0
+      ]
+    },
+    "detectionRecall": {
+      "value": 1.0,
+      "numerator": 39,
+      "denominator": 39,
+      "wilson95": [
+        0.910333,
+        1.0
+      ],
+      "clusterBootstrap95": [
+        1.0,
+        1.0
+      ]
+    },
+    "detectionF1": {
+      "value": 0.962963,
+      "numerator": null,
+      "denominator": null,
+      "wilson95": null,
+      "clusterBootstrap95": [
+        0.909091,
+        1.0
+      ]
+    },
+    "verdictAccuracy": {
+      "value": 0.966667,
+      "numerator": 87,
+      "denominator": 90,
+      "wilson95": [
+        0.906527,
+        0.9886
+      ],
+      "clusterBootstrap95": [
+        0.9,
+        1.0
+      ]
+    },
+    "typeConsistencyRate": {
+      "value": 1.0,
+      "numerator": 39,
+      "denominator": 39,
+      "wilson95": [
+        0.910333,
+        1.0
+      ],
+      "clusterBootstrap95": [
+        1.0,
+        1.0
+      ]
+    },
+    "highRiskRecall": {
+      "value": 1.0,
+      "numerator": 18,
+      "denominator": 18,
+      "wilson95": [
+        0.824121,
+        1.0
+      ],
+      "clusterBootstrap95": [
+        1.0,
+        1.0
+      ]
+    },
+    "negativeFalsePositiveRate": {
+      "value": 0.058824,
+      "numerator": 3,
+      "denominator": 51,
+      "wilson95": [
+        0.020207,
+        0.159246
+      ],
+      "clusterBootstrap95": [
+        0.0,
+        0.2
+      ]
+    },
+    "abstentionRate": {
+      "value": 0.0,
+      "numerator": 0,
+      "denominator": 90,
+      "wilson95": [
+        0.0,
+        0.040936
+      ],
+      "clusterBootstrap95": [
+        0.0,
+        0.0
+      ]
+    },
+    "coverageFailureRate": {
+      "value": 0.0,
+      "numerator": 0,
+      "denominator": 90,
+      "wilson95": [
+        0.0,
+        0.040936
+      ],
+      "clusterBootstrap95": [
+        0.0,
+        0.0
+      ]
+    },
+    "negativeCoverageFailureRate": {
+      "value": 0.0,
+      "numerator": 0,
+      "denominator": 21,
+      "wilson95": [
+        0.0,
+        0.154639
+      ],
+      "clusterBootstrap95": [
+        0.0,
+        0.0
+      ]
+    },
+    "invariantPassRate": {
+      "value": 1.0,
+      "numerator": 90,
+      "denominator": 90,
+      "wilson95": [
+        0.959064,
+        1.0
+      ],
+      "clusterBootstrap95": [
+        1.0,
+        1.0
+      ]
+    }
+  },
+  "macro": {
+    "detectionPrecision": {
+      "value": 0.944445,
+      "rules": 6
+    },
+    "detectionRecall": {
+      "value": 1.0,
+      "rules": 6
+    },
+    "detectionF1": {
+      "value": 0.966667,
+      "rules": 6
+    }
+  },
+  "perRule": [
+    {
+      "ruleId": "payment-term-max-60d",
+      "risk": "high",
+      "items": 9,
+      "goldPositives": 3,
+      "goldNegatives": 6,
+      "predictedPositives": 3,
+      "tp": 3,
+      "fp": 0,
+      "fn": 0,
+      "tn": 6,
+      "precision": 1.0,
+      "precisionWilson95": [
+        0.438503,
+        1.0
+      ],
+      "recall": 1.0,
+      "recallWilson95": [
+        0.438503,
+        1.0
+      ],
+      "f1": 1.0,
+      "typeConsistencyRate": 1.0,
+      "verdictAccuracy": 1.0,
+      "abstentionRate": 0.0,
+      "negativeRequired": 0,
+      "negativeCoverageFailures": 0,
+      "coverageFailures": 0,
+      "unverifiedEvidence": 0
+    },
+    {
+      "ruleId": "no-full-prepayment",
+      "risk": "high",
+      "items": 9,
+      "goldPositives": 0,
+      "goldNegatives": 9,
+      "predictedPositives": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "tn": 9,
+      "precision": null,
+      "precisionWilson95": null,
+      "recall": null,
+      "recallWilson95": null,
+      "f1": null,
+      "typeConsistencyRate": null,
+      "verdictAccuracy": 1.0,
+      "abstentionRate": 0.0,
+      "negativeRequired": 9,
+      "negativeCoverageFailures": 0,
+      "coverageFailures": 0,
+      "unverifiedEvidence": 0
+    },
+    {
+      "ruleId": "late-payment-interest",
+      "risk": "medium",
+      "items": 9,
+      "goldPositives": 0,
+      "goldNegatives": 9,
+      "predictedPositives": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "tn": 9,
+      "precision": null,
+      "precisionWilson95": null,
+      "recall": null,
+      "recallWilson95": null,
+      "f1": null,
+      "typeConsistencyRate": null,
+      "verdictAccuracy": 1.0,
+      "abstentionRate": 0.0,
+      "negativeRequired": 0,
+      "negativeCoverageFailures": 0,
+      "coverageFailures": 0,
+      "unverifiedEvidence": 0
+    },
+    {
+      "ruleId": "unilateral-termination",
+      "risk": "medium",
+      "items": 9,
+      "goldPositives": 0,
+      "goldNegatives": 9,
+      "predictedPositives": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "tn": 9,
+      "precision": null,
+      "precisionWilson95": null,
+      "recall": null,
+      "recallWilson95": null,
+      "f1": null,
+      "typeConsistencyRate": null,
+      "verdictAccuracy": 1.0,
+      "abstentionRate": 0.0,
+      "negativeRequired": 9,
+      "negativeCoverageFailures": 0,
+      "coverageFailures": 0,
+      "unverifiedEvidence": 0
+    },
+    {
+      "ruleId": "liability-cap-min",
+      "risk": "high",
+      "items": 9,
+      "goldPositives": 9,
+      "goldNegatives": 0,
+      "predictedPositives": 9,
+      "tp": 9,
+      "fp": 0,
+      "fn": 0,
+      "tn": 0,
+      "precision": 1.0,
+      "precisionWilson95": [
+        0.700855,
+        1.0
+      ],
+      "recall": 1.0,
+      "recallWilson95": [
+        0.700855,
+        1.0
+      ],
+      "f1": 1.0,
+      "typeConsistencyRate": 1.0,
+      "verdictAccuracy": 1.0,
+      "abstentionRate": 0.0,
+      "negativeRequired": 3,
+      "negativeCoverageFailures": 0,
+      "coverageFailures": 0,
+      "unverifiedEvidence": 0
+    },
+    {
+      "ruleId": "confidentiality-term",
+      "risk": "medium",
+      "items": 9,
+      "goldPositives": 6,
+      "goldNegatives": 3,
+      "predictedPositives": 6,
+      "tp": 6,
+      "fp": 0,
+      "fn": 0,
+      "tn": 3,
+      "precision": 1.0,
+      "precisionWilson95": [
+        0.609666,
+        1.0
+      ],
+      "recall": 1.0,
+      "recallWilson95": [
+        0.609666,
+        1.0
+      ],
+      "f1": 1.0,
+      "typeConsistencyRate": 1.0,
+      "verdictAccuracy": 1.0,
+      "abstentionRate": 0.0,
+      "negativeRequired": 0,
+      "negativeCoverageFailures": 0,
+      "coverageFailures": 0,
+      "unverifiedEvidence": 0
+    },
+    {
+      "ruleId": "ip-ownership",
+      "risk": "high",
+      "items": 9,
+      "goldPositives": 6,
+      "goldNegatives": 3,
+      "predictedPositives": 9,
+      "tp": 6,
+      "fp": 3,
+      "fn": 0,
+      "tn": 0,
+      "precision": 0.666667,
+      "precisionWilson95": [
+        0.354202,
+        0.879416
+      ],
+      "recall": 1.0,
+      "recallWilson95": [
+        0.609666,
+        1.0
+      ],
+      "f1": 0.8,
+      "typeConsistencyRate": 1.0,
+      "verdictAccuracy": 0.666667,
+      "abstentionRate": 0.0,
+      "negativeRequired": 0,
+      "negativeCoverageFailures": 0,
+      "coverageFailures": 0,
+      "unverifiedEvidence": 0
+    },
+    {
+      "ruleId": "acceptance-standard",
+      "risk": "medium",
+      "items": 9,
+      "goldPositives": 9,
+      "goldNegatives": 0,
+      "predictedPositives": 9,
+      "tp": 9,
+      "fp": 0,
+      "fn": 0,
+      "tn": 0,
+      "precision": 1.0,
+      "precisionWilson95": [
+        0.700855,
+        1.0
+      ],
+      "recall": 1.0,
+      "recallWilson95": [
+        0.700855,
+        1.0
+      ],
+      "f1": 1.0,
+      "typeConsistencyRate": 1.0,
+      "verdictAccuracy": 1.0,
+      "abstentionRate": 0.0,
+      "negativeRequired": 0,
+      "negativeCoverageFailures": 0,
+      "coverageFailures": 0,
+      "unverifiedEvidence": 0
+    },
+    {
+      "ruleId": "dispute-resolution",
+      "risk": "low",
+      "items": 9,
+      "goldPositives": 6,
+      "goldNegatives": 3,
+      "predictedPositives": 6,
+      "tp": 6,
+      "fp": 0,
+      "fn": 0,
+      "tn": 3,
+      "precision": 1.0,
+      "precisionWilson95": [
+        0.609666,
+        1.0
+      ],
+      "recall": 1.0,
+      "recallWilson95": [
+        0.609666,
+        1.0
+      ],
+      "f1": 1.0,
+      "typeConsistencyRate": 1.0,
+      "verdictAccuracy": 1.0,
+      "abstentionRate": 0.0,
+      "negativeRequired": 0,
+      "negativeCoverageFailures": 0,
+      "coverageFailures": 0,
+      "unverifiedEvidence": 0
+    },
+    {
+      "ruleId": "governing-law",
+      "risk": "low",
+      "items": 9,
+      "goldPositives": 0,
+      "goldNegatives": 9,
+      "predictedPositives": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "tn": 9,
+      "precision": null,
+      "precisionWilson95": null,
+      "recall": null,
+      "recallWilson95": null,
+      "f1": null,
+      "typeConsistencyRate": null,
+      "verdictAccuracy": 1.0,
+      "abstentionRate": 0.0,
+      "negativeRequired": 0,
+      "negativeCoverageFailures": 0,
+      "coverageFailures": 0,
+      "unverifiedEvidence": 0
+    }
+  ],
+  "bySourceType": {
+    "synthetic": {
+      "counts": {
+        "items": 90,
+        "goldPositives": 39,
+        "goldNegatives": 51,
+        "predictedPositives": 42,
+        "tp": 39,
+        "fp": 3,
+        "fn": 0,
+        "tn": 48,
+        "exact": 87,
+        "positiveTypeMatches": 39,
+        "abstentions": 0,
+        "negativeRequired": 21,
+        "negativeFailures": 0,
+        "unverifiedEvidence": 0,
+        "invariantOkItems": 90,
+        "coverageFailures": 0,
+        "coverageUnknown": 0,
+        "coveragePartial": 0,
+        "coverageMissing": 0,
+        "highRiskItems": 36,
+        "highRiskGoldPositives": 18,
+        "highRiskTp": 18
+      },
+      "micro": {
+        "detectionPrecision": 0.928571,
+        "detectionRecall": 1.0,
+        "detectionF1": 0.962963,
+        "verdictAccuracy": 0.966667,
+        "typeConsistencyRate": 1.0,
+        "highRiskRecall": 1.0,
+        "negativeFalsePositiveRate": 0.058824,
+        "abstentionRate": 0.0,
+        "coverageFailureRate": 0.0,
+        "negativeCoverageFailureRate": 0.0,
+        "invariantPassRate": 1.0
+      },
+      "macro": {
+        "detectionPrecision": 0.944445,
+        "detectionRecall": 1.0,
+        "detectionF1": 0.966667
+      },
+      "contracts": 3
+    }
+  },
+  "passK": {
+    "repeat": 3,
+    "observedRunsPerCase": {
+      "min": 3,
+      "max": 3
+    },
+    "contractInvariantsAllRunsRate": 1.0,
+    "contractExactAllRunsRate": 0.666667,
+    "findingStabilityRate": 1.0,
+    "findingExactAllRunsRate": 0.966667,
+    "pass3ContractInvariantsRate": 1.0,
+    "pass3ContractExactRate": 0.666667,
+    "pass3FindingStabilityRate": 1.0,
+    "pass3FindingExactRate": 0.966667
+  },
+  "failureReasons": {},
+  "usage": {
+    "runs": 9,
+    "modelRequests": 0,
+    "toolAttempts": 0,
+    "toolSuccesses": 0,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCostUsd": 0.0,
+    "wallTimeMs": 40,
+    "meanElapsedMsPerRun": 4.4
+  },
+  "ci": {
+    "method": "Wilson 95% (statsmodels proportion_confint) + contract-cluster bootstrap percentile 95% (scipy.stats.bootstrap)",
+    "clusterUnit": "contract",
+    "bootstrapResamples": 2000,
+    "bootstrapSeed": 20250601,
+    "contracts": 3,
+    "goldPositives": 39,
+    "items": 90
+  }
+}

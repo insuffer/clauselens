@@ -79,3 +79,15 @@ $env:PYTHONPATH = "src;."
 - `pydantic-evals` 已负责 Dataset/Case/Evaluator/ReportEvaluator/repeat/report 渲染；**InjectionPairEvaluator / 注入配对实验 / ASR 与 Wilson CI** 属于 M5 安全评测，尚未加入本 dataset。
 - 人工独立复核、blind gold、合同级 bbox/单元格证据评测与 B0/B1/B2a/B2 消融属于后续 M4/M5/M6；当前 `deterministic` 可作为开发基线；`agent-fixture` 只覆盖 software 合同；`agent` 是真实模型评测入口。
 - 当前已知开发基线会暴露的问题：确定性引擎在 `synthetic-vendor-purchase` 的 `ip-ownership` 上把 6.1（保留背景软件许可）+ 6.2（定制模块归甲方）误判为 `violated`（gold=`ok`），因此 dev 集确定性 micro P=13/14、Verdict 完全一致 29/30；这是评测管线发现真实回归的示例，不修改规则/引擎结果来刷分。
+
+## 当前已生成结果（dev 集）
+
+所有结果目录都保存 `metrics.json` / `report.json` / `report.txt` / `dataset.json` / `manifest.json`，`manifest.json` 记录生成时的 `gitCommit`、Playbook SHA-256、数据集 SHA-256、Prompt 文件哈希与每个输入/gold/合同文件的 SHA-256。默认 bootstrap 重采样 2000 次、seed=20250601。
+
+| 结果目录 | backend | repeat | 合同 / 评分项 | Micro P / R / F1 | Verdict 一致 | 正例类型一致 | 相关证据不变量 | pass^k | 备注 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `evals/results/dev-deterministic-001` | deterministic | 3 | 3 / 90 | 92.9% / 100% / 96.3%（P 13/14，F1 Wilson 下限 0.909，bootstrap F1 [0.909, 1.0]） | 96.7%（29/30，3 次重复均同） | 100% | 覆盖率失败 0%；负向覆盖失败 0%；未核验引文 0；逐条不变量通过 100% | 合同级不变量 1.0；合同级完全正确 2/3（vendor 的 `ip-ownership` FP 拉低）；finding 稳定 1.0；finding 完全正确 96.7% | 确定性引擎离线基线；`vendor-purchase/ip-ownership` 暴露 1 个 FP；高风险 Recall 100%，负例误报 5.9%（1/17），弃权 0% |
+| `evals/results/dev-agent-fixture-001` | agent-fixture | 1 | 1 / 10 | 100% / 100% / 100% | 100% | 100% | 覆盖率失败 0%；负向覆盖失败 0%；逐条不变量通过 100% | repeat<3 未计算 | 真实 Pydantic AI Agent 运行时 + `FunctionModel` 脚本；模型请求 28 次、工具 18 次、输入 3,917 / 输出 534 tokens；单合同 n=1，无 bootstrap CI |
+| `evals/results/dev-agent-001` | agent | 1 | 3 / 30 | 100% / 100% / 100%（P/R Wilson 下限 0.772；F1 bootstrap [1.0, 1.0]） | 96.7%（29/30） | 92.3%（12/13） | 覆盖率失败 0%；负向覆盖失败 0%（8 个需要负向证据的评分项全通过）；未核验引文 0；逐条不变量通过 100% | repeat<3 未计算 | 真实 OpenCode Go `deepseek-v4.1-flash`（无 fixture 回退）；132 次模型请求、150 次工具调用、输入 550,952 / 输出 29,146 tokens、总墙钟 244.2 秒（3 合同并发 2）；唯一错误：`synthetic-vendor-purchase/confidentiality-term` 模型判 `missing`、gold 为 `violated`（检测仍为 TP，类型不一致）；负例误报 0%、弃权 0%、高风险 Recall 100% |
+
+> 离线结果只验证评测管线、证据不变量与回归定位；`dev` 只有 3 份合成合同，不是 holdout，不构成泛化能力证据。`dev-agent-001` 是本轮 M4 的真实模型 dev 评测，`gitCommit=19cf876`；其结果与更早的单次实跑工件 `runs/agent-live-0003/0004/0005` 相互独立（均为合成合同），模型对 `confidentiality-term` 的 `violated/missing` 类型判断在两次运行间也有波动，说明类型一致率指标需要后续重复实验（`--repeat 3`）观察稳定性。
