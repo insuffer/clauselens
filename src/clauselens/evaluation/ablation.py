@@ -532,6 +532,7 @@ async def run_ablation(
     resolved_out.mkdir(parents=True, exist_ok=True)
     systems_dir = resolved_out / "systems"
     system_results: dict[str, dict[str, Any]] = {}
+    system_sources: dict[str, str] = {}
 
     # When reusing, include already-persisted systems in the final comparison even if not requested to run.
     order = [
@@ -575,6 +576,7 @@ async def run_ablation(
                 "elapsedMs": int(run_info.get("elapsedMs", 0) or 0),
                 "reportPath": str(report_path.relative_to(resolved_out)).replace("\\", "/"),
             }
+            system_sources[system] = "reused"
             if log:
                 log(f"[{system}] 复用已有结果：{existing_metrics_path}")
             continue
@@ -636,6 +638,7 @@ async def run_ablation(
             "elapsedMs": elapsed_ms,
             "reportPath": str((system_dir / "report.json").relative_to(resolved_out)).replace("\\", "/"),
         }
+        system_sources[system] = "executed"
         if log:
             micro = metrics["micro"]
             log(
@@ -659,6 +662,9 @@ async def run_ablation(
         "finishedAt": finished_at.isoformat(),
         "durationMs": duration_ms,
         "totalSystemElapsedMs": sum(int(result.get("elapsedMs", 0) or 0) for result in system_results.values()),
+        "executedSystems": [name for name in order if system_sources.get(name) == "executed"],
+        "reusedSystems": [name for name in order if system_sources.get(name) == "reused"],
+        "systemSources": {name: system_sources.get(name, "executed") for name in order},
         "codeVersion": __version__,
         "gitCommit": _git_commit(),
         "playbookId": playbook.id,

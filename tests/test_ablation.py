@@ -421,6 +421,8 @@ def test_run_ablation_b2a_with_scripted_model_on_single_case(tmp_path: Path) -> 
     )
     payload = json.loads((out / "ablation.json").read_text(encoding="utf-8"))
     assert payload["run"]["systems"] == ["B2a"] and payload["run"]["repeat"] == 1
+    assert payload["run"]["executedSystems"] == ["B2a"] and payload["run"]["reusedSystems"] == []
+    assert payload["run"]["systemSources"] == {"B2a": "executed"}
     system = payload["systems"]["B2a"]
     assert system["metrics"]["counts"]["contracts"] == 1 and system["metrics"]["counts"]["items"] == 10
     assert system["metrics"]["micro"]["verdictAccuracy"]["value"] == 1.0
@@ -432,3 +434,25 @@ def test_run_ablation_b2a_with_scripted_model_on_single_case(tmp_path: Path) -> 
     for name in ("metrics.json", "report.json", "report.txt", "dataset.json"):
         assert (out / "systems" / "b2a" / name).is_file(), name
     assert "B2a" in result["table"]
+
+    # A second invocation with --reuse-existing must not re-run B2a and records provenance.
+    reused = asyncio.run(
+        run_ablation(
+            evals_dir=ROOT / "evals",
+            split="dev",
+            systems=["B2a"],
+            repeat=1,
+            max_concurrency=1,
+            out_dir=out,
+            model=scripted_sample_agent_model(),
+            cases=["synthetic-software-development"],
+            progress=False,
+            bootstrap_resamples=40,
+            reuse_existing=True,
+        )
+    )
+    reused_payload = json.loads((out / "ablation.json").read_text(encoding="utf-8"))
+    assert reused_payload["run"]["executedSystems"] == []
+    assert reused_payload["run"]["reusedSystems"] == ["B2a"]
+    assert reused_payload["run"]["systemSources"] == {"B2a": "reused"}
+    assert reused["ablation"]["systems"]["B2a"]["metrics"]["usage"]["modelRequests"] == 28
