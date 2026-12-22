@@ -415,6 +415,10 @@
     grid-template-columns: 1fr;
   }
 
+  .engine-options {
+    grid-template-columns: 1fr;
+  }
+
   .settings-footer {
     flex-direction: column;
     align-items: stretch;

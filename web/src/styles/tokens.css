@@ -673,6 +673,10 @@ pre {
   color: #ffd0d4;
 }
 
+.form-alert.info strong {
+  color: #d9f7ff;
+}
+
 .form-alert.info span {
   color: #c6f0fb;
 }

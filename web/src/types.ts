@@ -343,10 +343,24 @@ export interface SearchResults {
   templates: { id: string; name: string; category: string; description: string }[]
 }
 
+export type ReviewMode = 'deterministic' | 'agent'
+
+export interface ReviewUsage {
+  model_requests?: number
+  tool_attempts?: number
+  tool_successes?: number
+  input_tokens?: number
+  output_tokens?: number
+  [key: string]: unknown
+}
+
 export interface ReviewResponse {
   contract: ContractDetail
   elapsedMs?: number
   message?: string
+  mode?: ReviewMode
+  usage?: ReviewUsage
+  exitCode?: number
 }
 
 export interface ContractListResponse {

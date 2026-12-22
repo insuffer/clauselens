@@ -21,7 +21,7 @@ import { ApiError, api, formatError } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import type { ReviewPrefill } from '../context/ReviewModalContext'
-import type { ReviewResponse } from '../types'
+import type { ReviewMode, ReviewResponse } from '../types'
 
 export type ReviewModalTab = 'file' | 'paste'
 
@@ -56,6 +56,7 @@ export default function ReviewModal({ initialTab, prefill, onClose }: ReviewModa
   const { refreshUser } = useAuth()
   const { pushToast } = useToast()
   const [tab, setTab] = useState<ReviewModalTab>(prefill.text ? 'paste' : initialTab)
+  const [engine, setEngine] = useState<ReviewMode>('deterministic')
   const [file, setFile] = useState<File | null>(null)
   const [title, setTitle] = useState(prefill.title || '')
   const [counterparty, setCounterparty] = useState(prefill.counterparty || '')
@@ -142,11 +143,12 @@ export default function ReviewModal({ initialTab, prefill, onClose }: ReviewModa
     const started = Date.now()
     try {
       const request = tab === 'file'
-        ? api.createReview({ file: file as File, title: title.trim() || undefined })
+        ? api.createReview({ file: file as File, title: title.trim() || undefined, mode: engine })
         : api.createReview({
             text: text.trim(),
             title: title.trim() || '粘贴文本合同',
             counterparty: counterparty.trim() || undefined,
+            mode: engine,
           })
       const [response] = await Promise.all([request, delay(1750)])
       const elapsed = Date.now() - started
@@ -179,7 +181,14 @@ export default function ReviewModal({ initialTab, prefill, onClose }: ReviewModa
     setText('')
     setTitle('')
     setCounterparty('')
+    setEngine('deterministic')
     if (fileInputRef.current) fileInputRef.current.value = ''
+  }
+
+  const retryWithDeterministic = () => {
+    setEngine('deterministic')
+    setErrorInfo(null)
+    setPhase('form')
   }
 
   const modalTitle = useMemo(() => {
@@ -192,6 +201,8 @@ export default function ReviewModal({ initialTab, prefill, onClose }: ReviewModa
   const fileSizeLabel = file ? formatBytes(file.size) : ''
   const doneContract = result?.contract
   const errorCode = errorInfo?.code
+  const usedAgent = result?.mode === 'agent'
+  const modelRequests = typeof result?.usage?.model_requests === 'number' ? result.usage.model_requests : null
 
   return (
     <Modal
@@ -212,6 +223,47 @@ export default function ReviewModal({ initialTab, prefill, onClose }: ReviewModa
             <p className="modal-subtitle">
               支持 PDF / DOCX / TXT / Markdown，单份不超过 50MB；上传后自动完成风险识别、修改建议与报告生成。
             </p>
+
+            <div className="engine-picker">
+              <div className="engine-picker-head">
+                <span>审查引擎</span>
+                <small>{engine === 'agent' ? '真实模型 · 逐规则 Agent' : '本地规则 · 不调用模型'}</small>
+              </div>
+              <div className="engine-options" role="radiogroup" aria-label="审查引擎">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={engine === 'deterministic'}
+                  className={`engine-option ${engine === 'deterministic' ? 'is-active' : ''}`}
+                  onClick={() => setEngine('deterministic')}
+                >
+                  <span className="engine-icon"><ShieldCheck size={16} /></span>
+                  <span className="engine-copy">
+                    <span className="engine-title-row">
+                      <strong>离线确定性引擎</strong>
+                      <em className="engine-tag">默认</em>
+                    </span>
+                    <small>规则引擎 + 证据核验，零模型调用，秒级完成，可复现。</small>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={engine === 'agent'}
+                  className={`engine-option ${engine === 'agent' ? 'is-active' : ''}`}
+                  onClick={() => setEngine('agent')}
+                >
+                  <span className="engine-icon is-agent"><Sparkles size={16} /></span>
+                  <span className="engine-copy">
+                    <span className="engine-title-row">
+                      <strong>AI Agent 运行时</strong>
+                      <em className="engine-tag is-agent">Pydantic AI</em>
+                    </span>
+                    <small>每条规则独立 Agent，真实模型 + 5 工具 + 核验；耗时更长并消耗模型额度。</small>
+                  </span>
+                </button>
+              </div>
+            </div>
 
             <div className="modal-tabs" role="tablist" aria-label="上传方式">
               <button
@@ -238,6 +290,16 @@ export default function ReviewModal({ initialTab, prefill, onClose }: ReviewModa
               <div className="form-alert error" role="alert">
                 <AlertTriangle size={16} />
                 <span>{fileError}</span>
+              </div>
+            )}
+
+            {engine === 'agent' && (
+              <div className="form-alert info">
+                <Sparkles size={16} />
+                <div>
+                  <strong>将调用真实模型（Agent 模式）</strong>
+                  <span>需要服务端已配置模型 Key 或网关，耗时与 token 消耗取决于合同长度与模型；若调用失败不会生成审查报告，可在错误页一键切回离线引擎重试。</span>
+                </div>
               </div>
             )}
 
@@ -367,7 +429,8 @@ export default function ReviewModal({ initialTab, prefill, onClose }: ReviewModa
             <div className="modal-actions">
               <button type="button" className="btn btn-ghost" onClick={onClose}>取消</button>
               <button type="button" className="btn btn-primary btn-lg" onClick={submit}>
-                <Sparkles size={16} /> 开始 AI 审查
+                {engine === 'agent' ? <Sparkles size={16} /> : <ShieldCheck size={16} />}
+                {engine === 'agent' ? '开始 Agent 审查' : '开始 AI 审查'}
               </button>
             </div>
           </>
@@ -381,9 +444,11 @@ export default function ReviewModal({ initialTab, prefill, onClose }: ReviewModa
               <span className="scan-core"><Sparkles size={26} /></span>
               <span className="scan-line" />
             </div>
-            <h2 id="review-modal-title" className="modal-title centered">AI 正在审查合同</h2>
+            <h2 id="review-modal-title" className="modal-title centered">
+              {engine === 'agent' ? 'AI Agent 正在审查合同' : 'AI 正在审查合同'}
+            </h2>
             <p className="modal-subtitle centered">
-              {tab === 'file' ? file?.name : title.trim() || '粘贴文本合同'} · 证据契约 v0.4.1
+              {tab === 'file' ? file?.name : title.trim() || '粘贴文本合同'} · {engine === 'agent' ? 'Agent 模式 · 真实模型调用' : '离线确定性引擎'} · 证据契约 v0.4.1
             </p>
             <div className="processing-bar">
               <span style={{ width: `${progress}%` }} />
@@ -403,7 +468,11 @@ export default function ReviewModal({ initialTab, prefill, onClose }: ReviewModa
                 )
               })}
             </div>
-            <p className="processing-foot">每条规则独立执行并生成唯一终态结论，请勿关闭窗口…</p>
+            <p className="processing-foot">
+              {engine === 'agent'
+                ? 'Agent 正逐条规则调用模型与工具，可能需要 1–3 分钟，请勿关闭窗口…'
+                : '每条规则独立执行并生成唯一终态结论，请勿关闭窗口…'}
+            </p>
           </div>
         )}
 
@@ -429,6 +498,8 @@ export default function ReviewModal({ initialTab, prefill, onClose }: ReviewModa
               </div>
             </div>
             <div className="done-meta">
+              <span><Sparkles size={14} /> {usedAgent ? 'AI Agent 运行时（Pydantic AI）' : '离线确定性引擎'}</span>
+              {modelRequests !== null && <span><Check size={14} /> 模型请求 {modelRequests} 次</span>}
               <span><ShieldCheck size={14} /> 10 条规则全部闭合</span>
               <span><Check size={14} /> {doneContract.suggestionTotal} 条修改建议已生成</span>
               <span><Check size={14} /> 证据句柄已核验</span>
@@ -467,10 +538,18 @@ export default function ReviewModal({ initialTab, prefill, onClose }: ReviewModa
                 {errorCode === 'scanned_pdf' && (
                   <span>建议：使用文字型 PDF / Word 重新导出，或对扫描件执行 OCR 后再上传。</span>
                 )}
+                {engine === 'agent' && (
+                  <span>Agent 模式依赖服务端模型配置与额度；可切换到离线确定性引擎重试同一份合同。</span>
+                )}
               </div>
             </div>
             <div className="modal-actions">
               <button type="button" className="btn btn-ghost" onClick={onClose}>关闭</button>
+              {engine === 'agent' && (
+                <button type="button" className="btn btn-ghost" onClick={retryWithDeterministic}>
+                  <ShieldCheck size={15} /> 改用离线引擎重试
+                </button>
+              )}
               <button type="button" className="btn btn-primary" onClick={reset}>
                 <RotateCcw size={15} /> 重新选择文件
               </button>

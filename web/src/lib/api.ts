@@ -5,6 +5,7 @@ import type {
   DashboardData,
   NotificationItem,
   ReportItem,
+  ReviewMode,
   ReviewResponse,
   RulesResponse,
   SearchResults,
@@ -157,8 +158,9 @@ export const api = {
       body: jsonBody(adopted === undefined ? {} : { adopted }),
     })
   },
-  createReview(payload: { file?: File; text?: string; title?: string; counterparty?: string; type?: string }): Promise<ReviewResponse> {
+  createReview(payload: { file?: File; text?: string; title?: string; counterparty?: string; type?: string; mode?: ReviewMode }): Promise<ReviewResponse> {
     const form = new FormData()
+    form.append('mode', payload.mode || 'deterministic')
     if (payload.file) form.append('file', payload.file)
     if (payload.text !== undefined) form.append('text', payload.text)
     if (payload.title) form.append('title', payload.title)

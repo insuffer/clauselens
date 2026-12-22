@@ -17,7 +17,7 @@
 | 预算 | `runtime/budget.py` + Runtime 循环 | 逐规则请求数 / 成功工具数 / 工具尝试数 / 重试反馈数 / 墙钟超时 + 全局请求数 / 成本账本 |
 | 运行时降级 | `run_agent_review` | `verifier_rejected`、`budget_exhausted`、`insufficient_evidence`、`manual_only` 均由 Runtime 写入；模型无法伪造运行时原因码 |
 | 消息与工件 | `cli.py`、`scripts/run_offline_agent_fixture.py` | `review --mode agent` 写出与确定性模式同构的工件；`--save-messages` 落盘 Pydantic AI `messages.json` |
-| 接入面 | `cli.py` / `api.py` | CLI：`clauselens review ... --mode agent`；API：`POST /api/reviews` 表单 `mode=agent`（Web UI 默认仍走确定性引擎） |
+| 接入面 | `cli.py` / `api.py` / `ReviewModal.tsx` | CLI：`clauselens review ... --mode agent`；API：`POST /api/reviews` 表单 `mode=agent`；Web 审查弹窗「审查引擎」开关可选离线确定性（默认）或 AI Agent 运行时（失败可一键切回离线重试） |
 | 配置 | `configs/models.yaml`、`runtime/models.py` | 模型标识、模型参数、预算集中配置；`infer_model` 由 Pydantic AI 解析 provider；`openai` extra 已加入依赖 |
 | Docling 文档适配器（M1） | `document/docling_adapter.py`、`document/parser.py` | `auto` 默认对 PDF/DOCX 用 Docling（`DoclingDocument` → canonicalText / 条款树 / `offsetMap` / bbox），中文标题正则覆盖 Docling 层级；失败回退 PyMuPDF/python-docx 并写 warning；`--parser auto\|docling\|builtin`；`docling.json` 保存 Docling 原文档 |
 | OTel 追踪（M3） | `runtime/observability.py`、`agent.py`、`cli.py`、`api.py` | 每条规则 Agent 设置 Pydantic AI `InstrumentationSettings`（`include_content=False` 默认）；根/规则 span + `invoke_agent` / `chat` / `execute_tool` / harness `guardrail.*`；CLI 写 `spans.json`，`run_meta.tracing` 记录元数据；OTLP 仅显式开启并打印隐私警告 |
@@ -144,8 +144,8 @@ $env:PYTHONPATH = "src"
 1. **参数校验类重试的预算计数**：`ModelRetry`（工具内业务校验 + `_reject`）已计入 `retry_rejects_raised` 并在超出 `maxRetryFeedbackTotal` 时触发 `budget_exhausted`；但模型提交的 **JSON 参数 schema 校验失败**发生在进入工具函数之前，这类重试由 Pydantic AI 的每工具 `retries` 限制，最终在消息流中准确计入 `model_retry_feedbacks`，却不经过工具内的 `maxRetryFeedbackTotal` 守卫。极窄边界下可能在触发工具内守卫前先被框架的 `ToolRetriesExceeded` 或 `request_limit` 拦截。
 2. **`search_clauses` 暂不支持 clauseTypes 过滤**：当前解析层还没有条款类型批处理结果，工具参数为 `query` / `limit`；检索结果已带 snippet 与偏移并可自动并入候选集。
 3. **成本上限**：普通非测试模型且 `maxCostUsdTotal > 0` 时会向 `UsageLimits` 传 `cost_limit`；OpenCode Go 路径因无 `genai-prices` 定价而跳过（否则只会告警不生效），`estimated_cost_usd` 记 0。若改用官方 OpenAI 等已定价模型，建议按 DESIGN §13 做启动期定价校验。
-4. **Web 工作台默认仍是确定性引擎**：`/api/reviews` 的 `mode=agent` 已可用（模型失败返回 502），但前端暂未加「Agent 模式」开关；`mode=agent` 通过 API 调用时不会把消息历史落盘到 `runs/`（需要留档请用 CLI `--save-messages`）。Web 首次上传 PDF 且本机有 Docling 时，首次解析需等待模型加载（约 30–60 秒），之后同进程约 2 秒。
-5. **Critic 未接入**：`critic_downgraded` / `critic_failed` 与 `OutputGuardrail` 属于下一步；本次只完成单规则主 Agent。
+4. **Web 工作台引擎开关**：审查弹窗可选「离线确定性引擎」（默认，零模型调用）或「AI Agent 运行时」（`mode=agent`，真实调用模型）。Agent 模式需服务端配置模型 Key/网关；调用失败（503 模型不可用 / 502 模型请求失败）时不会生成合同或报告，前端展示错误并提供「改用离线引擎重试」。`mode=agent` 通过 API 调用时不会把消息历史落盘到 `runs/`（需要留档请用 CLI `--save-messages`）。Web 首次上传 PDF 且本机有 Docling 时，首次解析需等待模型加载（约 30–60 秒），之后同进程约 2 秒。
+5. **Critic 已接入但默认关闭**：`critic_downgraded` / `critic_failed` 与 `OutputGuardrail` 已实现并有测试；真实消融（`docs/ABLATION.md`）显示自动化指标无增益（重跑中 90/90 uphold、0 次干预），默认保持 `critic.enabled=false`，建议移除或仅在人工引文支撑抽检后再评估。
 6. **真实模型样本量**：成功记录为 **3 份合成合同 × 1 个模型 × 每份 1 次运行**（8/13/15 个叶子条款），没有 `pass^3`、holdout 或人工 gold；新合成合同上模型与确定性引擎的个别结论可以不同（如采购合同 `ip-ownership`），不能据此宣称泛化或准确率。下一步需要 B0/B2 + holdout 统计 P/R、pass^3 与成本。
 7. **Go session 粒度**：当前一次审查运行的 10 个规则 Agent 共享同一个 `OpenAIChatModel` 实例与一个 `x-opencode-session`，Go 正常接受；若未来要求“每个规则会话一个 session”，可在每条规则构建模型/客户端（会增加连接开销）。
 8. **`messages.json` 含完整 prompt 与合同摘录**：仅用于本地审计，已被 `runs/` gitignore；`spans.json` 默认脱敏（`includeContent=false`），但开启 `CLAUSELENS_OTEL_INCLUDE_CONTENT=1` 或远程 OTLP 后同样可能含合同摘录，不要提交或外发真实客户合同轨迹。
