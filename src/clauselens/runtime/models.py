@@ -19,6 +19,43 @@ from .budget import RuleBudget
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
 DEFAULT_CONFIG_PATH = ROOT_DIR / "configs" / "models.yaml"
+DEFAULT_ENV_PATH = ROOT_DIR / ".env"
+
+
+def load_local_env(path: str | Path | None = None, *, override: bool = False) -> dict[str, str]:
+    """Load simple KEY=VALUE pairs from the project ``.env`` into ``os.environ``.
+
+    Existing non-empty environment variables win unless ``override=True``.
+    The file is optional; missing or empty values are ignored. This is a tiny
+    parser (no interpolation) intentionally kept free of extra dependencies.
+    """
+    env_path = Path(path) if path else DEFAULT_ENV_PATH
+    loaded: dict[str, str] = {}
+    if not env_path.exists():
+        return loaded
+    try:
+        lines = env_path.read_text(encoding="utf-8-sig").splitlines()
+    except OSError:
+        return loaded
+    for raw in lines:
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].strip()
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+            value = value[1:-1]
+        if not key or not value or not key.replace("_", "").isalnum():
+            continue
+        if override or not os.environ.get(key):
+            os.environ[key] = value
+            loaded[key] = value
+    return loaded
 
 
 @dataclass
@@ -35,6 +72,7 @@ def load_agent_config(
     *,
     model_override: str | None = None,
 ) -> AgentModelConfig:
+    load_local_env()
     path = Path(config_path) if config_path else DEFAULT_CONFIG_PATH
     raw: dict[str, Any] = {}
     if path.exists():
@@ -62,6 +100,7 @@ def resolve_agent_model(spec: Model | str) -> Model:
     """Resolve a provider:model string through Pydantic AI's registry."""
     if isinstance(spec, Model):
         return spec
+    load_local_env()
     try:
         return infer_model(spec)
     except Exception as exc:  # pragma: no cover - depends on installed providers / env

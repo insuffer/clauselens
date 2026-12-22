@@ -361,6 +361,34 @@ async def test_wall_time_timeout_becomes_budget_exhausted() -> None:
 
 
 @pytest.mark.asyncio
+async def test_provider_timeout_is_not_success_and_marks_exit_1() -> None:
+    from pydantic_ai.exceptions import ModelTimeoutError
+
+    parsed = parse_contract_file(SAMPLE)
+
+    def respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        raise ModelTimeoutError("gpt-4.1-mini", "Request timed out.")
+
+    outcome = await run_agent_review(
+        parsed,
+        model=FunctionModel(respond, model_name="fixture-provider-timeout"),
+        playbook=one_rule("ip-ownership"),
+    )
+    finding = outcome.findings[0]
+    assert finding.verdict is Verdict.needs_human
+    assert finding.reason_code is ReasonCode.insufficient_evidence
+    assert finding.created_by == "runtime"
+    assert finding.coverage.status.value == "partial"
+    assert "ModelTimeoutError" in (finding.explanation or "")
+    # Not a valid review: no model response, flagged incomplete with non-zero exit code 1.
+    assert outcome.exit_code == 1 and outcome.incomplete is True
+    assert outcome.usage["model_requests"] == 0 and outcome.usage["model_error_rules"] == 1
+    assert outcome.rule_runs[0]["modelError"] is True
+    assert "Request timed out" in (outcome.rule_runs[0]["error"] or "")
+    assert outcome.risks == [] and outcome.risk_score == 98
+
+
+@pytest.mark.asyncio
 async def test_agent_ack_without_record_finding_falls_back_to_runtime() -> None:
     parsed = parse_contract_file(SAMPLE)
 
@@ -867,6 +895,36 @@ async def test_manual_only_rule_is_finalized_without_model_call() -> None:
     assert outcome.usage["model_requests"] == 0
     assert outcome.messages_by_rule == []
     assert outcome.exit_code == 0
+
+
+def test_load_local_env_reads_dotenv_and_respects_existing_values(tmp_path, monkeypatch) -> None:
+    import os
+
+    from clauselens.runtime.models import load_local_env
+
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "# comment\nexport CLAUSELENS_UNIT_KEY=sk-local-value\n"
+        "CLAUSELENS_QUOTED_KEY='sk-quoted'\n"
+        "CLAUSELENS_EMPTY_KEY=\n"
+        "CLAUSELENS_EXISTING_KEY=from-file\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("CLAUSELENS_EXISTING_KEY", "from-process")
+    for name in ("CLAUSELENS_UNIT_KEY", "CLAUSELENS_QUOTED_KEY", "CLAUSELENS_EMPTY_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    try:
+        loaded = load_local_env(env_file)
+        assert os.environ["CLAUSELENS_UNIT_KEY"] == "sk-local-value"
+        assert os.environ["CLAUSELENS_QUOTED_KEY"] == "sk-quoted"
+        assert "CLAUSELENS_EMPTY_KEY" not in os.environ
+        assert os.environ["CLAUSELENS_EXISTING_KEY"] == "from-process"
+        assert "CLAUSELENS_EXISTING_KEY" not in loaded
+        # Missing file is a no-op.
+        assert load_local_env(tmp_path / "nope.env") == {}
+    finally:
+        for name in ("CLAUSELENS_UNIT_KEY", "CLAUSELENS_QUOTED_KEY", "CLAUSELENS_EMPTY_KEY"):
+            os.environ.pop(name, None)
 
 
 def test_analyze_messages_separates_counters() -> None:

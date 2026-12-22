@@ -323,17 +323,42 @@ def review(
             incomplete=outcome.incomplete,
             messages_payload=messages_payload,
         )
-        typer.echo(
-            f"Agent 审查完成（{agent_cfg.model}）：{len(outcome.findings)} 条规则终态闭合，"
-            f"识别 {len(outcome.risks)} 项风险条款（评分 {outcome.risk_score}），"
-            f"模型请求 {outcome.usage['model_requests']} 次，工具尝试 {outcome.usage['tool_attempts']} 次。"
-        )
+        runtime_closed = sum(1 for run in outcome.rule_runs if run.get("closedBy") == "runtime")
+        model_errors = int(outcome.usage.get("model_error_rules", 0))
+        if outcome.exit_code == 1:
+            typer.secho(
+                f"Agent 审查失败（退出码 1）：{len(outcome.findings)} 条规则中 {runtime_closed} 条未获得模型结论，均已转人工；"
+                f"识别 {len(outcome.risks)} 项风险条款，本次结果不可作为有效审查结论。",
+                fg=typer.colors.RED,
+                err=True,
+            )
+            first_error = next((run.get("error") for run in outcome.rule_runs if run.get("error")), "unknown error")
+            typer.secho(f"模型请求失败规则数：{model_errors}；首个错误：{first_error}", fg=typer.colors.RED, err=True)
+            typer.secho(
+                "请检查 OPENAI_API_KEY、OPENAI_BASE_URL（或代理）与网络连通性；详见 run_meta.json / messages.json / findings.json。",
+                fg=typer.colors.YELLOW,
+                err=True,
+            )
+        elif outcome.exit_code == 3:
+            typer.secho(
+                f"Agent 审查未完成（退出码 3）：预算截断，{len(outcome.findings)} 条规则中 {runtime_closed} 条由运行时降级为 needs_human；"
+                f"识别 {len(outcome.risks)} 项风险条款，模型请求 {outcome.usage['model_requests']} 次。",
+                fg=typer.colors.YELLOW,
+                err=True,
+            )
+        else:
+            typer.echo(
+                f"Agent 审查完成（{agent_cfg.model}）：{len(outcome.findings)} 条规则终态闭合"
+                f"{f'（其中 {runtime_closed} 条转人工复核）' if runtime_closed else ''}，"
+                f"识别 {len(outcome.risks)} 项风险条款（评分 {outcome.risk_score}），"
+                f"模型请求 {outcome.usage['model_requests']} 次，工具尝试 {outcome.usage['tool_attempts']} 次。"
+            )
         typer.echo(f"工件目录：{out.resolve()}")
         typer.echo(f"报告：{(out / 'report.html').resolve()}")
         if save_messages:
             typer.echo(f"消息历史：{(out / 'messages.json').resolve()}")
-        if outcome.exit_code == 3:
-            raise typer.Exit(code=3)
+        if outcome.exit_code != 0:
+            raise typer.Exit(code=outcome.exit_code)
         return
 
     outcome = review_contract(parsed, book)

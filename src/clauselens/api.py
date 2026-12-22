@@ -352,6 +352,12 @@ def create_app(
                 )
             except Exception as exc:
                 raise HTTPException(status_code=503, detail=f"Agent 模式不可用：{_sanitize_error(exc)}") from exc
+            if agent_outcome.exit_code == 1:
+                first_error = next((run.get("error") for run in agent_outcome.rule_runs if run.get("error")), "model request failed")
+                raise HTTPException(
+                    status_code=502,
+                    detail=f"Agent 模型请求失败，未生成审查结论：{_sanitize_error(str(first_error))}",
+                )
             detail = store.create_review_contract(
                 outcome=agent_outcome,
                 metadata=metadata,

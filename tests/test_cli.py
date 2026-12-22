@@ -140,6 +140,40 @@ def test_agent_review_cli_without_messages_flag_omits_messages(tmp_path: Path, m
     assert not (out / "messages.json").exists()
 
 
+def test_agent_review_cli_reports_provider_failure_as_failure(tmp_path: Path, monkeypatch) -> None:
+    import asyncio
+
+    from pydantic_ai.exceptions import ModelTimeoutError
+    from pydantic_ai.messages import ModelResponse
+    from pydantic_ai.models.function import FunctionModel
+
+    from clauselens.runtime import agent as agent_mod
+    from clauselens.runtime import models as models_mod
+
+    def respond(messages, info):
+        raise ModelTimeoutError("gpt-4.1-mini", "Request timed out.")
+
+    failing_model = FunctionModel(respond, model_name="fixture-provider-timeout")
+
+    def fake_run(parsed, **kwargs):
+        kwargs.pop("model", None)
+        return asyncio.run(agent_mod.run_agent_review(parsed, model=failing_model, **kwargs))
+
+    monkeypatch.setattr(agent_mod, "run_agent_review_sync", fake_run)
+    monkeypatch.setattr(models_mod, "resolve_agent_model", lambda spec: failing_model)
+    out = tmp_path / "provider-failure"
+    result = runner.invoke(app, ["review", str(SAMPLE), "--mode", "agent", "--out", str(out), "--save-messages"])
+    assert result.exit_code == 1
+    assert "Agent 审查失败" in result.output and "ModelTimeoutError" in result.output
+    meta = json.loads((out / "run_meta.json").read_text(encoding="utf-8"))
+    assert meta["exitCode"] == 1 and meta["incomplete"] is True
+    assert meta["usage"]["model_requests"] == 0 and meta["usage"]["model_error_rules"] == 10
+    findings = json.loads((out / "findings.json").read_text(encoding="utf-8"))["findings"]
+    assert len(findings) == 10
+    assert all(f["verdict"] == "needs_human" and f["createdBy"] == "runtime" for f in findings)
+    assert "ModelTimeoutError" in findings[0]["explanation"]
+
+
 def test_agent_config_and_provider_resolution(monkeypatch) -> None:
     from clauselens.runtime.models import load_agent_config, resolve_agent_model
 

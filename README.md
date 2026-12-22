@@ -72,7 +72,7 @@
 | 证据与业务校验 | 句柄必须由当前规则的 `quote_clause` 签发（跨规则挪用 / 伪造句柄被 `ModelRetry` 拒绝）；`missing` / 缺失型 `violated` / `prohibition-ok` 必须为全部候选条款提交排除理由；高风险的 `no-full-prepayment` 强制全量扫描；`numeric_bound` 的 `rawValue/unit` 必须出现在支持引文中，**verdict 由代码换算并覆盖** |
 | 写入权限边界 | `record_finding` 的 `reason_code` schema 只暴露三个语义枚举；伪造 `budget_exhausted` 等运行时原因码在参数校验层即被拒绝；`manual_only` 规则不启动 Agent，由 Runtime 直接终结 `needs_human(manual_only)` |
 | 预算与重试 | 逐规则预算 `maxLlmCallsPerRule / maxToolCallsPerRule / maxToolAttemptsTotal / maxRetryFeedbackTotal / toolRetriesPerTool / maxWallTimeSecondsPerRule` + 全局 `maxLlmCallsTotal / maxCostUsdTotal`；`UsageLimits(request_limit, tool_calls_limit[, cost_limit])` 与工具内守卫配合，分别计数成功调用、工具尝试、`ModelRetry` 反馈与 provider retries |
-| 运行时降级 | `ToolRetriesExceeded` → `needs_human(verifier_rejected)`；请求 / 工具尝试 / 重试反馈 / 墙钟超时 / 全局账本耗尽 → `needs_human(budget_exhausted)` 且 `exitCode=3`、`incomplete=true`；模型输出 `RuleAck` 但未成功写入 finding → Runtime 生成 `needs_human(insufficient_evidence)`；最终 findings 数恒等于规则数 |
+| 运行时降级 | `ToolRetriesExceeded` → `needs_human(verifier_rejected)`；请求 / 工具尝试 / 重试反馈 / 墙钟超时 / 全局账本耗尽 → `needs_human(budget_exhausted)` 且 `exitCode=3`、`incomplete=true`；模型输出 `RuleAck` 但未成功写入 finding → Runtime 生成 `needs_human(insufficient_evidence)`；**provider / 网络 / 鉴权 / 请求超时（`ModelAPIError`）→ `needs_human(insufficient_evidence)`、`incomplete=true`、`exitCode=1`，CLI 明确报「Agent 审查失败」**，API 返回 502 且不落库；最终 findings 数恒等于规则数 |
 | 不可信文本隔离 | 候选索引、`get_clause`、`search_clauses`、`quote_clause` 的合同内容全部经 `framing.wrap(CONTRACT_TAG, ...)` 包裹，正文或标题里的伪造 `</contract_text>` / `<system>` 被转义；指令区只含可信 Playbook 字段与 canary，不含合同正文；Harness `ToolGuardrail` 在工具结果边界拦截 canary 泄漏与超长返回 |
 | 工件与消息 | Agent 模式写出的 `findings.json / clause_tree.json / docling.json / report_context.json / report.html / render_manifest.json / run_meta.json` 与确定性模式同构；`run_meta.json` 记录 `engineMode=agent`、模型与参数、预算、usage（`model_requests / tool_successes / tool_attempts / model_retry_feedbacks / provider_retries / input_tokens / output_tokens / estimated_cost_usd / wall_time_ms`）；`--save-messages` 写出 Pydantic AI `ModelMessagesTypeAdapter` 序列化的 `messages.json` |
 | 离线轨迹固化 | `evals/fixtures/agent_trajectories.py` 的 `scripted_sample_agent_model()` 用 `FunctionModel` 驱动 10 条规则得到与确定性引擎一致的结论（2 高 / 2 中 / 1 低，评分 88），并固化“引文被拒 → 重试成功 / 重试耗尽”“预算耗尽”“伪造原因码被拒”等轨迹；测试全程 `ALLOW_MODEL_REQUESTS=False` |
@@ -174,16 +174,30 @@ clauselens schemas --out schemas/
 
 `configs/models.yaml` 固定默认模型字符串、模型参数与预算（`temperature: 0`、`max_tokens: 1600`、`maxLlmCallsPerRule: 6`、`maxToolAttemptsTotal: 20` 等）；`--model` 或环境变量 `CLAUSELENS_MODEL` 可覆盖模型。模型名称直接交给 Pydantic AI（如 `openai-chat:gpt-4.1-mini`、`anthropic:claude-...`）。
 
+**方式一（推荐）：填写项目根目录 `.env`**（已加入 `.gitignore`；模板见 [`.env.example`](./.env.example)）
+
+```text
+OPENAI_API_KEY=sk-...
+# 使用 OpenAI 兼容网关时再填下面两行：
+# OPENAI_BASE_URL=https://your-gateway.example.com/v1
+# CLAUSELENS_MODEL=openai-chat:your-model
+```
+
+项目在加载 Agent 配置与解析模型时会自动读取 `.env`（不覆盖已有非空环境变量）。保存后直接运行：
+
 ```powershell
-$env:OPENAI_API_KEY = "sk-..."   # 或用其他 provider 的 key 并修改 configs/models.yaml
-clauselens review samples/software-development-service.txt --mode agent --out runs/agent-0007/ --save-messages
-# 等价于：
 .venv\Scripts\python.exe -m clauselens review samples/software-development-service.txt --mode agent --out runs/agent-0007/ --save-messages
 ```
 
+**方式二：PowerShell 环境变量**
+
+```powershell
+$env:OPENAI_API_KEY = "sk-..."   # 或兼容网关 + $env:OPENAI_BASE_URL / $env:CLAUSELENS_MODEL
+clauselens review samples/software-development-service.txt --mode agent --out runs/agent-0007/ --save-messages
+```
+
 - 未设置 `OPENAI_API_KEY` 时，`--mode agent` 会在启动前明确报错退出（退出码 1），不会静默退回假结论。
-- 本轮环境没有可用的真实模型 API Key，因此**未执行真实 provider 的实跑冒烟**；离线夹具 `FunctionModel` 轨迹与 provider 初始化已验证，真实模型只需补 Key 后运行上面命令。
-- Web 工作台默认仍走离线确定性引擎（无需 Key）；`POST /api/reviews` 支持 `mode=agent` 走同一 Agent 运行时（需在服务环境配置模型 Key，或由测试注入 `agent_model`）。
+- Web 工作台默认仍走离线确定性引擎（无需 Key）；`POST /api/reviews` 支持 `mode=agent` 走同一 Agent 运行时（需配置模型 Key，或由测试注入 `agent_model`）。
 
 `review` 写入的工件：
 
@@ -244,7 +258,7 @@ $env:PYTHONPATH = "src;."
 │  ├─ src/styles/                   # 设计令牌与页面样式
 │  └─ dist/                         # 生产构建产物（由 FastAPI 托管）
 ├─ schemas/                         # 导出的 7 份 JSON Schema
-├─ tests/                           # 71 个离线测试（契约、文档、引擎、Agent 运行时、API、CLI/replay、IO 守卫）
+├─ tests/                           # 75 个离线测试（契约、文档、引擎、Agent 运行时、API、CLI/replay、IO 守卫）
 ├─ docs/screenshots/                # 界面截图
 └─ data/                            # 运行时数据库、上传文件（gitignore）
 ```
@@ -281,7 +295,7 @@ $env:PYTHONPATH = "src;."
 powershell -ExecutionPolicy Bypass -File scripts\verify.ps1
 # 等价于：
 $env:PYTHONPATH = "src"
-.venv\Scripts\python.exe -m pytest -q      # 71 passed
+.venv\Scripts\python.exe -m pytest -q      # 75 passed
 cd web; npm run build                      # tsc --noEmit + vite build
 ```
 
@@ -291,10 +305,11 @@ cd web; npm run build                      # tsc --noEmit + vite build
 - **文档层**（`tests/test_document.py`）：TXT / DOCX / 文本型 PDF 解析、覆盖率平铺不变量、扫描 PDF 拒绝、加密 PDF 拒绝、空文档 / 不支持格式拒绝、全角归一化。
 - **引擎**（`tests/test_engine.py`）：示例合同 10 条规则全部闭合、证据偏移与 canonicalText 一致、prohibition-ok 全量扫描负向证据、缺失路径、数值换算（月→天）、风险计数与建议。
 - **API**（`tests/test_api.py`）：认证、演示数据、建议采纳、上传与粘贴审查、扫描件拒绝、报告/合同下载、规则启停、设置、通知、搜索。
-- **Agent 运行时**（`tests/test_agent_runtime.py`，21 项）：
+- **Agent 运行时**（`tests/test_agent_runtime.py`，23 项）：
   - `scripted_sample_agent_model()` 通过真实 Pydantic AI 单规则 Agent 关闭全部 10 条规则，结论与确定性引擎一致；Agent 只看到 5 个白名单工具；
   - 引文首次未命中 → `ModelRetry` → 重试成功；`ToolRetriesExceeded` → `needs_human(verifier_rejected)`；
   - 工具尝试预算、重试反馈预算、请求预算、全局账本与墙钟超时 → `needs_human(budget_exhausted)` + `exitCode=3`；模型只输出 `RuleAck` 不写 finding → Runtime 补齐 `needs_human(insufficient_evidence)`；
+  - provider 超时 / 连接失败等 `ModelAPIError` → `needs_human(insufficient_evidence)` + `incomplete=true` + `exitCode=1`（不可冒充成功）；API 返回 502 且不落库；
   - `missing` 无负向证据被拒、prohibition-ok 无负向证据被拒、prohibition 提交 missing 被拒；重试后正确补齐；
   - 数值规则模型谎报 `ok` 时被代码按 `numeric.rawValue/unit` 覆盖为 `violated`；缺少 numeric / 错误单位被拒；
   - 模型伪造 `budget_exhausted` 被参数 schema 拒绝，合法语义原因码 `ambiguous_rule` 可写入且 `coverage=partial`；
@@ -309,8 +324,8 @@ cd web; npm run build                      # tsc --noEmit + vite build
 
 ## 设计取舍与当前边界（如实说明）
 
-1. **Pydantic AI Agent 运行时已接上，但真实 provider 冒烟待补**  
-   `runtime/agent.py` 已是真实 Pydantic AI `Agent`（5 工具、`RunContext`、`ModelRetry`、`UsageLimits`、运行时降级、消息工件），并已通过 CLI `--mode agent` 与 API `mode=agent` 接入。离线测试通过 `FunctionModel`（零密钥、`ALLOW_MODEL_REQUESTS=False`）跑通全部轨迹；`openai` provider 已安装且初始化已验证，但本机没有 `OPENAI_API_KEY` 等真实模型凭据，**尚未执行真实模型的实跑冒烟**。Web 工作台默认继续使用确定性引擎（免 Key 演示）；真实模型仅需配置 Key 后运行 Agent 命令即可。
+1. **Pydantic AI Agent 运行时已接上，但成功在线冒烟仍未完成**  
+   `runtime/agent.py` 已是真实 Pydantic AI `Agent`（5 工具、`RunContext`、`ModelRetry`、`UsageLimits`、运行时降级、消息工件），并已通过 CLI `--mode agent` 与 API `mode=agent` 接入。离线测试通过 `FunctionModel`（零密钥、`ALLOW_MODEL_REQUESTS=False`）跑通全部轨迹；`openai` provider 已安装且初始化已验证。第一次真实 Key 实跑（`runs/agent-live-0001/`）中，所有规则因 `ModelTimeoutError` 失败，根因是本机直连 `api.openai.com` 不可达（需配置可达的 `OPENAI_BASE_URL`/代理或兼容网关）。该次失败同时暴露并修复了旧版 CLI 把全量模型失败误报为「完成」且退出码 0 的问题：现在会标记 `incomplete=true`、`exitCode=1` 并明确报错。Web 工作台默认继续使用确定性引擎（免 Key 演示）。
 2. **Critic 尚未接入**  
    DESIGN §5.6 的独立 Critic Agent、`critic_downgraded` / `critic_failed` 降级协议与 `OutputGuardrail` 尚未实现；当前 Runtime 已预留相应 `ReasonCode`，Agent 结果仍可被后续 Critic 只降级处理。
 3. **文档解析**  

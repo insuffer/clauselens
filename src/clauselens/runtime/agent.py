@@ -31,6 +31,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_ai import Agent, ModelRetry, RunContext, UsageLimits, capture_run_messages
 from pydantic_ai.exceptions import (
+    ModelAPIError,
     ModelRequestTimeout,
     OutputRetriesExceeded,
     RunTimedOut,
@@ -1096,6 +1097,7 @@ async def run_agent_review(
             rule_result = None
             error_reason: ReasonCode | None = None
             error_detail: str | None = None
+            model_failure = False
             skip_before_run = False
 
             if rule.check.type == "manual_only":
@@ -1171,13 +1173,25 @@ async def run_agent_review(
                 except OutputRetriesExceeded as exc:
                     error_reason = deps.abort_reason or ReasonCode.verifier_rejected
                     error_detail = deps.abort_detail or f"OutputRetriesExceeded: {exc}"
+                except ModelAPIError as exc:
+                    # Provider / network / auth / request errors: no model conclusion was obtained.
+                    if deps.abort_reason is not None:
+                        error_reason = deps.abort_reason
+                        error_detail = deps.abort_detail or f"{type(exc).__name__}: {str(exc)[:300]}"
+                        model_failure = error_reason is not ReasonCode.budget_exhausted
+                    else:
+                        error_reason = ReasonCode.insufficient_evidence
+                        error_detail = f"{type(exc).__name__}: {str(exc)[:300]}"
+                        model_failure = True
                 except Exception as exc:  # ToolBudgetExceeded or any unexpected agent failure
                     if deps.abort_reason is not None:
                         error_reason = deps.abort_reason
                         error_detail = deps.abort_detail or f"{type(exc).__name__}: {exc}"
+                        model_failure = error_reason is not ReasonCode.budget_exhausted
                     else:
                         error_reason = ReasonCode.insufficient_evidence
                         error_detail = f"{type(exc).__name__}: {str(exc)[:240]}"
+                        model_failure = True
 
             accounting = analyze_messages(captured)
             if rule_result is not None:
@@ -1256,6 +1270,7 @@ async def run_agent_review(
                     "usage": accounting.to_dict(),
                     "elapsedMs": int((time.perf_counter() - rule_started) * 1000),
                     "error": error_detail,
+                    "modelError": bool(model_failure and closed_by == "runtime"),
                     "candidateCount": len(deps.candidates),
                     "issuedHandles": len([r for r in registry._records.values() if r.rule_id == rule.id]),  # noqa: SLF001
                 }
@@ -1266,8 +1281,19 @@ async def run_agent_review(
     summary: FindingSummary = summarize_findings(findings, parsed, contract_id)
     elapsed_ms = max(1, int((time.perf_counter() - started) * 1000))
     budget_truncated = any(f.reason_code is ReasonCode.budget_exhausted for f in findings)
-    exit_code = 3 if budget_truncated else 0
+    model_error_rules = sum(1 for run in rule_runs if run.get("modelError"))
+    if model_error_rules > 0:
+        # A provider/network/auth failure is not a successful review; artifacts are kept for diagnosis.
+        exit_code = 1
+        incomplete = True
+    elif budget_truncated:
+        exit_code = 3
+        incomplete = True
+    else:
+        exit_code = 0
+        incomplete = False
     usage_payload: dict[str, Any] = {
+        "model_error_rules": model_error_rules,
         "model_requests": total_usage.model_requests,
         "tool_successes": total_usage.tool_successes,
         "tool_attempts": total_usage.tool_attempts,
@@ -1295,7 +1321,7 @@ async def run_agent_review(
         model_name=getattr(resolved_model, "model_name", str(resolved_model)),
         usage=usage_payload,
         exit_code=exit_code,
-        incomplete=budget_truncated,
+        incomplete=incomplete,
         rule_runs=rule_runs,
         messages_by_rule=messages_by_rule,
         canary=run_canary,

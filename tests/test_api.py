@@ -273,6 +273,25 @@ def test_agent_mode_review_endpoint(tmp_path: Path) -> None:
     assert bad_mode.status_code == 422
 
 
+def test_agent_mode_provider_failure_returns_502_without_creating_contract(tmp_path: Path) -> None:
+    from pydantic_ai.exceptions import ModelTimeoutError
+    from pydantic_ai.models.function import FunctionModel
+
+    def respond(messages, info):
+        raise ModelTimeoutError("gpt-4.1-mini", "Request timed out.")
+
+    store = Store(tmp_path / "agent-api-502")
+    app = create_app(store=store, agent_model=FunctionModel(respond, model_name="fixture-timeout"))
+    client = TestClient(app)
+    login = client.post("/api/auth/login", json={"account": "lin.zhiyuan@xinghe-tech.cn", "password": "hengqi2025"})
+    auth = {"Authorization": f"Bearer {login.json()['token']}"}
+    res = client.post("/api/reviews", headers=auth, files={"file": ("agent-software.txt", SAMPLE.read_bytes(), "text/plain")}, data={"mode": "agent"})
+    assert res.status_code == 502
+    assert "Agent 模型请求失败" in res.json()["detail"]
+    assert "ModelTimeoutError" in res.json()["detail"]
+    assert len(store.list_contracts()) == 9
+
+
 def test_agent_mode_missing_model_configuration_returns_503(tmp_path: Path, monkeypatch) -> None:
     # Force an unresolvable provider name in an isolated config to verify graceful API error handling.
     cfg = tmp_path / "models.yaml"

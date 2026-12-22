@@ -22,7 +22,7 @@
 
 ## 2. 关键不变量与测试映射
 
-全部测试位于 [`tests/test_agent_runtime.py`](../tests/test_agent_runtime.py)（21 项）与 [`tests/test_cli.py`](../tests/test_cli.py) / [`tests/test_api.py`](../tests/test_api.py) 的 Agent 用例；测试套件通过 autouse fixture 把 `ALLOW_MODEL_REQUESTS` 置为 `False`，`FunctionModel` 不受影响。
+全部测试位于 [`tests/test_agent_runtime.py`](../tests/test_agent_runtime.py)（23 项）与 [`tests/test_cli.py`](../tests/test_cli.py) / [`tests/test_api.py`](../tests/test_api.py) 的 Agent 用例；测试套件通过 autouse fixture 把 `ALLOW_MODEL_REQUESTS` 置为 `False`，`FunctionModel` 不受影响。
 
 | 不变量 | 测试 |
 | --- | --- |
@@ -32,6 +32,8 @@
 | 工具重试耗尽 → Runtime `needs_human(verifier_rejected)` | `test_tool_retry_exhaustion_becomes_needs_human_verifier_rejected` |
 | 工具尝试 / 重试反馈 / 请求数 / 全局账本 / 墙钟预算 → `budget_exhausted` + `exitCode=3` | 5 个预算测试（`test_tool_attempt_budget_exhausted` 等） |
 | 只输出 `RuleAck` 而未写 finding → Runtime `needs_human(insufficient_evidence)` | `test_agent_ack_without_record_finding_falls_back_to_runtime` |
+| provider 超时 / 网络失败 → `incomplete=true`、`exitCode=1`、`model_error_rules>0`；CLI 报「Agent 审查失败」；API 返回 502 且不落库 | `test_provider_timeout_is_not_success_and_marks_exit_1`、`test_agent_review_cli_reports_provider_failure_as_failure`、`test_agent_mode_provider_failure_returns_502_without_creating_contract` |
+| `.env` 本地密钥加载（空值忽略、已有环境变量优先） | `test_load_local_env_reads_dotenv_and_respects_existing_values` |
 | `missing` 无负向证据被拒；`prohibition-ok` 无负向证据被拒 / 禁止 `missing` | `test_missing_negative_evidence_is_rejected_then_corrected`、`test_prohibition_ok_requires_negative_evidence_and_rejects_supports`、`test_prohibition_missing_is_rejected` |
 | 数值 verdict 由代码计算，模型谎报被覆盖；缺 numeric / 单位错误被拒 | `test_numeric_verdict_is_computed_by_code_not_model`、`test_numeric_observation_required_and_unit_checked` |
 | 模型伪造 `budget_exhausted` 被 schema 拒绝；语义原因码可写 | `test_model_cannot_forge_runtime_reason_code_and_may_use_semantic_code` |
@@ -51,16 +53,19 @@ $env:PYTHONPATH = "src;."
 ## 3. 真实模型实跑状态（必须如实说明）
 
 - 代码路径、配置与 provider 初始化已经就绪；`openai` 包安装后 `resolve_agent_model("openai-chat:gpt-4.1-mini")` 解析为 `OpenAIChatModel`。
-- **当前机器没有任何模型 API Key，因此还没有跑过真实模型的在线冒烟**，也没有真实模型的 `messages.json`。`runs/agent-fixture-0001` 是 `FunctionModel` 轨迹工件（`run_meta.model = fixture-sample-10`），不是在线模型结果。
-- 有 Key 后执行以下命令即可完成真实模型冒烟并留下真实轨迹（`--save-messages`）：
+- 已支持项目根目录 `.env`（`OPENAI_API_KEY` / 可选 `OPENAI_BASE_URL`、`CLAUSELENS_MODEL`；`.env` 已 gitignore，模板 `.env.example`）；不放 Key 时 `.env` 中空值会被忽略。
+- **第一次真实模型实跑（`runs/agent-live-0001/`）没有成功**：10/10 条规则均报 `ModelTimeoutError: Request timed out.`，`model_requests=0`、`tool_successes=0`、耗时约 153 秒，全部落为 `needs_human(insufficient_evidence)`。根因是当前机器直连 `api.openai.com` 不可达（`curl` 连接超时），不是 Agent 协议问题。旧版 CLI 把这种全量失败也打印成「Agent 审查完成」并返回退出码 0，是本次修复的缺陷；现已改为：
+  - `model_error_rules>0` → `incomplete=true`、`exitCode=1`；
+  - CLI 输出红色「Agent 审查失败」+ 首个错误与排查提示，并以退出码 1 结束；
+  - API `mode=agent` 在模型请求全失败时返回 HTTP 502，不落库虚假合同。
+- 因此目前**仍缺一次成功的真实模型在线冒烟**。要跑通需要可达的模型端点：在 `.env` 配置 `OPENAI_API_KEY` 与 `OPENAI_BASE_URL`（OpenAI 兼容网关/代理），或设置网络代理；并按网关支持调整 `CLAUSELENS_MODEL`。若使用 OpenCode 里连接的 provider，注意 OpenCode V2 的 `/connect` 凭证保存在它自己的 SQLite 库中，不会自动传入本项目，仍需把同一 provider 的 Key/Base URL/模型名填入项目 `.env`（或改用 OpenCode 中自定义 provider 对应的兼容 API Key）。
+
+有可达端点后执行（`--save-messages` 会落盘真实轨迹）：
 
 ```powershell
-$env:OPENAI_API_KEY = "sk-..."
 $env:PYTHONPATH = "src"
-.venv\Scripts\python.exe -m clauselens review samples\software-development-service.txt --mode agent --out runs\agent-live-0001 --save-messages
+.venv\Scripts\python.exe -m clauselens review samples\software-development-service.txt --mode agent --out runs\agent-live-0002 --save-messages
 ```
-
-若真实模型未能闭合某条规则，Runtime 会保留 `needs_human` 与 `messages.json` 供定位，不会伪造结论。
 
 ## 4. 已知边界（建议审查时重点看）
 
