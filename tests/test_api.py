@@ -9,6 +9,7 @@ import pymupdf
 import pytest
 from fastapi.testclient import TestClient
 
+from clauselens import seed_data
 from clauselens.api import create_app
 from clauselens.runtime.budget import RuleBudget
 from clauselens.store import Store
@@ -59,42 +60,61 @@ def test_health_and_authentication(client: TestClient) -> None:
 
 def test_seeded_dashboard_contract(client: TestClient, auth: dict[str, str]) -> None:
     dash = client.get("/api/dashboard", headers=auth).json()
-    assert "3 份合同等待审查" in dash["greeting"]
-    assert "2 份高风险报告待确认" in dash["greeting"]
-    assert [s["value"] for s in dash["stats"]] == ["128", "342", "2:18", "86.4"]
-    assert dash["taskTotal"] == 24 and len(dash["recentTasks"]) == 5
-    assert dash["riskDistribution"] == {"total": 342, "high": 36, "medium": 108, "low": 198, "note": "本月新增 58 条 · 高风险占比较上月下降 2.4%"}
-    assert len(dash["trend"]) == 6 and dash["quota"] == {"used": 128, "total": 200}
-
-    detail = client.get("/api/contracts/ct_0318", headers=auth).json()
-    assert detail["title"] == "软件开发与技术服务合同"
-    assert detail["riskScore"] == 72
-    summary = detail["riskSummary"]
-    assert (summary["total"], summary["high"], summary["medium"], summary["low"]) == (20, 4, 7, 9)
-    assert [(t["name"], t["count"]) for t in summary["types"]] == [("责任与赔偿", 8), ("知识产权", 5), ("验收与交付", 4), ("保密与合规", 3)]
-    assert [(r["clauseLabel"], r["title"], r["riskLevel"]) for r in detail["risks"][:5]] == [
-        ("第 8.2 条", "知识产权归属", "high"),
-        ("第 6.3 条", "违约责任", "high"),
-        ("第 12.1 条", "保密义务", "medium"),
-        ("第 4.4 条", "验收标准", "medium"),
-        ("第 9.1 条", "争议解决", "low"),
+    assert "0 份合同等待审查" in dash["greeting"]
+    assert "7 份高风险报告待确认" in dash["greeting"]
+    assert [s["value"] for s in dash["stats"]] == ["7", "47", seed_data.ANALYTICS["avgReviewTime"], "32.9"]
+    assert [s["unit"] for s in dash["stats"]] == ["份", "条", "毫秒", "%"]
+    assert [s["delta"] for s in dash["stats"]] == [
+        "CCL-DRR 7 类测试样本",
+        "高风险 20 条",
+        "确定性引擎本地实测",
+        "23/70 条规则通过",
     ]
-    assert detail["suggestionTotal"] == 12
-    assert [s["title"] for s in detail["suggestions"][:2]] == ["补充定制成果知识产权归属", "提高违约金上限并设置责任封顶"]
+    assert dash["taskTotal"] == 7 and len(dash["recentTasks"]) == 5
+    assert dash["riskDistribution"] == {
+        "total": 47, "high": 20, "medium": 21, "low": 6,
+        "note": "共 47 条 · 高风险 20 条（42.6%）",
+    }
+    assert len(dash["trend"]) == 6 and dash["quota"] == {"used": 7, "total": 200}
+
+    detail = client.get("/api/contracts/ct_ccl_01", headers=auth).json()
+    assert detail["title"] == "技术开发与知识产权合同（CCL-DRR-01）"
+    assert detail["meta"]["source"] == "CCL-DRR 测试样本"
+    assert detail["riskScore"] == 82
+    summary = detail["riskSummary"]
+    assert (summary["total"], summary["high"], summary["medium"], summary["low"]) == (6, 3, 2, 1)
+    assert [(t["name"], t["count"]) for t in summary["types"]] == [
+        ("付款结算", 2), ("责任与赔偿", 2), ("争议解决", 1), ("知识产权", 1),
+    ]
+    assert [(r["clauseLabel"], r["title"], r["riskLevel"]) for r in detail["risks"][:5]] == [
+        ("第 2 条", "知识产权归属与许可", "high"),
+        ("合同全文", "违约金上限不低于合同总额的 20%", "high"),
+        ("合同全文", "付款期限不超过 60 天", "high"),
+        ("合同全文", "约定迟延付款利息或违约金", "medium"),
+        ("第 4 条", "知识产权瑕疵解除权", "medium"),
+    ]
+    assert detail["suggestionTotal"] == 6
+    assert [s["title"] for s in detail["suggestions"][:2]] == [
+        "第 2 条 · 定制开发成果知识产权应归甲方",
+        "合同全文 · 违约金上限不低于合同总额的 20%",
+    ]
     assert len(detail["risks"][0]["evidence"]) == 1
+    assert detail["risks"][0]["evidence"][0]["normalizedQuote"] in detail["risks"][0]["clauseText"]
 
 
 def test_adopt_suggestion_toggles_and_persists(client: TestClient, auth: dict[str, str]) -> None:
-    res = client.post("/api/contracts/ct_0318/suggestions/sg_0318_01/adopt", headers=auth, json={"adopted": True})
+    detail = client.get("/api/contracts/ct_ccl_01", headers=auth).json()
+    suggestion_id = detail["suggestions"][0]["id"]
+    res = client.post(f"/api/contracts/ct_ccl_01/suggestions/{suggestion_id}/adopt", headers=auth, json={"adopted": True})
     assert res.status_code == 200
     body = res.json()
     assert body["suggestion"]["adopted"] is True
     assert body["contract"]["adoptedCount"] == 1
-    detail = client.get("/api/contracts/ct_0318", headers=auth).json()
-    assert next(s for s in detail["suggestions"] if s["id"] == "sg_0318_01")["adopted"] is True
-    toggled = client.post("/api/contracts/ct_0318/suggestions/sg_0318_01/adopt", headers=auth, json={}).json()
+    detail = client.get("/api/contracts/ct_ccl_01", headers=auth).json()
+    assert next(s for s in detail["suggestions"] if s["id"] == suggestion_id)["adopted"] is True
+    toggled = client.post(f"/api/contracts/ct_ccl_01/suggestions/{suggestion_id}/adopt", headers=auth, json={}).json()
     assert toggled["suggestion"]["adopted"] is False
-    assert client.post("/api/contracts/ct_0318/suggestions/nope/adopt", headers=auth, json={}).status_code == 404
+    assert client.post("/api/contracts/ct_ccl_01/suggestions/nope/adopt", headers=auth, json={}).status_code == 404
 
 
 def test_upload_review_creates_contract_and_updates_analytics(client: TestClient, auth: dict[str, str]) -> None:
@@ -118,11 +138,13 @@ def test_upload_review_creates_contract_and_updates_analytics(client: TestClient
     assert first_risk["coverage"]["status"] == "sufficient"
 
     dash = client.get("/api/dashboard", headers=auth).json()
-    assert dash["stats"][0]["value"] == "129"
-    assert dash["stats"][1]["value"] == "347"
-    assert dash["quota"]["used"] == 129
-    assert dash["taskTotal"] == 25
+    assert dash["stats"][0]["value"] == "8"
+    assert dash["stats"][1]["value"] == "52"
+    assert dash["riskDistribution"]["total"] == 52
+    assert dash["quota"]["used"] == 8
+    assert dash["taskTotal"] == 8
     assert dash["recentTasks"][0]["name"] == "接口上传测试合同"
+    assert dash["recentTasks"][0]["code"] == "HQ-2026-0008"
 
     reports = client.get("/api/reports", headers=auth).json()["items"]
     assert reports[0]["contractId"] == contract["id"]
@@ -175,32 +197,32 @@ def test_scanned_pdf_and_invalid_inputs_are_rejected(client: TestClient, auth: d
     empty_upload = client.post("/api/reviews", headers=auth, files={"file": ("empty.txt", b"", "text/plain")})
     assert empty_upload.status_code == 400
     # Nothing was persisted by rejected requests.
-    assert client.get("/api/contracts", headers=auth).json()["total"] == 9
+    assert client.get("/api/contracts", headers=auth).json()["total"] == 7
 
 
 def test_reports_contract_download_and_confirm(client: TestClient, auth: dict[str, str]) -> None:
     reports = client.get("/api/reports", headers=auth).json()
-    assert reports["total"] == 6
+    assert reports["total"] == 7
     pending = [r for r in reports["items"] if r["confirmStatus"] == "pending"]
-    assert len(pending) == 2
+    assert len(pending) == 7
     confirmed = client.post(f"/api/reports/{pending[0]['id']}/confirm", headers=auth)
     assert confirmed.status_code == 200 and confirmed.json()["report"]["confirmStatus"] == "confirmed"
     dash = client.get("/api/dashboard", headers=auth).json()
-    assert "1 份高风险报告待确认" in dash["greeting"]
+    assert "6 份高风险报告待确认" in dash["greeting"]
 
-    pdf = client.get("/api/reports/rep_0318/download?format=pdf", headers=auth)
+    pdf = client.get("/api/reports/rep_ccl_01/download?format=pdf", headers=auth)
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
     assert "filename*=UTF-8''" in pdf.headers["content-disposition"]
-    word = client.get("/api/reports/rep_0318/download?format=word", headers=auth)
+    word = client.get("/api/reports/rep_ccl_01/download?format=word", headers=auth)
     assert word.status_code == 200 and word.content[:2] == b"PK"
-    html = client.get("/api/reports/rep_0318/download?format=html", headers=auth)
-    assert html.status_code == 200 and "证据句柄" in html.text and "第 8.2 条" in html.text
-    assert client.get("/api/reports/rep_0318/download?format=exe", headers=auth).status_code == 422
+    html = client.get("/api/reports/rep_ccl_01/download?format=html", headers=auth)
+    assert html.status_code == 200 and "证据句柄" in html.text and "第 2 条" in html.text
+    assert client.get("/api/reports/rep_ccl_01/download?format=exe", headers=auth).status_code == 422
 
-    contract_docx = client.get("/api/contracts/ct_0318/download?format=original", headers=auth)
+    contract_docx = client.get("/api/contracts/ct_ccl_01/download?format=original", headers=auth)
     assert contract_docx.status_code == 200 and contract_docx.content[:2] == b"PK"
-    generated = client.post("/api/contracts/ct_0318/report", headers=auth)
-    assert generated.status_code == 200 and generated.json()["report"]["id"] == "rep_0318"
+    generated = client.post("/api/contracts/ct_ccl_01/report", headers=auth)
+    assert generated.status_code == 200 and generated.json()["report"]["id"] == "rep_ccl_01"
     assert client.post("/api/reports/nope/confirm", headers=auth).status_code == 404
 
 
@@ -290,7 +312,7 @@ def test_agent_mode_provider_failure_returns_502_without_creating_contract(tmp_p
     assert res.status_code == 502
     assert "Agent 模型请求失败" in res.json()["detail"]
     assert "ModelTimeoutError" in res.json()["detail"]
-    assert len(store.list_contracts()) == 9
+    assert len(store.list_contracts()) == 7
 
 
 def test_agent_mode_missing_model_configuration_returns_503(tmp_path: Path, monkeypatch) -> None:

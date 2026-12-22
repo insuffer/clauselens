@@ -1,6 +1,7 @@
 # 网上公开合同数据集测试（CUAD / CCL-DRR / CRRBench）
 
-这轮从网上找了三个公开数据集，下载到 `data/external/`（`data/` 已 gitignore，**未提交任何外部数据**），用本项目的解析器、FTS5+jieba 检索与标签校验跑了一轮**组件级**测试。  
+这轮从网上找了三个公开数据集，下载到 `data/external/`（`data/` 已 gitignore，**全量外部数据未提交**），用本项目的解析器、FTS5+jieba 检索与标签校验跑了一轮**组件级**测试。后续工作台种子数据只从 CCL-DRR 中选取了 84 条条款（7 类 × 12 条，MIT 署名保留在 `samples/ccl-drr/`，见 [`CCL_DRR_SEED_DATA.md`](./CCL_DRR_SEED_DATA.md)）；CUAD/CRRBench 原文仍未入库。
+
 它们**不是**本项目 10 条规则的直接 gold：CUAD/CRRBench 是英文合同与英文审查点，CCL-DRR 是中文 clause 级法条/风险数据；所以下面能给的是解析/检索/数据完整性指标，**不能当作本项目的规则准确率**。
 
 ## 1. 数据来源与许可
@@ -88,7 +89,7 @@
 
 ## 5. 结论与下一步
 
-1. **可复用的真实数据资产已就位**：CUAD（真实英文合同 + 专家 span，CC-BY-4.0）、CCL-DRR（中文 clause-法条风险，MIT）、CRRBench（40 合同 × 20 审查点二元标签，学术用途）。脚本可一键下载并复现本轮全部指标，不把数据提交进仓库。
+1. **可复用的真实数据资产已就位**：CUAD（真实英文合同 + 专家 span，CC-BY-4.0）、CCL-DRR（中文 clause-法条风险，MIT）、CRRBench（40 合同 × 20 审查点二元标签，学术用途）。脚本可一键下载并复现本轮全部指标；全量数据不入库，工作台种子仅提交 CCL-DRR 的 84 条选定条款及派生拼接合同（见 [`CCL_DRR_SEED_DATA.md`](./CCL_DRR_SEED_DATA.md)）。
 2. **能得到的量化结论（组件级）**：
    - 解析：CUAD 510/510、CRRBench 40/40 coverage 通过；但英文标题识别为 0（auto share 1.0），CUAD gold span 单 leaf 包含率 67.6%（≤2000 字符 leaf 仅 38.5%）。
    - 检索：项目同款 FTS5+jieba 在 CCL-DRR 法条检索 R@10 = 33.8%、MRR = 0.206；在 CUAD 证据 span 检索 R@5 = 38.7%（question）/ 42.9%（类别名）。词法召回是瓶颈，下一步应做 embedding + rerank，而不是继续加关键词。

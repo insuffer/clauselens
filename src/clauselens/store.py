@@ -19,7 +19,7 @@ from .playbook import load_playbook
 from .schemas import Playbook
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
-DEMO_NOW = datetime(2025, 3, 18, 14, 32, 0)
+DEMO_NOW = datetime(2026, 12, 22, 10, 0, 0)
 
 
 def hash_password(password: str) -> str:
@@ -152,6 +152,7 @@ class Store:
             created_label TEXT, read INTEGER DEFAULT 0, link TEXT
         );
         CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value_json TEXT);
+        CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
         """
         with self._lock, self.connect() as conn:
             conn.executescript(schema)
@@ -160,71 +161,107 @@ class Store:
     def seed_if_empty(self) -> None:
         with self._lock, self.connect() as conn:
             existing = conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
-            if existing:
+            version_row = conn.execute("SELECT value FROM meta WHERE key = 'seed_version'").fetchone()
+            current_version = version_row["value"] if version_row else None
+            if existing and current_version == seed.SEED_VERSION:
                 return
-            user = seed.USER
+            if existing:
+                # Seed dataset changed (e.g. old demo data -> CCL-DRR test data):
+                # replace only non-dynamic seed rows and keep user-uploaded contracts.
+                self._delete_seed_content(conn)
+                conn.execute(
+                    "UPDATE workspaces SET quota_total = ?, quota_base_used = ?, default_playbook = ?, standard_version = ?",
+                    (
+                        seed.WORKSPACE["quotaTotal"],
+                        seed.WORKSPACE["quotaBaseUsed"],
+                        seed.WORKSPACE["defaultPlaybook"],
+                        seed.WORKSPACE["standardVersion"],
+                    ),
+                )
+            else:
+                self._insert_base_seed(conn)
+            self._ensure_seed_rules(conn)
+            self._insert_seed_content(conn)
             conn.execute(
-                "INSERT INTO users (id, name, role, email, phone, password_hash, avatar_initial, workspace_id) VALUES (?,?,?,?,?,?,?,?)",
-                (user["id"], user["name"], user["role"], user["email"], user["phone"], hash_password(user["password"]), user["avatarInitial"], user["workspaceId"]),
+                "INSERT INTO meta (key, value) VALUES ('seed_version', ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (seed.SEED_VERSION,),
             )
-            ws = seed.WORKSPACE
+
+    def _insert_base_seed(self, conn: sqlite3.Connection) -> None:
+        user = seed.USER
+        conn.execute(
+            "INSERT INTO users (id, name, role, email, phone, password_hash, avatar_initial, workspace_id) VALUES (?,?,?,?,?,?,?,?)",
+            (user["id"], user["name"], user["role"], user["email"], user["phone"], hash_password(user["password"]), user["avatarInitial"], user["workspaceId"]),
+        )
+        ws = seed.WORKSPACE
+        conn.execute(
+            "INSERT INTO workspaces (id, name, plan, quota_total, quota_base_used, default_playbook, standard_version) VALUES (?,?,?,?,?,?,?)",
+            (ws["id"], ws["name"], ws["plan"], ws["quotaTotal"], ws["quotaBaseUsed"], ws["defaultPlaybook"], ws["standardVersion"]),
+        )
+        for idx, tpl in enumerate(seed.TEMPLATES):
             conn.execute(
-                "INSERT INTO workspaces (id, name, plan, quota_total, quota_base_used, default_playbook, standard_version) VALUES (?,?,?,?,?,?,?)",
-                (ws["id"], ws["name"], ws["plan"], ws["quotaTotal"], ws["quotaBaseUsed"], ws["defaultPlaybook"], ws["standardVersion"]),
+                "INSERT INTO templates (id, name, category, description, clauses_count, usage_count, updated_at, content, tags_json, sort_order) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (tpl["id"], tpl["name"], tpl["category"], tpl["description"], tpl["clausesCount"], tpl["usageCount"], tpl["updatedAt"], tpl["content"], _json(tpl["tags"]), idx),
             )
-            for key, value in seed.ANALYTICS.items():
-                conn.execute("INSERT INTO analytics (key, value) VALUES (?,?)", (key, _json(value)))
-            for idx, row in enumerate(seed.TREND):
-                conn.execute("INSERT INTO trend (month, sort, contracts, high_risk) VALUES (?,?,?,?)", (row["month"], idx, row["contracts"], row["highRisk"]))
+        for key, value in seed.DEFAULT_SETTINGS.items():
+            conn.execute("INSERT INTO settings (key, value_json) VALUES (?,?)", (key, _json(value)))
 
-            playbook = load_playbook()
-            for idx, rule in enumerate(playbook.rules):
-                conn.execute(
-                    "INSERT INTO rules (rule_id, sort_order, payload_json, enabled, hit_count) VALUES (?,?,?,?,?)",
-                    (rule.id, idx, _json(rule.model_dump(mode="json", by_alias=True)), 1, seed.RULE_HIT_COUNTS.get(rule.id, 0)),
-                )
+    def _ensure_seed_rules(self, conn: sqlite3.Connection) -> None:
+        playbook = load_playbook()
+        for idx, rule in enumerate(playbook.rules):
+            conn.execute(
+                "INSERT OR IGNORE INTO rules (rule_id, sort_order, payload_json, enabled, hit_count) VALUES (?,?,?,?,?)",
+                (rule.id, idx, _json(rule.model_dump(mode="json", by_alias=True)), 1, seed.RULE_HIT_COUNTS.get(rule.id, 0)),
+            )
+            conn.execute(
+                "UPDATE rules SET sort_order = ?, payload_json = ?, hit_count = ? WHERE rule_id = ?",
+                (idx, _json(rule.model_dump(mode="json", by_alias=True)), seed.RULE_HIT_COUNTS.get(rule.id, 0), rule.id),
+            )
 
-            sample_text = seed.read_sample_contract()
-            for idx, contract in enumerate(seed.CONTRACTS):
-                self._insert_seed_contract(conn, contract, idx, sample_text if contract.get("featured") else None)
+    def _delete_seed_content(self, conn: sqlite3.Connection) -> None:
+        conn.execute("DELETE FROM risks WHERE contract_id IN (SELECT id FROM contracts WHERE is_dynamic = 0)")
+        conn.execute("DELETE FROM suggestions WHERE contract_id IN (SELECT id FROM contracts WHERE is_dynamic = 0)")
+        conn.execute("DELETE FROM tasks WHERE source = 'seed' OR contract_id IN (SELECT id FROM contracts WHERE is_dynamic = 0)")
+        conn.execute("DELETE FROM reports WHERE contract_id IN (SELECT id FROM contracts WHERE is_dynamic = 0)")
+        conn.execute("DELETE FROM contracts WHERE is_dynamic = 0")
+        conn.execute("DELETE FROM notifications")
+        conn.execute("DELETE FROM analytics")
+        conn.execute("DELETE FROM trend")
 
-            for task in seed.TASKS:
-                conn.execute(
-                    """INSERT INTO tasks (id, contract_id, round_label, name, code, company, type, risk_level, status, progress, owner, updated_at, updated_label, sort_order)
-                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                    (task["id"], task["contractId"], task["roundLabel"], task["name"], task["code"], task["company"], task["type"], task["riskLevel"], task["status"], task["progress"], task["owner"], task["updatedAt"], task["updatedLabel"], task["sortOrder"]),
-                )
-            for report in seed.REPORTS:
-                conn.execute(
-                    """INSERT INTO reports (id, contract_id, title, contract_code, type, risk_level, score, created_at, created_label, status, confirm_status, sort_order)
-                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
-                    (report["id"], report["contractId"], report["title"], report["contractCode"], report["type"], report["riskLevel"], report["score"], report["createdAt"], report["createdLabel"], report["status"], report["confirmStatus"], report["sortOrder"]),
-                )
-            for idx, tpl in enumerate(seed.TEMPLATES):
-                conn.execute(
-                    "INSERT INTO templates (id, name, category, description, clauses_count, usage_count, updated_at, content, tags_json, sort_order) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                    (tpl["id"], tpl["name"], tpl["category"], tpl["description"], tpl["clausesCount"], tpl["usageCount"], tpl["updatedAt"], tpl["content"], _json(tpl["tags"]), idx),
-                )
-            for note in seed.NOTIFICATIONS:
-                conn.execute(
-                    "INSERT INTO notifications (id, title, body, tone, created_label, read, link) VALUES (?,?,?,?,?,?,?)",
-                    (note["id"], note["title"], note["body"], note["tone"], note["createdLabel"], note["read"], note["link"]),
-                )
-            for key, value in seed.DEFAULT_SETTINGS.items():
-                conn.execute("INSERT INTO settings (key, value_json) VALUES (?,?)", (key, _json(value)))
+    def _insert_seed_content(self, conn: sqlite3.Connection) -> None:
+        for key, value in seed.ANALYTICS.items():
+            conn.execute("INSERT OR REPLACE INTO analytics (key, value) VALUES (?,?)", (key, _json(value)))
+        for idx, row in enumerate(seed.TREND):
+            conn.execute("INSERT OR REPLACE INTO trend (month, sort, contracts, high_risk) VALUES (?,?,?,?)", (row["month"], idx, row["contracts"], row["highRisk"]))
 
-    def _insert_seed_contract(self, conn: sqlite3.Connection, contract: dict[str, Any], idx: int, raw_text: str | None) -> None:
+        for idx, contract in enumerate(seed.CONTRACTS):
+            raw_text = seed.read_seed_contract_raw(contract)
+            if not raw_text:
+                raise RuntimeError(f"seed contract text missing: {contract['id']} ({contract.get('rawTextFile')})")
+            self._insert_seed_contract(conn, contract, idx, raw_text)
+
+        for task in seed.TASKS:
+            conn.execute(
+                """INSERT INTO tasks (id, contract_id, round_label, name, code, company, type, risk_level, status, progress, owner, updated_at, updated_label, sort_order)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (task["id"], task["contractId"], task["roundLabel"], task["name"], task["code"], task["company"], task["type"], task["riskLevel"], task["status"], task["progress"], task["owner"], task["updatedAt"], task["updatedLabel"], task["sortOrder"]),
+            )
+        for report in seed.REPORTS:
+            conn.execute(
+                """INSERT INTO reports (id, contract_id, title, contract_code, type, risk_level, score, created_at, created_label, status, confirm_status, sort_order)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (report["id"], report["contractId"], report["title"], report["contractCode"], report["type"], report["riskLevel"], report["score"], report["createdAt"], report["createdLabel"], report["status"], report["confirmStatus"], report["sortOrder"]),
+            )
+        for note in seed.NOTIFICATIONS:
+            conn.execute(
+                "INSERT INTO notifications (id, title, body, tone, created_label, read, link) VALUES (?,?,?,?,?,?,?)",
+                (note["id"], note["title"], note["body"], note["tone"], note["createdLabel"], note["read"], note["link"]),
+            )
+
+    def _insert_seed_contract(self, conn: sqlite3.Connection, contract: dict[str, Any], idx: int, raw_text: str) -> None:
         featured = 1 if contract.get("featured") else 0
-        summary_extra = None
-        if featured:
-            summary_extra = {
-                "percentileText": "高于 78% 的同规模技术合同",
-                "suggestionText": "建议优先处理",
-                "pendingHighText": "4 项高风险条款待确认",
-                "concentration": "高风险集中在知识产权与违约责任",
-                "density": "3.2 条/千字",
-                "industryComparison": "高于行业均值",
-            }
+        findings = contract.get("findingsJson")
         conn.execute(
             """INSERT INTO contracts (id, code, title, type, task_type, risk_level, risk_score, status, counterparty,
                    party_a, party_b, amount, period_start, period_end, period, sign_date, law, filename, file_path,
@@ -236,10 +273,11 @@ class Store:
                 contract["id"], contract["code"], contract["title"], contract["type"], contract.get("taskType", contract["type"]),
                 contract["riskLevel"], contract["riskScore"], contract["status"], contract["counterparty"], contract["partyA"],
                 contract["partyB"], contract["amount"], contract["periodStart"], contract["periodEnd"], contract["period"],
-                contract["signDate"], contract["law"], contract["filename"], None, raw_text if raw_text is not None else "",
+                contract["signDate"], contract["law"], contract["filename"], None, raw_text,
                 contract["summary"], contract["source"], contract["standardVersion"], contract["wordCount"], contract["clauseCount"],
-                seed.USER["id"], contract["createdAt"], contract["updatedAt"], idx + 1, 0, featured,
-                _json(summary_extra) if summary_extra else None, "vendor-purchase-cn", "", None, 0,
+                seed.USER["id"], contract["createdAt"], contract["updatedAt"], idx + 1, 0, featured, None,
+                contract.get("playbookId", "vendor-purchase-cn"), contract.get("playbookSha256", ""),
+                _json(findings) if findings is not None else None, int(contract.get("elapsedMs", 0) or 0),
             ),
         )
         risks = contract.get("risks", [])
@@ -414,7 +452,7 @@ class Store:
                     "delta": f"高风险 {high_risks} 条", "deltaTone": "danger", "icon": "alert",
                 },
                 {
-                    "key": "avgTime", "label": "平均审查用时", "value": seed.ANALYTICS["avgReviewTime"], "unit": "分:秒",
+                    "key": "avgTime", "label": "平均审查用时", "value": seed.ANALYTICS["avgReviewTime"], "unit": seed.ANALYTICS.get("avgReviewUnit", "分:秒"),
                     "delta": seed.ANALYTICS["timeDelta"], "deltaTone": "positive", "icon": "clock",
                 },
                 {
@@ -427,11 +465,14 @@ class Store:
                 for r in trend_rows
             ],
             "riskDistribution": {
-                "total": seed.RISK_DISTRIBUTION_BASE["total"] + dynamic["risks"],
+                "total": total_risks,
                 "high": high_risks,
                 "medium": med_risks,
                 "low": low_risks,
-                "note": f"本月新增 {seed.ANALYTICS['monthlyNewRisks'] + dynamic['risks']} 条 · {seed.ANALYTICS['highRiskChange']}",
+                "note": (
+                    f"共 {total_risks} 条 · 高风险 {high_risks} 条"
+                    f"（{round(100 * high_risks / total_risks, 1) if total_risks else 0.0}%）"
+                ),
             },
             "recentTasks": tasks[:5],
             "taskTotal": task_total,
@@ -683,7 +724,7 @@ class Store:
         new_contract_id = f"ct_{uuid.uuid4().hex[:10]}"
         with self._lock, self.connect() as conn:
             max_row = conn.execute("SELECT MAX(CAST(substr(code, 9) AS INTEGER)) AS m FROM contracts WHERE code LIKE 'HQ-%'").fetchone()
-            next_seq = (max_row["m"] or 318) + 1
+            next_seq = (max_row["m"] or 0) + 1
             code = f"HQ-{year}-{next_seq:04d}"
             min_sort = conn.execute("SELECT COALESCE(MIN(sort_order), 1) AS m FROM contracts").fetchone()["m"]
             sort_order = min_sort - 1

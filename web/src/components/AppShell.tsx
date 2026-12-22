@@ -79,7 +79,7 @@ function Sidebar({
     id: 'ws_xinghe',
     name: '星河科技',
     plan: '法务部 · 企业版',
-    quotaUsed: 128,
+    quotaUsed: 7,
     quotaTotal: 200,
   }
   const quotaPercent = Math.min(100, Math.round((quota.quotaUsed / Math.max(1, quota.quotaTotal)) * 100))

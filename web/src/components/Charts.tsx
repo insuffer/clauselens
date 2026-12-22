@@ -137,8 +137,9 @@ export function TrendChart({ data }: TrendChartProps) {
   const bottom = 32
   const plotW = width - left - right
   const plotH = height - top - bottom
-  const yMax = 140
-  const ticks = [0, 40, 80, 120]
+  const maxData = Math.max(1, ...data.map((point) => Math.max(point.contracts, point.highRisk)))
+  const yMax = Math.max(10, Math.ceil((maxData * 1.2) / 5) * 5)
+  const ticks = [0, yMax / 4, yMax / 2, (yMax * 3) / 4, yMax]
   const groupWidth = plotW / Math.max(data.length, 1)
   const cyanWidth = 18
   const redWidth = 10
@@ -173,7 +174,7 @@ export function TrendChart({ data }: TrendChartProps) {
           <g key={tick}>
             <line x1={left} x2={width - right} y1={y} y2={y} stroke="rgba(125, 165, 210, 0.12)" strokeWidth={1} />
             <text x={left - 14} y={y + 4} textAnchor="end" fill="#6f89a8" fontSize={11.5}>
-              {tick}
+              {Number.isInteger(tick) ? tick : tick.toFixed(1)}
             </text>
           </g>
         )

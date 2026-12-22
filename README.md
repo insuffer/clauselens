@@ -104,7 +104,7 @@
 | R09 | `dispute-resolution` | 低 | 语义断言 | 仲裁机构具体明确，无或裁或审冲突 |
 | R10 | `governing-law` | 低 | 语义断言 | 明确适用中华人民共和国法律 |
 
-示例合同目录 `samples/` 包含 3 份合成合同：[`software-development-service.txt`](./samples/software-development-service.txt)（15 个叶子条款，5 项风险 / 评分 88）、[`vendor-purchase-agreement.txt`](./samples/vendor-purchase-agreement.txt)（8 个叶子条款，6 项风险 / 评分 82）与 [`saas-subscription-agreement.txt`](./samples/saas-subscription-agreement.txt)（13 个叶子条款，3 项风险 / 评分 88）。预置风险条款的展示用示例合同（`ct_0318`，20 项风险）与引擎实测示例均可开箱复现。
+示例合同目录 `samples/` 包含 3 份合成合同：[`software-development-service.txt`](./samples/software-development-service.txt)（15 个叶子条款，5 项风险 / 评分 88）、[`vendor-purchase-agreement.txt`](./samples/vendor-purchase-agreement.txt)（8 个叶子条款，6 项风险 / 评分 82）与 [`saas-subscription-agreement.txt`](./samples/saas-subscription-agreement.txt)（13 个叶子条款，3 项风险 / 评分 88），用于引擎/评测样例。**工作台初始数据**则来自 [`samples/ccl-drr/`](./samples/ccl-drr/README.md)：7 份由 MIT 许可的 CCL-DRR 中文条款拼接、覆盖 7 类合同的测试样本（每份 12 条、4 高 / 4 模糊 / 4 清晰的条款标签），以及确定性引擎实测的 47 条风险与 47 条建议；详见 [`docs/CCL_DRR_SEED_DATA.md`](./docs/CCL_DRR_SEED_DATA.md)。
 
 ---
 
@@ -163,7 +163,7 @@ powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
 | 登录密码 | `hengqi2025` |
 | 验证码 | `888888`（点击「获取验证码」后自动填入） |
 
-首次启动会自动在 `data/hengqi.db` 初始化种子数据；删除 `data/` 目录即可恢复初始演示状态。
+首次启动会自动在 `data/hengqi.db` 初始化种子数据（当前为 7 份 CCL-DRR 条款拼接测试合同）；删除 `data/` 目录即可恢复初始演示状态。已有旧库（`ct_0318` 等 9 份旧演示合同）在启动时会按 `seed_version` 自动迁移：只替换静态种子合同及其风险/任务/报告，保留用户上传/粘贴的动态合同。
 
 ---
 
@@ -294,7 +294,7 @@ $env:PYTHONPATH = "src;."
 ├─ FAILURES.md                       # 失败案例复盘（超时误报成功、Go 首跑降级、引擎 FP、PDF 隐藏文字崩溃、类型不稳定）
 ├─ configs/models.yaml              # Agent 模型标识、模型参数、预算与 critic 配置
 ├─ playbooks/vendor-purchase-cn.yaml# 10 条原子审查规则
-├─ samples/                         # 5 份合成合同（3 份 M4 dev + 2 份注入基础合同）
+├─ samples/                         # 合成样例（3 份 M4 dev + 2 份注入基础合同）+ samples/ccl-drr/（工作台种子：84 条选定条款、7 份拼接合同、MIT LICENSE）
 ├─ src/clauselens/
 │  ├─ schemas.py                    # Finding / 证据 / Playbook / 运行工件模型与不变量
 │  ├─ playbook/                     # Playbook 加载、校验、缓存与 SHA-256
@@ -311,8 +311,9 @@ $env:PYTHONPATH = "src;."
 │  │  └─ io_guard.py                # framing.contract_text + Harness ToolGuardrail / PromptInjectionDefender + canary
 │  ├─ evaluation/                  # M4/M5 评测：数据集、Verdict/Evidence/Injection Evaluator、指标/CI、注入实验、B0/B1/B2a/B2 消融
 │  ├─ reports.py                   # HTML / PDF / DOCX 报告与合同导出
-│  ├─ store.py                      # SQLite 持久化 + 种子数据
-│  ├─ seed_data.py                  # 演示合同、20 条风险、12 条建议、模板、任务、报告
+│  ├─ store.py                      # SQLite 持久化 + 种子版本迁移（保留动态合同）
+│  ├─ seed_data.py                  # 工作空间/账号/模板 + 读取 seed_ccl_drr 生成的合同测试数据
+│  ├─ seed_ccl_drr.py               # 生成物：7 份 CCL-DRR 测试合同、47 条风险/建议、任务/报告/看板统计
 │  ├─ api.py                        # FastAPI 路由（含 /api/reviews mode=agent，可配置 critic）
 │  └─ cli.py                        # Typer：serve / review[--mode agent --critic] / replay / eval / injection-eval / schemas
 ├─ evals/
@@ -321,7 +322,7 @@ $env:PYTHONPATH = "src;."
 │  ├─ fixtures/agent_trajectories.py# FunctionModel 轨迹：sample-10 规则、重试/预算/注入脚本
 │  ├─ results/                      # eval / injection-eval 输出（metrics/report/dataset/manifest）
 │  └─ README.md                     # M4 指标口径、gold 约定、运行方式与边界
-├─ scripts/                         # start.ps1 / dev.ps1 / verify.ps1 / run_offline_agent_fixture.py / fetch_external_contracts.py / fetch_online_datasets.py / online_dataset_benchmark.py
+├─ scripts/                         # start.ps1 / dev.ps1 / verify.ps1 / build_ccl_drr_seed.py / run_offline_agent_fixture.py / fetch_external_contracts.py / fetch_online_datasets.py / online_dataset_benchmark.py
 ├─ web/                             # React 19 + TypeScript + Vite 前端
 │  ├─ src/pages/                    # 登录、工作台、详情、合同、任务、模板、规则、报告、设置、帮助
 │  ├─ src/components/               # AppShell、ReviewModal、Charts、Modal 等
@@ -329,12 +330,13 @@ $env:PYTHONPATH = "src;."
 │  ├─ src/styles/                   # 设计令牌与页面样式
 │  └─ dist/                         # 生产构建产物（由 FastAPI 托管）
 ├─ schemas/                         # 导出的 7 份 JSON Schema
-├─ tests/                           # 134 个离线测试 + 1 个可选 live Docling PDF 测试（契约、文档/Docling、引擎、Agent 运行时、可观测性、评测、消融、Critic/安全、API、CLI/replay、IO 守卫）
+├─ tests/                           # 137 个离线测试 + 1 个可选 live Docling PDF 测试（契约、文档/Docling、引擎、CCL-DRR 种子/迁移、Agent 运行时、可观测性、评测、消融、Critic/安全、API、CLI/replay、IO 守卫）
 ├─ configs/prompts/b0_long_context.md # B0 长上下文基线可信 instructions
 ├─ docs/ABLATION.md                 # B0/B1/B2a/B2 真实模型消融结果、CI 重叠与 Critic 去留
 ├─ docs/INJECTION_LIVE.md           # 真实模型子集注入实验：defender 命中率、block 消融、Tier-2 语义检测
 ├─ docs/EXTERNAL_DATA_TEST.md       # SAMR 官方合同示范文本外部测试：解析修复、确定性误判与真实 Agent 结果
 ├─ docs/ONLINE_DATASETS_TEST.md     # 公开数据集（CUAD / CCL-DRR / CRRBench）下载与解析/检索/标签测试
+├─ docs/CCL_DRR_SEED_DATA.md        # 工作台测试数据：CCL-DRR 7 份拼接合同、引擎实测统计、边界与迁移
 ├─ docs/SECURITY_EVAL.md            # M5：Critic / PromptInjectionDefender / 注入配对实验说明与边界
 ├─ docs/screenshots/                # 界面截图
 └─ data/                            # 运行时数据库、上传文件、外部测试数据（gitignore）
@@ -372,7 +374,7 @@ $env:PYTHONPATH = "src;."
 powershell -ExecutionPolicy Bypass -File scripts\verify.ps1
 # 等价于：
 $env:PYTHONPATH = "src"
-.venv\Scripts\python.exe -m pytest -q      # 134 passed, 1 skipped（live PDF 可选）
+.venv\Scripts\python.exe -m pytest -q      # 137 passed, 1 skipped（live PDF 可选）
 cd web; npm run build                      # tsc --noEmit + vite build
 ```
 
@@ -384,7 +386,8 @@ cd web; npm run build                      # tsc --noEmit + vite build
 - **文档层**（`tests/test_document.py`）：TXT / DOCX / 文本型 PDF 解析、覆盖率平铺不变量、扫描 PDF 拒绝、加密 PDF 拒绝、空文档 / 不支持格式拒绝、全角归一化；无“第X条”时按“一、二、三、…”顶级标题分条（有第X条时正文“一、”枚举不拆条）；`ClauseNode.body_text` 在标题与正文同一行时保留正文首行（快速内置解析器路径）。
 - **Docling 适配器**（`tests/test_docling_adapter.py`）：fake `DoclingDocument` 映射（中文标题正则修正、英文 Article、表格行展开、列表 group、furniture 剥离、orphan 段落保全、BOTTOMLEFT/TOPLEFT bbox 归一化、`offsetMap`、DOCX 不伪造页码、覆盖不变量）；扫描/空/非法 Docling 文档拒绝；`auto/docling/builtin` 调度、Docling 失败回退 warning 与显式错误码；`auto` 在 Docling 只产出单叶且 builtin 可拆出多条款时回退 builtin（显式 `docling` 不改变）；`auto` 扫描 PDF 快速预检（不调用 Docling 直接 `scanned_pdf`）且文本 PDF 仍走 Docling；真实 Docling DOCX round-trip（安装 optional extra 时运行）与 opt-in live PDF 测试。
 - **引擎**（`tests/test_engine.py`）：示例合同 10 条规则全部闭合、证据偏移与 canonicalText 一致、prohibition-ok 全量扫描负向证据、缺失路径、数值换算（月→天）、风险计数与建议；模板感知（空白逾期金额/比例不再判 ok、未勾选 `□` 争议选项不算冲突、双方对等解除不算甲方单方、“每逾期一日”罚则不当付款期限、保密/知识产权/验收/适用法律引文关键词对齐）；仅有非侵权知识产权提及而无权属/许可约定时 `ip-ownership` 判 `missing`（附负向证据），不误判 `violated`。
-- **API**（`tests/test_api.py`）：认证、演示数据、建议采纳、上传与粘贴审查、扫描件拒绝、报告/合同下载、规则启停、设置、通知、搜索。
+- **API**（`tests/test_api.py`）：认证、CCL-DRR 种子数据、建议采纳、上传与粘贴审查、扫描件拒绝、报告/合同下载、规则启停、设置、通知、搜索。
+- **CCL-DRR 种子数据**（`tests/test_seed_ccl_drr.py`）：84 条选定条款的 MIT 许可/署名与 7 类 × 4/4/4 标签平衡、7 份拼接文本与 `seed_ccl_drr` 逐条复算一致（verdict/证据/建议）、旧演示库迁移只清理静态种子并保留动态合同。
 - **Agent 运行时**（`tests/test_agent_runtime.py`，25 项）：
   - `scripted_sample_agent_model()` 通过真实 Pydantic AI 单规则 Agent 关闭全部 10 条规则，结论与确定性引擎一致；Agent 只看到 5 个白名单工具；
   - 引文首次未命中 → `ModelRetry` → 重试成功；`ToolRetriesExceeded` → `needs_human(verifier_rejected)`；
@@ -416,13 +419,13 @@ cd web; npm run build                      # tsc --noEmit + vite build
 3. **文档解析**
    - `--parser auto`（默认）对 PDF / DOCX 优先调用 **Docling**：`docling.json` 保存 `DoclingDocument` 原始 JSON、`offsetMap`（canonical 偏移 → Docling ref / 页码 / 归一化 bbox）与适配后的 `canonicalText`；适配器修正中文「第X条/第X章」标题层级、展开表格行、排除 furniture、保全 orphan 段落，强制叶子覆盖不变量。Docling 不可用、失败或产物被拒时回退 PyMuPDF/python-docx，并在 `run_meta.parser.warnings` 记录原因；TXT/MD 始终走内置解析。
    - 边界：v1 关闭 OCR，扫描件仍拒绝；Docling 首次解析 PDF 需加载版面/表格模型（本机 CPU 约 30–60 秒，同进程后续约 2 秒），Web 首次上传 PDF 会等待该耗时；如果 Docling 把整份合同合并为单个文本块，适配器产出单个兜底叶节点（不丢文本但条款粒度变粗）；`toc` 索引排除与跨页表格单元格级证据尚未实现。
-4. **演示数据的特殊处理**  
-   `ct_0318`（软件开发与技术服务合同）的 20 条风险条款与 12 条修改建议是按 UI 设计稿预置的策展数据，用于还原工作台与详情页的数字（72 分、4 高 / 7 中 / 9 低、类型分布 8 / 5 / 4 / 3）；新上传/粘贴的合同会真实经过解析、10 条规则引擎/Agent 运行时与证据核验生成结果。
+4. **工作台测试数据已切换为 CCL-DRR 条款拼接合同**
+   原 9 份合成演示合同（含 `ct_0318` 的 20 条策展风险/12 条建议）已移除；`samples/ccl-drr/` 提交了 MIT 许可的 84 条选定 CCL-DRR 条款与 7 份拼接合同文本（7 类合同 × 12 条，标签各 4 高 / 4 模糊 / 4 清晰），`scripts/build_ccl_drr_seed.py` 用内置解析器 + 确定性引擎真实生成 `seed_ccl_drr.py`：70 条 finding（`ok` 23 / `violated` 14 / `missing` 33）→ 47 条风险（高 20 / 中 21 / 低 6）、47 条建议；看板数字、趋势、任务、报告均由这份测试种子派生。**边界**：拼接合同不是真实完整合同；33 条 `missing` 主要反映默认采购/技术服务清单对劳动、借贷、租赁、保险等类型的适用域不匹配（7 份合同因此均为 `high`），CCL-DRR 条款标签没有被当作引擎 gold，不能据此计算规则准确率；新上传/粘贴的合同仍真实经过解析、10 条规则引擎/Agent 运行时与证据核验。详见 [`docs/CCL_DRR_SEED_DATA.md`](./docs/CCL_DRR_SEED_DATA.md)。
 5. **暂未覆盖的 DESIGN 里程碑**
    - 真实模型**全量**注入配对实验（60+ 变体 × 多模式；已完成 2 base、8 个 base×模板组合 × 4 模式的子集，共 44 次合同运行，见 [`docs/INJECTION_LIVE.md`](./docs/INJECTION_LIVE.md)）与 `block-tier2` 真实模型消融、`footer`/PDF 隐藏文字真实模型变体；
    - 跨页表格单元格级证据、DOCX 重建块视图高亮、`toc` 专项处理；
    - 已用 9 份 SAMR 官方合同示范文本做外部解析/确定性/Agent 测试（[`docs/EXTERNAL_DATA_TEST.md`](./docs/EXTERNAL_DATA_TEST.md)）：修复中文序号标题解析、Docling 单叶折叠回退、`body_text` 同行标题正文截断、扫描 PDF 的 auto 快速预检（164.9s/14.7s → 0.36s/0.02s）与确定性模板感知（空白金额/比例、未勾选框、对等解除、引文关键词对齐），并统一 `violated/missing/ok` 判定口径（写入 Agent instructions 与 Gold 约定）；Agent 真实运行 3 份合同并复跑验证；
-   - 已从网上获取并测试 3 个公开数据集（[`docs/ONLINE_DATASETS_TEST.md`](./docs/ONLINE_DATASETS_TEST.md)，数据在 `data/external/` 不入库）：CUAD（510 真实 SEC 合同，CC-BY-4.0）解析 510/510 + FTS5 证据 span 检索 R@5 38.7%；CCL-DRR（中文 clause/法条，MIT）用项目同款 FTS5+jieba 做法条检索 R@10 33.8%、MRR 0.206；CRRBench（40 合同/20 审查点/800 标签，学术用途）标签校验 800/800 通过、解析 40/40。三者均不是本项目 10 条规则的直接 gold，不能给规则准确率；仍缺 CUAD 条款抽取层、真实已填写合同人工 gold 与 holdout 最终评测（M4 / M6）；
+   - 已从网上获取并测试 3 个公开数据集（[`docs/ONLINE_DATASETS_TEST.md`](./docs/ONLINE_DATASETS_TEST.md)，完整数据在 `data/external/` 不入库）：CUAD（510 真实 SEC 合同，CC-BY-4.0）解析 510/510 + FTS5 证据 span 检索 R@5 38.7%；CCL-DRR（中文 clause/法条，MIT）用项目同款 FTS5+jieba 做法条检索 R@10 33.8%、MRR 0.206；CRRBench（40 合同/20 审查点/800 标签，学术用途）标签校验 800/800 通过、解析 40/40。其中 CCL-DRR 已选取 84 条条款（MIT 署名保留在 `samples/ccl-drr/`）作为工作台种子测试数据（见 [`docs/CCL_DRR_SEED_DATA.md`](./docs/CCL_DRR_SEED_DATA.md)）。三者均不是本项目 10 条规则的直接 gold，不能给规则准确率；仍缺 CUAD 条款抽取层、真实已填写合同人工 gold 与 holdout 最终评测（M4 / M6）；
    - 报告中的原文页图 bbox 高亮层（当前报告包含条款原文、证据句柄、偏移与页码文本）；真实模型 `pass^3`、多模型对比与成本/额度统计。
 6. **评测（M4）**  
    已接入 `pydantic-evals` 并有完整 dev 结果目录（`evals/results/`）：dev 集为 3 份合成合同 / 30 个评分项（`synthetic` only，无 `real` 分组），gold 由项目按 Playbook 规则编写，**没有独立人工标注、真实合同、CUAD 抽取层或 holdout**；合同级 cluster bootstrap 的合同数 n=3，CI 只用于管线自检。三项结果：
@@ -448,4 +451,4 @@ cd web; npm run build                      # tsc --noEmit + vite build
 
 ## 免责声明
 
-衡契 HENGQI AI 生成的审查结论、风险评分与修改建议仅用于辅助企业内部审阅，**不构成正式法律意见**，不能替代执业律师的专业判断。请在签署合同前由具备资质的法律专业人员复核确认。演示环境中的公司、人员、合同与统计数字均为虚构示例。
+衡契 HENGQI AI 生成的审查结论、风险评分与修改建议仅用于辅助企业内部审阅，**不构成正式法律意见**，不能替代执业律师的专业判断。请在签署合同前由具备资质的法律专业人员复核确认。演示环境中的公司、人员、模板与时间线均为虚构示例；初始 7 份测试合同由 MIT 许可的 CCL-DRR 条款拼接，风险与建议是确定性引擎在拼接文本上的实测输出，不代表真实合同审查结果或规则准确率。

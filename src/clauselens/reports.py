@@ -76,7 +76,7 @@ def render_contract_docx(title: str, text: str) -> bytes:
         p.paragraph_format.space_after = Pt(4)
         p.paragraph_format.line_spacing = 1.45
         is_heading = (
-            line.startswith("第") and ("条" in line[:12] or "章" in line[:12]) or line in {"软件开发与技术服务合同", title}
+            line.startswith("第") and ("条" in line[:12] or "章" in line[:12]) or line == title
         )
         set_font(p.add_run(line), size=11.5 if is_heading else 10.5, bold=is_heading, color=RGBColor(0x12, 0x2B, 0x45) if is_heading else None)
 

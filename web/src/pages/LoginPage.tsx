@@ -161,7 +161,7 @@ export default function LoginPage() {
         <div className="login-showcase" aria-hidden="true">
           <div className="showcase-badge">
             <ShieldCheck size={15} />
-            已识别 20 条风险
+            已识别 6 条风险
           </div>
 
           <div className="showcase-contract">
@@ -169,13 +169,13 @@ export default function LoginPage() {
               <span className="showcase-doc-icon">
                 <FileText size={17} />
               </span>
-              <strong>软件开发与技术服务合同.docx</strong>
-              <span className="showcase-percent">86%</span>
+              <strong>技术开发与知识产权合同（CCL-DRR-01）.txt</strong>
+              <span className="showcase-percent">82%</span>
             </div>
             <div className="showcase-progress">
               <span />
             </div>
-            <div className="showcase-caption">合同正文 · 第 8 条 知识产权</div>
+            <div className="showcase-caption">合同正文 · 第 2 条 知识产权归属与许可</div>
             <div className="skeleton-line w-100" />
             <div className="skeleton-line w-80" />
             <div className="skeleton-line w-70" />
@@ -185,9 +185,9 @@ export default function LoginPage() {
                   <i />
                   高风险
                 </span>
-                <strong>第 8.2 条 · 知识产权归属</strong>
+                <strong>第 2 条 · 知识产权归属与许可</strong>
               </div>
-              <p>乙方保留核心算法及底层组件的全部知识产权，甲方仅获得有限使用许可。</p>
+              <p>双方确认，乙方保留技术的所有知识产权，但甲方享有非独占、不可转让的使用权。</p>
             </div>
             <div className="skeleton-line w-90" />
             <div className="skeleton-line w-70" />
@@ -197,17 +197,17 @@ export default function LoginPage() {
             <div className="showcase-suggestion-title">
               <Sparkles size={17} />
               <strong>AI 修改建议</strong>
-              <span>8.2</span>
+              <span>02</span>
             </div>
             <p>建议补充：甲方享有定制开发成果的完整知识产权，乙方核心算法仅授予永久使用许可。</p>
             <div className="showcase-suggestion-foot">
-              <span>预计降低风险 32%</span>
+              <span>确定性引擎 · 10 条规则</span>
               <span className="showcase-adopt">采纳建议 <ArrowRight size={13} /></span>
             </div>
           </div>
         </div>
 
-        <footer className="login-copyright">© 2025 衡契智能科技有限公司 · 法律科技服务</footer>
+        <footer className="login-copyright">© 2026 衡契智能科技有限公司 · 法律科技服务</footer>
       </section>
 
       <section className="login-right">

@@ -104,7 +104,7 @@ export default function SettingsPage() {
     )
   }
 
-  const quotaUsed = user?.workspace.quotaUsed ?? 128
+  const quotaUsed = user?.workspace.quotaUsed ?? 7
   const quotaTotal = user?.workspace.quotaTotal ?? 200
   const quotaPercent = Math.min(100, Math.round((quotaUsed / Math.max(1, quotaTotal)) * 100))
 

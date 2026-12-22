@@ -116,8 +116,8 @@ export default function ReviewModal({ initialTab, prefill, onClose }: ReviewModa
       if (!res.ok) throw new Error('sample fetch failed')
       const sample = await res.text()
       setText(sample)
-      setTitle('软件开发与技术服务合同')
-      setCounterparty('云枢软件有限公司')
+      setTitle('技术开发与知识产权合同（CCL-DRR-01）')
+      setCounterparty('测试技术开发方')
       setTab('paste')
     } catch {
       pushToast('示例合同加载失败，请手动粘贴合同正文。', 'error')
@@ -370,7 +370,7 @@ export default function ReviewModal({ initialTab, prefill, onClose }: ReviewModa
                       type="text"
                       value={counterparty}
                       onChange={(event) => setCounterparty(event.target.value)}
-                      placeholder="例如：云枢软件有限公司"
+                      placeholder="例如：测试技术开发方"
                       maxLength={60}
                     />
                   </label>
@@ -388,7 +388,7 @@ export default function ReviewModal({ initialTab, prefill, onClose }: ReviewModa
                       type="text"
                       value={title}
                       onChange={(event) => setTitle(event.target.value)}
-                      placeholder="例如：软件开发与技术服务合同"
+                      placeholder="例如：技术开发与知识产权合同（CCL-DRR-01）"
                       maxLength={80}
                     />
                   </label>
@@ -398,7 +398,7 @@ export default function ReviewModal({ initialTab, prefill, onClose }: ReviewModa
                       type="text"
                       value={counterparty}
                       onChange={(event) => setCounterparty(event.target.value)}
-                      placeholder="例如：云枢软件有限公司"
+                      placeholder="例如：测试技术开发方"
                       maxLength={60}
                     />
                   </label>
