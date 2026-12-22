@@ -321,7 +321,7 @@ $env:PYTHONPATH = "src;."
 │  ├─ fixtures/agent_trajectories.py# FunctionModel 轨迹：sample-10 规则、重试/预算/注入脚本
 │  ├─ results/                      # eval / injection-eval 输出（metrics/report/dataset/manifest）
 │  └─ README.md                     # M4 指标口径、gold 约定、运行方式与边界
-├─ scripts/                         # start.ps1 / dev.ps1 / verify.ps1 / run_offline_agent_fixture.py / fetch_external_contracts.py
+├─ scripts/                         # start.ps1 / dev.ps1 / verify.ps1 / run_offline_agent_fixture.py / fetch_external_contracts.py / fetch_online_datasets.py / online_dataset_benchmark.py
 ├─ web/                             # React 19 + TypeScript + Vite 前端
 │  ├─ src/pages/                    # 登录、工作台、详情、合同、任务、模板、规则、报告、设置、帮助
 │  ├─ src/components/               # AppShell、ReviewModal、Charts、Modal 等
@@ -334,6 +334,7 @@ $env:PYTHONPATH = "src;."
 ├─ docs/ABLATION.md                 # B0/B1/B2a/B2 真实模型消融结果、CI 重叠与 Critic 去留
 ├─ docs/INJECTION_LIVE.md           # 真实模型子集注入实验：defender 命中率、block 消融、Tier-2 语义检测
 ├─ docs/EXTERNAL_DATA_TEST.md       # SAMR 官方合同示范文本外部测试：解析修复、确定性误判与真实 Agent 结果
+├─ docs/ONLINE_DATASETS_TEST.md     # 公开数据集（CUAD / CCL-DRR / CRRBench）下载与解析/检索/标签测试
 ├─ docs/SECURITY_EVAL.md            # M5：Critic / PromptInjectionDefender / 注入配对实验说明与边界
 ├─ docs/screenshots/                # 界面截图
 └─ data/                            # 运行时数据库、上传文件、外部测试数据（gitignore）
@@ -420,7 +421,8 @@ cd web; npm run build                      # tsc --noEmit + vite build
 5. **暂未覆盖的 DESIGN 里程碑**
    - 真实模型**全量**注入配对实验（60+ 变体 × 多模式；已完成 2 base、8 个 base×模板组合 × 4 模式的子集，共 44 次合同运行，见 [`docs/INJECTION_LIVE.md`](./docs/INJECTION_LIVE.md)）与 `block-tier2` 真实模型消融、`footer`/PDF 隐藏文字真实模型变体；
    - 跨页表格单元格级证据、DOCX 重建块视图高亮、`toc` 专项处理；
-   - B0 / B1 / B2a / B2 真实消融已完成（dev 3 合成合同，见 [`docs/ABLATION.md`](./docs/ABLATION.md)）；已用 9 份 SAMR 官方合同示范文本做外部解析/确定性/Agent 测试（[`docs/EXTERNAL_DATA_TEST.md`](./docs/EXTERNAL_DATA_TEST.md)）：修复中文序号标题解析、Docling 单叶折叠回退、`body_text` 同行标题正文截断、扫描 PDF 的 auto 快速预检（164.9s/14.7s → 0.36s/0.02s）与确定性模板感知（空白金额/比例、未勾选框、对等解除、引文关键词对齐），并统一 `violated/missing/ok` 判定口径（写入 Agent instructions 与 Gold 约定）；Agent 真实运行 3 份合同；仍缺真实已填写合同、独立人工 gold 与 holdout 最终评测（M4 / M6）；
+   - 已用 9 份 SAMR 官方合同示范文本做外部解析/确定性/Agent 测试（[`docs/EXTERNAL_DATA_TEST.md`](./docs/EXTERNAL_DATA_TEST.md)）：修复中文序号标题解析、Docling 单叶折叠回退、`body_text` 同行标题正文截断、扫描 PDF 的 auto 快速预检（164.9s/14.7s → 0.36s/0.02s）与确定性模板感知（空白金额/比例、未勾选框、对等解除、引文关键词对齐），并统一 `violated/missing/ok` 判定口径（写入 Agent instructions 与 Gold 约定）；Agent 真实运行 3 份合同并复跑验证；
+   - 已从网上获取并测试 3 个公开数据集（[`docs/ONLINE_DATASETS_TEST.md`](./docs/ONLINE_DATASETS_TEST.md)，数据在 `data/external/` 不入库）：CUAD（510 真实 SEC 合同，CC-BY-4.0）解析 510/510 + FTS5 证据 span 检索 R@5 38.7%；CCL-DRR（中文 clause/法条，MIT）用项目同款 FTS5+jieba 做法条检索 R@10 33.8%、MRR 0.206；CRRBench（40 合同/20 审查点/800 标签，学术用途）标签校验 800/800 通过、解析 40/40。三者均不是本项目 10 条规则的直接 gold，不能给规则准确率；仍缺 CUAD 条款抽取层、真实已填写合同人工 gold 与 holdout 最终评测（M4 / M6）；
    - 报告中的原文页图 bbox 高亮层（当前报告包含条款原文、证据句柄、偏移与页码文本）；真实模型 `pass^3`、多模型对比与成本/额度统计。
 6. **评测（M4）**  
    已接入 `pydantic-evals` 并有完整 dev 结果目录（`evals/results/`）：dev 集为 3 份合成合同 / 30 个评分项（`synthetic` only，无 `real` 分组），gold 由项目按 Playbook 规则编写，**没有独立人工标注、真实合同、CUAD 抽取层或 holdout**；合同级 cluster bootstrap 的合同数 n=3，CI 只用于管线自检。三项结果：
