@@ -87,11 +87,21 @@ class ClauseNode:
 
     @property
     def body_text(self) -> str:
-        """Clause text without the leading heading line (if it is on its own line)."""
+        """Clause text without a heading-only first line (if the heading is on its own line).
+
+        If the first line already carries body content (e.g. DOCX ``第四十五条 当事人可以…。``)
+        it must be kept together with the remaining lines: stripping it would silently drop
+        the entire substantive sentence.
+        """
         text = self.text.strip()
         if "\n" in text:
             first, rest = text.split("\n", 1)
-            if rest.strip():
+            first_stripped = first.strip()
+            if (
+                rest.strip()
+                and len(first_stripped) <= 60
+                and not re.search(r"[。；;！？]", first_stripped)
+            ):
                 return rest.strip()
         return text
 
@@ -722,6 +732,20 @@ def build_fallback_docling_artifact(parsed: ParsedContract) -> dict[str, Any]:
     }
 
 
+def _reject_if_scanned_pdf(data: bytes) -> None:
+    """Cheaply detect scanned/image PDFs before invoking Docling in ``auto`` mode."""
+    _blocks, page_count, scanned_pages, _warnings = _extract_pdf(data)
+    if page_count and scanned_pages:
+        listed = "、".join(str(p) for p in scanned_pages[:12])
+        suffix = " 等" if len(scanned_pages) > 12 else ""
+        raise DocumentRejected(
+            f"检测到疑似扫描页或图片页（第 {listed}{suffix} 页，文本密度低于阈值）。"
+            "为避免错误输出“缺失”结论，已拒绝本次审查；请上传文本型 PDF 或 DOCX。",
+            code="scanned_pdf",
+            pages=scanned_pages,
+        )
+
+
 def parse_contract_bytes(
     data: bytes,
     filename: str,
@@ -741,6 +765,12 @@ def parse_contract_bytes(
     digest = hashlib.sha256(data).hexdigest()
     resolved_engine = resolve_parser_engine(engine)
     suffix = Path(filename).suffix.lower()
+
+    if resolved_engine == "auto" and suffix == ".pdf":
+        # Fast scanned-PDF preflight with PyMuPDF (~0.02-0.2s) before Docling conversion.
+        # The project rejects scanned pages (v1 has no OCR); doing this up front avoids
+        # spending 15-165s in Docling only to fall back to the same rejection.
+        _reject_if_scanned_pdf(data)
 
     if resolved_engine in {"auto", "docling"} and suffix in {".pdf", ".docx"}:
         from . import docling_adapter

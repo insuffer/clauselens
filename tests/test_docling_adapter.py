@@ -371,6 +371,58 @@ def test_explicit_docling_engine_reports_unavailable(monkeypatch) -> None:
     assert info.value.code == "docling_unavailable"
 
 
+def test_auto_pdf_preflight_rejects_scanned_pdf_without_calling_docling(monkeypatch) -> None:
+    import pymupdf
+
+    from clauselens.document import docling_adapter
+
+    calls = {"docling": 0}
+
+    def fail_if_called(data, filename, sha256=None):
+        calls["docling"] += 1
+        raise AssertionError("Docling should not be called for a scanned PDF in auto mode")
+
+    monkeypatch.setattr(docling_adapter, "docling_available", lambda: True)
+    monkeypatch.setattr(docling_adapter, "parse_with_docling", fail_if_called)
+
+    blank = pymupdf.open()
+    blank.new_page()
+    blank_bytes = blank.tobytes()
+    blank.close()
+    with pytest.raises(DocumentRejected) as info:
+        parse_contract_bytes(blank_bytes, "scan.pdf", engine="auto")
+    assert info.value.code == "scanned_pdf" and info.value.pages == [1]
+    assert calls["docling"] == 0
+
+    # A text PDF passes the preflight and still goes through Docling in auto mode.
+    text_doc = pymupdf.open()
+    page = text_doc.new_page()
+    page.insert_textbox(
+        pymupdf.Rect(50, 50, 545, 790),
+        "\n".join(f"Clause {i}: payment shall be made within thirty days after invoice." for i in range(1, 20)),
+        fontsize=11,
+    )
+    text_bytes = text_doc.tobytes()
+    text_doc.close()
+    from clauselens.document.parser import ParsedContract
+
+    monkeypatch.setattr(
+        docling_adapter,
+        "parse_with_docling",
+        lambda data, filename, sha256=None: ParsedContract(
+            filename=filename,
+            source_format="pdf",
+            sha256=sha256 or "",
+            canonical_text="docling text pdf sentinel",
+            clauses=[],
+            parser_engine="docling",
+        ),
+    )
+    parsed = parse_contract_bytes(text_bytes, "text.pdf", engine="auto")
+    assert parsed.parser_engine == "docling"
+    assert parsed.canonical_text == "docling text pdf sentinel"
+
+
 def test_auto_engine_falls_back_to_builtin_when_docling_collapses_to_single_clause(monkeypatch) -> None:
     from clauselens.document import docling_adapter
     from clauselens.document.parser import ClauseNode, ParsedContract

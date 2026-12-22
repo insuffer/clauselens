@@ -64,6 +64,37 @@ def test_clause_body_text_handles_single_line_heading_and_trailing_newline() -> 
     assert normal.body_text == "12.1 双方应承担保密义务。"
 
 
+def test_clause_body_text_keeps_first_line_when_heading_and_body_share_a_line() -> None:
+    from clauselens.document.parser import ClauseNode
+
+    # Real DOCX contract: article heading and body are in the same paragraph, followed by
+    # the next chapter heading. Stripping the first line would drop the entire clause.
+    clause = ClauseNode(
+        id="s-45",
+        heading="第 45 条",
+        title="",
+        level=1,
+        text="第四十五条 当事人可以向人民法院起诉。\n其他\n",
+        start=0,
+        end=24,
+        number="45",
+    )
+    assert "第四十五条 当事人可以向人民法院起诉。" in clause.body_text
+    assert "其他" in clause.body_text
+
+    heading_only = ClauseNode(
+        id="s-2",
+        heading="第 2 条 法律适用",
+        title="法律适用",
+        level=1,
+        text="第二条 法律适用\n本合同适用中华人民共和国法律。",
+        start=0,
+        end=24,
+        number="2",
+    )
+    assert heading_only.body_text == "本合同适用中华人民共和国法律。"
+
+
 def test_outline_excludes_nothing_and_reports_lengths() -> None:
     parsed = parse_contract_file(SAMPLE)
     outline = parsed.outline()
