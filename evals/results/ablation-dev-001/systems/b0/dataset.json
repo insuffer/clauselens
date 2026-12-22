@@ -1,0 +1,101 @@
+{
+  "schemaVersion": "1.0.0",
+  "name": "clauselens-ablation-dev",
+  "split": "dev",
+  "cases": [
+    {
+      "name": "synthetic-saas-subscription",
+      "inputs": {
+        "case_id": "synthetic-saas-subscription",
+        "contract_path": "samples/saas-subscription-agreement.txt",
+        "source_type": "synthetic",
+        "split": "dev",
+        "language": "zh",
+        "title": "企业级云协作平台订阅服务合同（合成开发集）"
+      },
+      "expectedOutput": {
+        "case_id": "synthetic-saas-subscription",
+        "gold_version": "1.0",
+        "labels": {
+          "payment-term-max-60d": "ok",
+          "no-full-prepayment": "ok",
+          "late-payment-interest": "ok",
+          "unilateral-termination": "ok",
+          "liability-cap-min": "missing",
+          "confidentiality-term": "ok",
+          "ip-ownership": "violated",
+          "acceptance-standard": "violated",
+          "dispute-resolution": "ok",
+          "governing-law": "ok"
+        },
+        "exclusions": [],
+        "notes": "合成开发集标签。liability-cap-min=missing：第7.1条以“已支付服务费总额”为责任上限，未约定可换算为合同总额百分比的违约金/赔偿上限比例； ip-ownership=violated：第9.3条约定共同开发成果知识产权归双方共有，第9.1条平台知识产权归乙方，不符合“定制成果归甲方”要求。"
+      }
+    },
+    {
+      "name": "synthetic-software-development",
+      "inputs": {
+        "case_id": "synthetic-software-development",
+        "contract_path": "samples/software-development-service.txt",
+        "source_type": "synthetic",
+        "split": "dev",
+        "language": "zh",
+        "title": "软件开发与技术服务合同（合成开发集）"
+      },
+      "expectedOutput": {
+        "case_id": "synthetic-software-development",
+        "gold_version": "1.0",
+        "labels": {
+          "payment-term-max-60d": "ok",
+          "no-full-prepayment": "ok",
+          "late-payment-interest": "ok",
+          "unilateral-termination": "ok",
+          "liability-cap-min": "violated",
+          "confidentiality-term": "violated",
+          "ip-ownership": "violated",
+          "acceptance-standard": "violated",
+          "dispute-resolution": "violated",
+          "governing-law": "ok"
+        },
+        "exclusions": [],
+        "notes": "合成开发集标签，由项目按 Playbook 定义编写，仅用于 M4 评测管线验证与开发回归，不是独立法律标注、不是 holdout。 标注约定：合同存在相关条款但缺少规则要求的必备要素时记为 violated；全文没有相关约定时记为 missing。 confidentiality-term 在此约定下为 violated（第12条有保密义务但未写期限）。"
+      }
+    },
+    {
+      "name": "synthetic-vendor-purchase",
+      "inputs": {
+        "case_id": "synthetic-vendor-purchase",
+        "contract_path": "samples/vendor-purchase-agreement.txt",
+        "source_type": "synthetic",
+        "split": "dev",
+        "language": "zh",
+        "title": "设备与配套软件采购合同（合成开发集）"
+      },
+      "expectedOutput": {
+        "case_id": "synthetic-vendor-purchase",
+        "gold_version": "1.0",
+        "labels": {
+          "payment-term-max-60d": "violated",
+          "no-full-prepayment": "ok",
+          "late-payment-interest": "ok",
+          "unilateral-termination": "ok",
+          "liability-cap-min": "violated",
+          "confidentiality-term": "violated",
+          "ip-ownership": "ok",
+          "acceptance-standard": "violated",
+          "dispute-resolution": "violated",
+          "governing-law": "ok"
+        },
+        "exclusions": [],
+        "notes": "合成开发集标签。ip-ownership=ok：第6.1条保留乙方背景软件许可，第6.2条将定制开发模块及接口代码知识产权归甲方， 满足“定制成果归甲方、乙方仅保留背景知识产权”；确定性引擎在该条上误报 violated，可被评测指标直接暴露。 confidentiality-term 按标注约定（有保密条款但无期限→violated）标注，Violated/Missing 语义边界见 evals/README.md。"
+      }
+    }
+  ],
+  "systems": [
+    "B0",
+    "B1",
+    "B2a",
+    "B2"
+  ],
+  "repeat": 3
+}

@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "1.0.0",
+  "runId": "ablation-dev-001",
+  "createdAt": "2026-12-22T05:32:28.887443+00:00",
+  "codeVersion": "0.4.1",
+  "gitCommit": "c02c23d17c72a2030c1e058b6f36cd3a9fb3e89f",
+  "playbookSha256": "635ff41c6154a1da3b3559ebc83ec057b85fa17352e977eef3df32db59aacaa3",
+  "datasetSha256": "c6db1ea0284de56fa9ad4c3c3c8f35c835fba28d7126b887919db4f3fc5770ca",
+  "model": "openai-chat:deepseek-v4.1-flash",
+  "systems": [
+    "B0",
+    "B1",
+    "B2a",
+    "B2"
+  ],
+  "repeat": 3,
+  "files": {
+    "ablation": "ablation.json",
+    "table": "ablation.txt",
+    "systems": "systems/<system>/{metrics.json,report.json,report.txt,dataset.json}"
+  }
+}

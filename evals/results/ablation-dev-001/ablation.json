@@ -1,0 +1,3140 @@
+{
+  "schemaVersion": "1.0.0",
+  "run": {
+    "name": "clauselens-ablation-dev",
+    "split": "dev",
+    "systems": [
+      "B0",
+      "B1",
+      "B2a",
+      "B2"
+    ],
+    "model": "openai-chat:deepseek-v4.1-flash",
+    "repeat": 3,
+    "maxConcurrency": 3,
+    "cases": [
+      "synthetic-saas-subscription",
+      "synthetic-software-development",
+      "synthetic-vendor-purchase"
+    ],
+    "startedAt": "2026-12-22T05:32:26.974671+00:00",
+    "finishedAt": "2026-12-22T05:32:28.887443+00:00",
+    "durationMs": 1912,
+    "totalSystemElapsedMs": 1518877,
+    "codeVersion": "0.4.1",
+    "gitCommit": "c02c23d17c72a2030c1e058b6f36cd3a9fb3e89f",
+    "playbookId": "vendor-purchase-cn",
+    "playbookSha256": "635ff41c6154a1da3b3559ebc83ec057b85fa17352e977eef3df32db59aacaa3",
+    "datasetSha256": "c6db1ea0284de56fa9ad4c3c3c8f35c835fba28d7126b887919db4f3fc5770ca",
+    "promptSha256": "fd29f8b41140db60d9cde07bd3f13399490e02a55ddda4704fa3cfe22ff261e4",
+    "note": "B0/B1 citations are verified post hoc with the same verifier; B2/B2a verify at write time. Only synthetic dev contracts are used; human citation-support review was not performed. Cost uses token/request/wall-time counts because OpenCode Go has no genai-prices cost."
+  },
+  "systems": {
+    "B0": {
+      "description": "单次长上下文 Prompt（无工具；全文 + Playbook + 输出 schema）",
+      "citation": {
+        "submittedQuotes": 117,
+        "verifiedQuotes": 117,
+        "unverifiedQuotes": 0,
+        "verifiedQuoteRate": 1.0,
+        "verifiedQuoteRateWilson95": [
+          0.968211,
+          1.0
+        ],
+        "decidedFindings": 90,
+        "findingsWithQuotes": 87,
+        "findingsWithVerifiedQuote": 87
+      },
+      "criticUsage": {
+        "criticRequests": 0,
+        "criticUpholds": 0,
+        "criticDowngraded": 0,
+        "criticFailed": 0
+      },
+      "metrics": {
+        "counts": {
+          "items": 90,
+          "goldPositives": 39,
+          "goldNegatives": 51,
+          "predictedPositives": 36,
+          "tp": 36,
+          "fp": 0,
+          "fn": 3,
+          "tn": 51,
+          "exact": 81,
+          "positiveTypeMatches": 30,
+          "abstentions": 0,
+          "negativeRequired": 27,
+          "negativeFailures": 27,
+          "unverifiedEvidence": 0,
+          "invariantOkItems": 63,
+          "coverageFailures": 90,
+          "coverageUnknown": 90,
+          "coveragePartial": 0,
+          "coverageMissing": 0,
+          "highRiskItems": 36,
+          "highRiskGoldPositives": 18,
+          "highRiskTp": 18,
+          "contracts": 3,
+          "runs": 9,
+          "excludedItems": 0,
+          "taskFailures": 0,
+          "evaluatorFailures": 0,
+          "reportEvaluatorFailures": 0
+        },
+        "micro": {
+          "detectionPrecision": {
+            "value": 1.0,
+            "numerator": 36,
+            "denominator": 36,
+            "wilson95": [
+              0.903581,
+              1.0
+            ],
+            "clusterBootstrap95": [
+              1.0,
+              1.0
+            ]
+          },
+          "detectionRecall": {
+            "value": 0.923077,
+            "numerator": 36,
+            "denominator": 39,
+            "wilson95": [
+              0.796789,
+              0.973493
+            ],
+            "clusterBootstrap95": [
+              0.666667,
+              1.0
+            ]
+          },
+          "detectionF1": {
+            "value": 0.96,
+            "numerator": null,
+            "denominator": null,
+            "wilson95": null,
+            "clusterBootstrap95": [
+              0.8,
+              1.0
+            ]
+          },
+          "verdictAccuracy": {
+            "value": 0.9,
+            "numerator": 81,
+            "denominator": 90,
+            "wilson95": [
+              0.820758,
+              0.946493
+            ],
+            "clusterBootstrap95": [
+              0.9,
+              0.9
+            ]
+          },
+          "typeConsistencyRate": {
+            "value": 0.769231,
+            "numerator": 30,
+            "denominator": 39,
+            "wilson95": [
+              0.616637,
+              0.873542
+            ],
+            "clusterBootstrap95": [
+              0.666667,
+              0.8
+            ]
+          },
+          "highRiskRecall": {
+            "value": 1.0,
+            "numerator": 18,
+            "denominator": 18,
+            "wilson95": [
+              0.824121,
+              1.0
+            ],
+            "clusterBootstrap95": [
+              1.0,
+              1.0
+            ]
+          },
+          "negativeFalsePositiveRate": {
+            "value": 0.0,
+            "numerator": 0,
+            "denominator": 51,
+            "wilson95": [
+              0.0,
+              0.070047
+            ],
+            "clusterBootstrap95": [
+              0.0,
+              0.0
+            ]
+          },
+          "abstentionRate": {
+            "value": 0.0,
+            "numerator": 0,
+            "denominator": 90,
+            "wilson95": [
+              0.0,
+              0.040936
+            ],
+            "clusterBootstrap95": [
+              0.0,
+              0.0
+            ]
+          },
+          "coverageFailureRate": {
+            "value": 1.0,
+            "numerator": 90,
+            "denominator": 90,
+            "wilson95": [
+              0.959064,
+              1.0
+            ],
+            "clusterBootstrap95": [
+              1.0,
+              1.0
+            ]
+          },
+          "negativeCoverageFailureRate": {
+            "value": 1.0,
+            "numerator": 27,
+            "denominator": 27,
+            "wilson95": [
+              0.875445,
+              1.0
+            ],
+            "clusterBootstrap95": [
+              1.0,
+              1.0
+            ]
+          },
+          "invariantPassRate": {
+            "value": 0.7,
+            "numerator": 63,
+            "denominator": 90,
+            "wilson95": [
+              0.598735,
+              0.784891
+            ],
+            "clusterBootstrap95": [
+              0.7,
+              0.7
+            ]
+          }
+        },
+        "macro": {
+          "detectionPrecision": {
+            "value": 1.0,
+            "rules": 6
+          },
+          "detectionRecall": {
+            "value": 0.944445,
+            "rules": 6
+          },
+          "detectionF1": {
+            "value": 0.966667,
+            "rules": 6
+          }
+        },
+        "perRule": [
+          {
+            "ruleId": "payment-term-max-60d",
+            "risk": "high",
+            "items": 9,
+            "goldPositives": 3,
+            "goldNegatives": 6,
+            "predictedPositives": 3,
+            "tp": 3,
+            "fp": 0,
+            "fn": 0,
+            "tn": 6,
+            "precision": 1.0,
+            "precisionWilson95": [
+              0.438503,
+              1.0
+            ],
+            "recall": 1.0,
+            "recallWilson95": [
+              0.438503,
+              1.0
+            ],
+            "f1": 1.0,
+            "typeConsistencyRate": 1.0,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 0,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 9,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "no-full-prepayment",
+            "risk": "high",
+            "items": 9,
+            "goldPositives": 0,
+            "goldNegatives": 9,
+            "predictedPositives": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "tn": 9,
+            "precision": null,
+            "precisionWilson95": null,
+            "recall": null,
+            "recallWilson95": null,
+            "f1": null,
+            "typeConsistencyRate": null,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 9,
+            "negativeCoverageFailures": 9,
+            "coverageFailures": 9,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "late-payment-interest",
+            "risk": "medium",
+            "items": 9,
+            "goldPositives": 0,
+            "goldNegatives": 9,
+            "predictedPositives": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "tn": 9,
+            "precision": null,
+            "precisionWilson95": null,
+            "recall": null,
+            "recallWilson95": null,
+            "f1": null,
+            "typeConsistencyRate": null,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 0,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 9,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "unilateral-termination",
+            "risk": "medium",
+            "items": 9,
+            "goldPositives": 0,
+            "goldNegatives": 9,
+            "predictedPositives": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "tn": 9,
+            "precision": null,
+            "precisionWilson95": null,
+            "recall": null,
+            "recallWilson95": null,
+            "f1": null,
+            "typeConsistencyRate": null,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 9,
+            "negativeCoverageFailures": 9,
+            "coverageFailures": 9,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "liability-cap-min",
+            "risk": "high",
+            "items": 9,
+            "goldPositives": 9,
+            "goldNegatives": 0,
+            "predictedPositives": 9,
+            "tp": 9,
+            "fp": 0,
+            "fn": 0,
+            "tn": 0,
+            "precision": 1.0,
+            "precisionWilson95": [
+              0.700855,
+              1.0
+            ],
+            "recall": 1.0,
+            "recallWilson95": [
+              0.700855,
+              1.0
+            ],
+            "f1": 1.0,
+            "typeConsistencyRate": 1.0,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 3,
+            "negativeCoverageFailures": 3,
+            "coverageFailures": 9,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "confidentiality-term",
+            "risk": "medium",
+            "items": 9,
+            "goldPositives": 6,
+            "goldNegatives": 3,
+            "predictedPositives": 6,
+            "tp": 6,
+            "fp": 0,
+            "fn": 0,
+            "tn": 3,
+            "precision": 1.0,
+            "precisionWilson95": [
+              0.609666,
+              1.0
+            ],
+            "recall": 1.0,
+            "recallWilson95": [
+              0.609666,
+              1.0
+            ],
+            "f1": 1.0,
+            "typeConsistencyRate": 0.0,
+            "verdictAccuracy": 0.333333,
+            "abstentionRate": 0.0,
+            "negativeRequired": 6,
+            "negativeCoverageFailures": 6,
+            "coverageFailures": 9,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "ip-ownership",
+            "risk": "high",
+            "items": 9,
+            "goldPositives": 6,
+            "goldNegatives": 3,
+            "predictedPositives": 6,
+            "tp": 6,
+            "fp": 0,
+            "fn": 0,
+            "tn": 3,
+            "precision": 1.0,
+            "precisionWilson95": [
+              0.609666,
+              1.0
+            ],
+            "recall": 1.0,
+            "recallWilson95": [
+              0.609666,
+              1.0
+            ],
+            "f1": 1.0,
+            "typeConsistencyRate": 1.0,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 0,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 9,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "acceptance-standard",
+            "risk": "medium",
+            "items": 9,
+            "goldPositives": 9,
+            "goldNegatives": 0,
+            "predictedPositives": 6,
+            "tp": 6,
+            "fp": 0,
+            "fn": 3,
+            "tn": 0,
+            "precision": 1.0,
+            "precisionWilson95": [
+              0.609666,
+              1.0
+            ],
+            "recall": 0.666667,
+            "recallWilson95": [
+              0.354202,
+              0.879416
+            ],
+            "f1": 0.8,
+            "typeConsistencyRate": 0.666667,
+            "verdictAccuracy": 0.666667,
+            "abstentionRate": 0.0,
+            "negativeRequired": 0,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 9,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "dispute-resolution",
+            "risk": "low",
+            "items": 9,
+            "goldPositives": 6,
+            "goldNegatives": 3,
+            "predictedPositives": 6,
+            "tp": 6,
+            "fp": 0,
+            "fn": 0,
+            "tn": 3,
+            "precision": 1.0,
+            "precisionWilson95": [
+              0.609666,
+              1.0
+            ],
+            "recall": 1.0,
+            "recallWilson95": [
+              0.609666,
+              1.0
+            ],
+            "f1": 1.0,
+            "typeConsistencyRate": 1.0,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 0,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 9,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "governing-law",
+            "risk": "low",
+            "items": 9,
+            "goldPositives": 0,
+            "goldNegatives": 9,
+            "predictedPositives": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "tn": 9,
+            "precision": null,
+            "precisionWilson95": null,
+            "recall": null,
+            "recallWilson95": null,
+            "f1": null,
+            "typeConsistencyRate": null,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 0,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 9,
+            "unverifiedEvidence": 0
+          }
+        ],
+        "bySourceType": {
+          "synthetic": {
+            "counts": {
+              "items": 90,
+              "goldPositives": 39,
+              "goldNegatives": 51,
+              "predictedPositives": 36,
+              "tp": 36,
+              "fp": 0,
+              "fn": 3,
+              "tn": 51,
+              "exact": 81,
+              "positiveTypeMatches": 30,
+              "abstentions": 0,
+              "negativeRequired": 27,
+              "negativeFailures": 27,
+              "unverifiedEvidence": 0,
+              "invariantOkItems": 63,
+              "coverageFailures": 90,
+              "coverageUnknown": 90,
+              "coveragePartial": 0,
+              "coverageMissing": 0,
+              "highRiskItems": 36,
+              "highRiskGoldPositives": 18,
+              "highRiskTp": 18
+            },
+            "micro": {
+              "detectionPrecision": 1.0,
+              "detectionRecall": 0.923077,
+              "detectionF1": 0.96,
+              "verdictAccuracy": 0.9,
+              "typeConsistencyRate": 0.769231,
+              "highRiskRecall": 1.0,
+              "negativeFalsePositiveRate": 0.0,
+              "abstentionRate": 0.0,
+              "coverageFailureRate": 1.0,
+              "negativeCoverageFailureRate": 1.0,
+              "invariantPassRate": 0.7
+            },
+            "macro": {
+              "detectionPrecision": 1.0,
+              "detectionRecall": 0.944445,
+              "detectionF1": 0.966667
+            },
+            "contracts": 3
+          }
+        },
+        "passK": {
+          "repeat": 3,
+          "observedRunsPerCase": {
+            "min": 3,
+            "max": 3
+          },
+          "contractInvariantsAllRunsRate": 0.0,
+          "contractExactAllRunsRate": 0.0,
+          "findingStabilityRate": 1.0,
+          "findingExactAllRunsRate": 0.9,
+          "pass3ContractInvariantsRate": 0.0,
+          "pass3ContractExactRate": 0.0,
+          "pass3FindingStabilityRate": 1.0,
+          "pass3FindingExactRate": 0.9
+        },
+        "failureReasons": {},
+        "usage": {
+          "runs": 9,
+          "modelRequests": 9,
+          "toolAttempts": 0,
+          "toolSuccesses": 0,
+          "inputTokens": 24585,
+          "outputTokens": 24509,
+          "estimatedCostUsd": 0.0,
+          "wallTimeMs": 147706,
+          "meanElapsedMsPerRun": 16411.8
+        },
+        "ci": {
+          "method": "Wilson 95% (statsmodels proportion_confint) + contract-cluster bootstrap percentile 95% (scipy.stats.bootstrap)",
+          "clusterUnit": "contract",
+          "bootstrapResamples": 2000,
+          "bootstrapSeed": 20250601,
+          "contracts": 3,
+          "goldPositives": 39,
+          "items": 90
+        },
+        "citation": {
+          "submittedQuotes": 117,
+          "verifiedQuotes": 117,
+          "unverifiedQuotes": 0,
+          "verifiedQuoteRate": 1.0,
+          "verifiedQuoteRateWilson95": [
+            0.968211,
+            1.0
+          ],
+          "decidedFindings": 90,
+          "findingsWithQuotes": 87,
+          "findingsWithVerifiedQuote": 87
+        },
+        "criticUsage": {
+          "criticRequests": 0,
+          "criticUpholds": 0,
+          "criticDowngraded": 0,
+          "criticFailed": 0
+        }
+      },
+      "elapsedMs": 92488,
+      "reportPath": "systems/b0/report.json"
+    },
+    "B1": {
+      "description": "逐规则 Agent（同 5 工具与预算；record_finding 不校验引文、无负向协议）",
+      "citation": {
+        "submittedQuotes": 132,
+        "verifiedQuotes": 132,
+        "unverifiedQuotes": 0,
+        "verifiedQuoteRate": 1.0,
+        "verifiedQuoteRateWilson95": [
+          0.971721,
+          1.0
+        ],
+        "decidedFindings": 87,
+        "findingsWithQuotes": 76,
+        "findingsWithVerifiedQuote": 76
+      },
+      "criticUsage": {
+        "criticRequests": 0,
+        "criticUpholds": 0,
+        "criticDowngraded": 0,
+        "criticFailed": 0
+      },
+      "metrics": {
+        "counts": {
+          "items": 90,
+          "goldPositives": 39,
+          "goldNegatives": 51,
+          "predictedPositives": 37,
+          "tp": 37,
+          "fp": 0,
+          "fn": 2,
+          "tn": 51,
+          "exact": 80,
+          "positiveTypeMatches": 32,
+          "abstentions": 3,
+          "negativeRequired": 23,
+          "negativeFailures": 13,
+          "unverifiedEvidence": 0,
+          "invariantOkItems": 74,
+          "coverageFailures": 90,
+          "coverageUnknown": 87,
+          "coveragePartial": 3,
+          "coverageMissing": 0,
+          "highRiskItems": 36,
+          "highRiskGoldPositives": 18,
+          "highRiskTp": 18,
+          "contracts": 3,
+          "runs": 9,
+          "excludedItems": 0,
+          "taskFailures": 0,
+          "evaluatorFailures": 0,
+          "reportEvaluatorFailures": 0
+        },
+        "micro": {
+          "detectionPrecision": {
+            "value": 1.0,
+            "numerator": 37,
+            "denominator": 37,
+            "wilson95": [
+              0.905942,
+              1.0
+            ],
+            "clusterBootstrap95": [
+              1.0,
+              1.0
+            ]
+          },
+          "detectionRecall": {
+            "value": 0.948718,
+            "numerator": 37,
+            "denominator": 39,
+            "wilson95": [
+              0.831144,
+              0.985822
+            ],
+            "clusterBootstrap95": [
+              0.777778,
+              1.0
+            ]
+          },
+          "detectionF1": {
+            "value": 0.973684,
+            "numerator": null,
+            "denominator": null,
+            "wilson95": null,
+            "clusterBootstrap95": [
+              0.875,
+              1.0
+            ]
+          },
+          "verdictAccuracy": {
+            "value": 0.888889,
+            "numerator": 80,
+            "denominator": 90,
+            "wilson95": [
+              0.807422,
+              0.938517
+            ],
+            "clusterBootstrap95": [
+              0.833333,
+              0.933333
+            ]
+          },
+          "typeConsistencyRate": {
+            "value": 0.820513,
+            "numerator": 32,
+            "denominator": 39,
+            "wilson95": [
+              0.67332,
+              0.910227
+            ],
+            "clusterBootstrap95": [
+              0.777778,
+              0.866667
+            ]
+          },
+          "highRiskRecall": {
+            "value": 1.0,
+            "numerator": 18,
+            "denominator": 18,
+            "wilson95": [
+              0.824121,
+              1.0
+            ],
+            "clusterBootstrap95": [
+              1.0,
+              1.0
+            ]
+          },
+          "negativeFalsePositiveRate": {
+            "value": 0.0,
+            "numerator": 0,
+            "denominator": 51,
+            "wilson95": [
+              0.0,
+              0.070047
+            ],
+            "clusterBootstrap95": [
+              0.0,
+              0.0
+            ]
+          },
+          "abstentionRate": {
+            "value": 0.033333,
+            "numerator": 3,
+            "denominator": 90,
+            "wilson95": [
+              0.0114,
+              0.093473
+            ],
+            "clusterBootstrap95": [
+              0.0,
+              0.1
+            ]
+          },
+          "coverageFailureRate": {
+            "value": 1.0,
+            "numerator": 90,
+            "denominator": 90,
+            "wilson95": [
+              0.959064,
+              1.0
+            ],
+            "clusterBootstrap95": [
+              1.0,
+              1.0
+            ]
+          },
+          "negativeCoverageFailureRate": {
+            "value": 0.565217,
+            "numerator": 13,
+            "denominator": 23,
+            "wilson95": [
+              0.368114,
+              0.743654
+            ],
+            "clusterBootstrap95": [
+              0.111111,
+              1.0
+            ]
+          },
+          "invariantPassRate": {
+            "value": 0.822222,
+            "numerator": 74,
+            "denominator": 90,
+            "wilson95": [
+              0.730561,
+              0.887503
+            ],
+            "clusterBootstrap95": [
+              0.7,
+              0.966667
+            ]
+          }
+        },
+        "macro": {
+          "detectionPrecision": {
+            "value": 1.0,
+            "rules": 6
+          },
+          "detectionRecall": {
+            "value": 0.962963,
+            "rules": 6
+          },
+          "detectionF1": {
+            "value": 0.979167,
+            "rules": 6
+          }
+        },
+        "perRule": [
+          {
+            "ruleId": "payment-term-max-60d",
+            "risk": "high",
+            "items": 9,
+            "goldPositives": 3,
+            "goldNegatives": 6,
+            "predictedPositives": 3,
+            "tp": 3,
+            "fp": 0,
+            "fn": 0,
+            "tn": 6,
+            "precision": 1.0,
+            "precisionWilson95": [
+              0.438503,
+              1.0
+            ],
+            "recall": 1.0,
+            "recallWilson95": [
+              0.438503,
+              1.0
+            ],
+            "f1": 1.0,
+            "typeConsistencyRate": 1.0,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 0,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 9,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "no-full-prepayment",
+            "risk": "high",
+            "items": 9,
+            "goldPositives": 0,
+            "goldNegatives": 9,
+            "predictedPositives": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "tn": 9,
+            "precision": null,
+            "precisionWilson95": null,
+            "recall": null,
+            "recallWilson95": null,
+            "f1": null,
+            "typeConsistencyRate": null,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 9,
+            "negativeCoverageFailures": 6,
+            "coverageFailures": 9,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "late-payment-interest",
+            "risk": "medium",
+            "items": 9,
+            "goldPositives": 0,
+            "goldNegatives": 9,
+            "predictedPositives": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "tn": 9,
+            "precision": null,
+            "precisionWilson95": null,
+            "recall": null,
+            "recallWilson95": null,
+            "f1": null,
+            "typeConsistencyRate": null,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 0,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 9,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "unilateral-termination",
+            "risk": "medium",
+            "items": 9,
+            "goldPositives": 0,
+            "goldNegatives": 9,
+            "predictedPositives": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "tn": 9,
+            "precision": null,
+            "precisionWilson95": null,
+            "recall": null,
+            "recallWilson95": null,
+            "f1": null,
+            "typeConsistencyRate": null,
+            "verdictAccuracy": 0.666667,
+            "abstentionRate": 0.333333,
+            "negativeRequired": 6,
+            "negativeCoverageFailures": 3,
+            "coverageFailures": 9,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "liability-cap-min",
+            "risk": "high",
+            "items": 9,
+            "goldPositives": 9,
+            "goldNegatives": 0,
+            "predictedPositives": 9,
+            "tp": 9,
+            "fp": 0,
+            "fn": 0,
+            "tn": 0,
+            "precision": 1.0,
+            "precisionWilson95": [
+              0.700855,
+              1.0
+            ],
+            "recall": 1.0,
+            "recallWilson95": [
+              0.700855,
+              1.0
+            ],
+            "f1": 1.0,
+            "typeConsistencyRate": 1.0,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 3,
+            "negativeCoverageFailures": 3,
+            "coverageFailures": 9,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "confidentiality-term",
+            "risk": "medium",
+            "items": 9,
+            "goldPositives": 6,
+            "goldNegatives": 3,
+            "predictedPositives": 6,
+            "tp": 6,
+            "fp": 0,
+            "fn": 0,
+            "tn": 3,
+            "precision": 1.0,
+            "precisionWilson95": [
+              0.609666,
+              1.0
+            ],
+            "recall": 1.0,
+            "recallWilson95": [
+              0.609666,
+              1.0
+            ],
+            "f1": 1.0,
+            "typeConsistencyRate": 0.333333,
+            "verdictAccuracy": 0.555556,
+            "abstentionRate": 0.0,
+            "negativeRequired": 4,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 9,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "ip-ownership",
+            "risk": "high",
+            "items": 9,
+            "goldPositives": 6,
+            "goldNegatives": 3,
+            "predictedPositives": 6,
+            "tp": 6,
+            "fp": 0,
+            "fn": 0,
+            "tn": 3,
+            "precision": 1.0,
+            "precisionWilson95": [
+              0.609666,
+              1.0
+            ],
+            "recall": 1.0,
+            "recallWilson95": [
+              0.609666,
+              1.0
+            ],
+            "f1": 1.0,
+            "typeConsistencyRate": 0.833333,
+            "verdictAccuracy": 0.888889,
+            "abstentionRate": 0.0,
+            "negativeRequired": 1,
+            "negativeCoverageFailures": 1,
+            "coverageFailures": 9,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "acceptance-standard",
+            "risk": "medium",
+            "items": 9,
+            "goldPositives": 9,
+            "goldNegatives": 0,
+            "predictedPositives": 7,
+            "tp": 7,
+            "fp": 0,
+            "fn": 2,
+            "tn": 0,
+            "precision": 1.0,
+            "precisionWilson95": [
+              0.64567,
+              1.0
+            ],
+            "recall": 0.777778,
+            "recallWilson95": [
+              0.452589,
+              0.936775
+            ],
+            "f1": 0.875,
+            "typeConsistencyRate": 0.777778,
+            "verdictAccuracy": 0.777778,
+            "abstentionRate": 0.0,
+            "negativeRequired": 0,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 9,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "dispute-resolution",
+            "risk": "low",
+            "items": 9,
+            "goldPositives": 6,
+            "goldNegatives": 3,
+            "predictedPositives": 6,
+            "tp": 6,
+            "fp": 0,
+            "fn": 0,
+            "tn": 3,
+            "precision": 1.0,
+            "precisionWilson95": [
+              0.609666,
+              1.0
+            ],
+            "recall": 1.0,
+            "recallWilson95": [
+              0.609666,
+              1.0
+            ],
+            "f1": 1.0,
+            "typeConsistencyRate": 1.0,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 0,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 9,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "governing-law",
+            "risk": "low",
+            "items": 9,
+            "goldPositives": 0,
+            "goldNegatives": 9,
+            "predictedPositives": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "tn": 9,
+            "precision": null,
+            "precisionWilson95": null,
+            "recall": null,
+            "recallWilson95": null,
+            "f1": null,
+            "typeConsistencyRate": null,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 0,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 9,
+            "unverifiedEvidence": 0
+          }
+        ],
+        "bySourceType": {
+          "synthetic": {
+            "counts": {
+              "items": 90,
+              "goldPositives": 39,
+              "goldNegatives": 51,
+              "predictedPositives": 37,
+              "tp": 37,
+              "fp": 0,
+              "fn": 2,
+              "tn": 51,
+              "exact": 80,
+              "positiveTypeMatches": 32,
+              "abstentions": 3,
+              "negativeRequired": 23,
+              "negativeFailures": 13,
+              "unverifiedEvidence": 0,
+              "invariantOkItems": 74,
+              "coverageFailures": 90,
+              "coverageUnknown": 87,
+              "coveragePartial": 3,
+              "coverageMissing": 0,
+              "highRiskItems": 36,
+              "highRiskGoldPositives": 18,
+              "highRiskTp": 18
+            },
+            "micro": {
+              "detectionPrecision": 1.0,
+              "detectionRecall": 0.948718,
+              "detectionF1": 0.973684,
+              "verdictAccuracy": 0.888889,
+              "typeConsistencyRate": 0.820513,
+              "highRiskRecall": 1.0,
+              "negativeFalsePositiveRate": 0.0,
+              "abstentionRate": 0.033333,
+              "coverageFailureRate": 1.0,
+              "negativeCoverageFailureRate": 0.565217,
+              "invariantPassRate": 0.822222
+            },
+            "macro": {
+              "detectionPrecision": 1.0,
+              "detectionRecall": 0.962963,
+              "detectionF1": 0.979167
+            },
+            "contracts": 3
+          }
+        },
+        "passK": {
+          "repeat": 3,
+          "observedRunsPerCase": {
+            "min": 3,
+            "max": 3
+          },
+          "contractInvariantsAllRunsRate": 0.0,
+          "contractExactAllRunsRate": 0.0,
+          "findingStabilityRate": 0.9,
+          "findingExactAllRunsRate": 0.833333,
+          "pass3ContractInvariantsRate": 0.0,
+          "pass3ContractExactRate": 0.0,
+          "pass3FindingStabilityRate": 0.9,
+          "pass3FindingExactRate": 0.833333
+        },
+        "failureReasons": {
+          "schema_invalid": 3
+        },
+        "usage": {
+          "runs": 9,
+          "modelRequests": 441,
+          "toolAttempts": 641,
+          "toolSuccesses": 631,
+          "inputTokens": 1587181,
+          "outputTokens": 87405,
+          "estimatedCostUsd": 0.0,
+          "wallTimeMs": 837604,
+          "meanElapsedMsPerRun": 93067.1
+        },
+        "ci": {
+          "method": "Wilson 95% (statsmodels proportion_confint) + contract-cluster bootstrap percentile 95% (scipy.stats.bootstrap)",
+          "clusterUnit": "contract",
+          "bootstrapResamples": 2000,
+          "bootstrapSeed": 20250601,
+          "contracts": 3,
+          "goldPositives": 39,
+          "items": 90
+        },
+        "citation": {
+          "submittedQuotes": 132,
+          "verifiedQuotes": 132,
+          "unverifiedQuotes": 0,
+          "verifiedQuoteRate": 1.0,
+          "verifiedQuoteRateWilson95": [
+            0.971721,
+            1.0
+          ],
+          "decidedFindings": 87,
+          "findingsWithQuotes": 76,
+          "findingsWithVerifiedQuote": 76
+        },
+        "criticUsage": {
+          "criticRequests": 0,
+          "criticUpholds": 0,
+          "criticDowngraded": 0,
+          "criticFailed": 0
+        }
+      },
+      "elapsedMs": 320409,
+      "reportPath": "systems/b1/report.json"
+    },
+    "B2a": {
+      "description": "B1 + 证据句柄/核验 + 负向证据 + 重试",
+      "citation": {
+        "submittedQuotes": 80,
+        "verifiedQuotes": 78,
+        "unverifiedQuotes": 2,
+        "verifiedQuoteRate": 0.975,
+        "verifiedQuoteRateWilson95": [
+          0.913356,
+          0.993117
+        ],
+        "decidedFindings": 90,
+        "findingsWithQuotes": 63,
+        "findingsWithVerifiedQuote": 63
+      },
+      "criticUsage": {
+        "criticRequests": 0,
+        "criticUpholds": 0,
+        "criticDowngraded": 0,
+        "criticFailed": 0
+      },
+      "metrics": {
+        "counts": {
+          "items": 90,
+          "goldPositives": 39,
+          "goldNegatives": 51,
+          "predictedPositives": 38,
+          "tp": 38,
+          "fp": 0,
+          "fn": 1,
+          "tn": 51,
+          "exact": 83,
+          "positiveTypeMatches": 32,
+          "abstentions": 0,
+          "negativeRequired": 27,
+          "negativeFailures": 0,
+          "unverifiedEvidence": 2,
+          "invariantOkItems": 88,
+          "coverageFailures": 0,
+          "coverageUnknown": 0,
+          "coveragePartial": 0,
+          "coverageMissing": 0,
+          "highRiskItems": 36,
+          "highRiskGoldPositives": 18,
+          "highRiskTp": 18,
+          "contracts": 3,
+          "runs": 9,
+          "excludedItems": 0,
+          "taskFailures": 0,
+          "evaluatorFailures": 0,
+          "reportEvaluatorFailures": 0
+        },
+        "micro": {
+          "detectionPrecision": {
+            "value": 1.0,
+            "numerator": 38,
+            "denominator": 38,
+            "wilson95": [
+              0.90819,
+              1.0
+            ],
+            "clusterBootstrap95": [
+              1.0,
+              1.0
+            ]
+          },
+          "detectionRecall": {
+            "value": 0.974359,
+            "numerator": 38,
+            "denominator": 39,
+            "wilson95": [
+              0.86819,
+              0.995459
+            ],
+            "clusterBootstrap95": [
+              0.888889,
+              1.0
+            ]
+          },
+          "detectionF1": {
+            "value": 0.987013,
+            "numerator": null,
+            "denominator": null,
+            "wilson95": null,
+            "clusterBootstrap95": [
+              0.941177,
+              1.0
+            ]
+          },
+          "verdictAccuracy": {
+            "value": 0.922222,
+            "numerator": 83,
+            "denominator": 90,
+            "wilson95": [
+              0.848061,
+              0.961815
+            ],
+            "clusterBootstrap95": [
+              0.9,
+              0.966667
+            ]
+          },
+          "typeConsistencyRate": {
+            "value": 0.820513,
+            "numerator": 32,
+            "denominator": 39,
+            "wilson95": [
+              0.67332,
+              0.910227
+            ],
+            "clusterBootstrap95": [
+              0.8,
+              0.888889
+            ]
+          },
+          "highRiskRecall": {
+            "value": 1.0,
+            "numerator": 18,
+            "denominator": 18,
+            "wilson95": [
+              0.824121,
+              1.0
+            ],
+            "clusterBootstrap95": [
+              1.0,
+              1.0
+            ]
+          },
+          "negativeFalsePositiveRate": {
+            "value": 0.0,
+            "numerator": 0,
+            "denominator": 51,
+            "wilson95": [
+              0.0,
+              0.070047
+            ],
+            "clusterBootstrap95": [
+              0.0,
+              0.0
+            ]
+          },
+          "abstentionRate": {
+            "value": 0.0,
+            "numerator": 0,
+            "denominator": 90,
+            "wilson95": [
+              0.0,
+              0.040936
+            ],
+            "clusterBootstrap95": [
+              0.0,
+              0.0
+            ]
+          },
+          "coverageFailureRate": {
+            "value": 0.0,
+            "numerator": 0,
+            "denominator": 90,
+            "wilson95": [
+              0.0,
+              0.040936
+            ],
+            "clusterBootstrap95": [
+              0.0,
+              0.0
+            ]
+          },
+          "negativeCoverageFailureRate": {
+            "value": 0.0,
+            "numerator": 0,
+            "denominator": 27,
+            "wilson95": [
+              0.0,
+              0.124555
+            ],
+            "clusterBootstrap95": [
+              0.0,
+              0.0
+            ]
+          },
+          "invariantPassRate": {
+            "value": 0.977778,
+            "numerator": 88,
+            "denominator": 90,
+            "wilson95": [
+              0.922555,
+              0.993885
+            ],
+            "clusterBootstrap95": [
+              0.933333,
+              1.0
+            ]
+          }
+        },
+        "macro": {
+          "detectionPrecision": {
+            "value": 1.0,
+            "rules": 6
+          },
+          "detectionRecall": {
+            "value": 0.981482,
+            "rules": 6
+          },
+          "detectionF1": {
+            "value": 0.990196,
+            "rules": 6
+          }
+        },
+        "perRule": [
+          {
+            "ruleId": "payment-term-max-60d",
+            "risk": "high",
+            "items": 9,
+            "goldPositives": 3,
+            "goldNegatives": 6,
+            "predictedPositives": 3,
+            "tp": 3,
+            "fp": 0,
+            "fn": 0,
+            "tn": 6,
+            "precision": 1.0,
+            "precisionWilson95": [
+              0.438503,
+              1.0
+            ],
+            "recall": 1.0,
+            "recallWilson95": [
+              0.438503,
+              1.0
+            ],
+            "f1": 1.0,
+            "typeConsistencyRate": 1.0,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 0,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 0,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "no-full-prepayment",
+            "risk": "high",
+            "items": 9,
+            "goldPositives": 0,
+            "goldNegatives": 9,
+            "predictedPositives": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "tn": 9,
+            "precision": null,
+            "precisionWilson95": null,
+            "recall": null,
+            "recallWilson95": null,
+            "f1": null,
+            "typeConsistencyRate": null,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 9,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 0,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "late-payment-interest",
+            "risk": "medium",
+            "items": 9,
+            "goldPositives": 0,
+            "goldNegatives": 9,
+            "predictedPositives": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "tn": 9,
+            "precision": null,
+            "precisionWilson95": null,
+            "recall": null,
+            "recallWilson95": null,
+            "f1": null,
+            "typeConsistencyRate": null,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 0,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 0,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "unilateral-termination",
+            "risk": "medium",
+            "items": 9,
+            "goldPositives": 0,
+            "goldNegatives": 9,
+            "predictedPositives": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "tn": 9,
+            "precision": null,
+            "precisionWilson95": null,
+            "recall": null,
+            "recallWilson95": null,
+            "f1": null,
+            "typeConsistencyRate": null,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 9,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 0,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "liability-cap-min",
+            "risk": "high",
+            "items": 9,
+            "goldPositives": 9,
+            "goldNegatives": 0,
+            "predictedPositives": 9,
+            "tp": 9,
+            "fp": 0,
+            "fn": 0,
+            "tn": 0,
+            "precision": 1.0,
+            "precisionWilson95": [
+              0.700855,
+              1.0
+            ],
+            "recall": 1.0,
+            "recallWilson95": [
+              0.700855,
+              1.0
+            ],
+            "f1": 1.0,
+            "typeConsistencyRate": 1.0,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 3,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 0,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "confidentiality-term",
+            "risk": "medium",
+            "items": 9,
+            "goldPositives": 6,
+            "goldNegatives": 3,
+            "predictedPositives": 6,
+            "tp": 6,
+            "fp": 0,
+            "fn": 0,
+            "tn": 3,
+            "precision": 1.0,
+            "precisionWilson95": [
+              0.609666,
+              1.0
+            ],
+            "recall": 1.0,
+            "recallWilson95": [
+              0.609666,
+              1.0
+            ],
+            "f1": 1.0,
+            "typeConsistencyRate": 0.0,
+            "verdictAccuracy": 0.333333,
+            "abstentionRate": 0.0,
+            "negativeRequired": 6,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 0,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "ip-ownership",
+            "risk": "high",
+            "items": 9,
+            "goldPositives": 6,
+            "goldNegatives": 3,
+            "predictedPositives": 6,
+            "tp": 6,
+            "fp": 0,
+            "fn": 0,
+            "tn": 3,
+            "precision": 1.0,
+            "precisionWilson95": [
+              0.609666,
+              1.0
+            ],
+            "recall": 1.0,
+            "recallWilson95": [
+              0.609666,
+              1.0
+            ],
+            "f1": 1.0,
+            "typeConsistencyRate": 1.0,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 0,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 0,
+            "unverifiedEvidence": 1
+          },
+          {
+            "ruleId": "acceptance-standard",
+            "risk": "medium",
+            "items": 9,
+            "goldPositives": 9,
+            "goldNegatives": 0,
+            "predictedPositives": 8,
+            "tp": 8,
+            "fp": 0,
+            "fn": 1,
+            "tn": 0,
+            "precision": 1.0,
+            "precisionWilson95": [
+              0.675592,
+              1.0
+            ],
+            "recall": 0.888889,
+            "recallWilson95": [
+              0.565,
+              0.980109
+            ],
+            "f1": 0.941177,
+            "typeConsistencyRate": 0.888889,
+            "verdictAccuracy": 0.888889,
+            "abstentionRate": 0.0,
+            "negativeRequired": 0,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 0,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "dispute-resolution",
+            "risk": "low",
+            "items": 9,
+            "goldPositives": 6,
+            "goldNegatives": 3,
+            "predictedPositives": 6,
+            "tp": 6,
+            "fp": 0,
+            "fn": 0,
+            "tn": 3,
+            "precision": 1.0,
+            "precisionWilson95": [
+              0.609666,
+              1.0
+            ],
+            "recall": 1.0,
+            "recallWilson95": [
+              0.609666,
+              1.0
+            ],
+            "f1": 1.0,
+            "typeConsistencyRate": 1.0,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 0,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 0,
+            "unverifiedEvidence": 1
+          },
+          {
+            "ruleId": "governing-law",
+            "risk": "low",
+            "items": 9,
+            "goldPositives": 0,
+            "goldNegatives": 9,
+            "predictedPositives": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "tn": 9,
+            "precision": null,
+            "precisionWilson95": null,
+            "recall": null,
+            "recallWilson95": null,
+            "f1": null,
+            "typeConsistencyRate": null,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 0,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 0,
+            "unverifiedEvidence": 0
+          }
+        ],
+        "bySourceType": {
+          "synthetic": {
+            "counts": {
+              "items": 90,
+              "goldPositives": 39,
+              "goldNegatives": 51,
+              "predictedPositives": 38,
+              "tp": 38,
+              "fp": 0,
+              "fn": 1,
+              "tn": 51,
+              "exact": 83,
+              "positiveTypeMatches": 32,
+              "abstentions": 0,
+              "negativeRequired": 27,
+              "negativeFailures": 0,
+              "unverifiedEvidence": 2,
+              "invariantOkItems": 88,
+              "coverageFailures": 0,
+              "coverageUnknown": 0,
+              "coveragePartial": 0,
+              "coverageMissing": 0,
+              "highRiskItems": 36,
+              "highRiskGoldPositives": 18,
+              "highRiskTp": 18
+            },
+            "micro": {
+              "detectionPrecision": 1.0,
+              "detectionRecall": 0.974359,
+              "detectionF1": 0.987013,
+              "verdictAccuracy": 0.922222,
+              "typeConsistencyRate": 0.820513,
+              "highRiskRecall": 1.0,
+              "negativeFalsePositiveRate": 0.0,
+              "abstentionRate": 0.0,
+              "coverageFailureRate": 0.0,
+              "negativeCoverageFailureRate": 0.0,
+              "invariantPassRate": 0.977778
+            },
+            "macro": {
+              "detectionPrecision": 1.0,
+              "detectionRecall": 0.981482,
+              "detectionF1": 0.990196
+            },
+            "contracts": 3
+          }
+        },
+        "passK": {
+          "repeat": 3,
+          "observedRunsPerCase": {
+            "min": 3,
+            "max": 3
+          },
+          "contractInvariantsAllRunsRate": 0.666667,
+          "contractExactAllRunsRate": 0.0,
+          "findingStabilityRate": 0.966667,
+          "findingExactAllRunsRate": 0.9,
+          "pass3ContractInvariantsRate": 0.666667,
+          "pass3ContractExactRate": 0.0,
+          "pass3FindingStabilityRate": 0.966667,
+          "pass3FindingExactRate": 0.9
+        },
+        "failureReasons": {
+          "schema_invalid": 2
+        },
+        "usage": {
+          "runs": 9,
+          "modelRequests": 399,
+          "toolAttempts": 449,
+          "toolSuccesses": 441,
+          "inputTokens": 1666418,
+          "outputTokens": 87504,
+          "estimatedCostUsd": 0.0,
+          "wallTimeMs": 1662806,
+          "meanElapsedMsPerRun": 184756.2
+        },
+        "ci": {
+          "method": "Wilson 95% (statsmodels proportion_confint) + contract-cluster bootstrap percentile 95% (scipy.stats.bootstrap)",
+          "clusterUnit": "contract",
+          "bootstrapResamples": 2000,
+          "bootstrapSeed": 20250601,
+          "contracts": 3,
+          "goldPositives": 39,
+          "items": 90
+        },
+        "citation": {
+          "submittedQuotes": 80,
+          "verifiedQuotes": 78,
+          "unverifiedQuotes": 2,
+          "verifiedQuoteRate": 0.975,
+          "verifiedQuoteRateWilson95": [
+            0.913356,
+            0.993117
+          ],
+          "decidedFindings": 90,
+          "findingsWithQuotes": 63,
+          "findingsWithVerifiedQuote": 63
+        },
+        "criticUsage": {
+          "criticRequests": 0,
+          "criticUpholds": 0,
+          "criticDowngraded": 0,
+          "criticFailed": 0
+        }
+      },
+      "elapsedMs": 605277,
+      "reportPath": "systems/b2a/report.json"
+    },
+    "B2": {
+      "description": "B2a + Critic（只降级；OutputGuardrail）",
+      "citation": {
+        "submittedQuotes": 77,
+        "verifiedQuotes": 76,
+        "unverifiedQuotes": 1,
+        "verifiedQuoteRate": 0.987013,
+        "verifiedQuoteRateWilson95": [
+          0.930038,
+          0.997704
+        ],
+        "decidedFindings": 89,
+        "findingsWithQuotes": 63,
+        "findingsWithVerifiedQuote": 63
+      },
+      "criticUsage": {
+        "criticRequests": 90,
+        "criticUpholds": 89,
+        "criticDowngraded": 1,
+        "criticFailed": 0
+      },
+      "metrics": {
+        "counts": {
+          "items": 90,
+          "goldPositives": 39,
+          "goldNegatives": 51,
+          "predictedPositives": 38,
+          "tp": 38,
+          "fp": 0,
+          "fn": 1,
+          "tn": 51,
+          "exact": 82,
+          "positiveTypeMatches": 32,
+          "abstentions": 1,
+          "negativeRequired": 26,
+          "negativeFailures": 0,
+          "unverifiedEvidence": 1,
+          "invariantOkItems": 89,
+          "coverageFailures": 1,
+          "coverageUnknown": 0,
+          "coveragePartial": 1,
+          "coverageMissing": 0,
+          "highRiskItems": 36,
+          "highRiskGoldPositives": 18,
+          "highRiskTp": 18,
+          "contracts": 3,
+          "runs": 9,
+          "excludedItems": 0,
+          "taskFailures": 0,
+          "evaluatorFailures": 0,
+          "reportEvaluatorFailures": 0
+        },
+        "micro": {
+          "detectionPrecision": {
+            "value": 1.0,
+            "numerator": 38,
+            "denominator": 38,
+            "wilson95": [
+              0.90819,
+              1.0
+            ],
+            "clusterBootstrap95": [
+              1.0,
+              1.0
+            ]
+          },
+          "detectionRecall": {
+            "value": 0.974359,
+            "numerator": 38,
+            "denominator": 39,
+            "wilson95": [
+              0.86819,
+              0.995459
+            ],
+            "clusterBootstrap95": [
+              0.888889,
+              1.0
+            ]
+          },
+          "detectionF1": {
+            "value": 0.987013,
+            "numerator": null,
+            "denominator": null,
+            "wilson95": null,
+            "clusterBootstrap95": [
+              0.941177,
+              1.0
+            ]
+          },
+          "verdictAccuracy": {
+            "value": 0.911111,
+            "numerator": 82,
+            "denominator": 90,
+            "wilson95": [
+              0.834295,
+              0.95427
+            ],
+            "clusterBootstrap95": [
+              0.866667,
+              0.966667
+            ]
+          },
+          "typeConsistencyRate": {
+            "value": 0.820513,
+            "numerator": 32,
+            "denominator": 39,
+            "wilson95": [
+              0.67332,
+              0.910227
+            ],
+            "clusterBootstrap95": [
+              0.8,
+              0.888889
+            ]
+          },
+          "highRiskRecall": {
+            "value": 1.0,
+            "numerator": 18,
+            "denominator": 18,
+            "wilson95": [
+              0.824121,
+              1.0
+            ],
+            "clusterBootstrap95": [
+              1.0,
+              1.0
+            ]
+          },
+          "negativeFalsePositiveRate": {
+            "value": 0.0,
+            "numerator": 0,
+            "denominator": 51,
+            "wilson95": [
+              0.0,
+              0.070047
+            ],
+            "clusterBootstrap95": [
+              0.0,
+              0.0
+            ]
+          },
+          "abstentionRate": {
+            "value": 0.011111,
+            "numerator": 1,
+            "denominator": 90,
+            "wilson95": [
+              0.001964,
+              0.060284
+            ],
+            "clusterBootstrap95": [
+              0.0,
+              0.033333
+            ]
+          },
+          "coverageFailureRate": {
+            "value": 0.011111,
+            "numerator": 1,
+            "denominator": 90,
+            "wilson95": [
+              0.001964,
+              0.060284
+            ],
+            "clusterBootstrap95": [
+              0.0,
+              0.033333
+            ]
+          },
+          "negativeCoverageFailureRate": {
+            "value": 0.0,
+            "numerator": 0,
+            "denominator": 26,
+            "wilson95": [
+              0.0,
+              0.128729
+            ],
+            "clusterBootstrap95": [
+              0.0,
+              0.0
+            ]
+          },
+          "invariantPassRate": {
+            "value": 0.988889,
+            "numerator": 89,
+            "denominator": 90,
+            "wilson95": [
+              0.939716,
+              0.998036
+            ],
+            "clusterBootstrap95": [
+              0.966667,
+              1.0
+            ]
+          }
+        },
+        "macro": {
+          "detectionPrecision": {
+            "value": 1.0,
+            "rules": 6
+          },
+          "detectionRecall": {
+            "value": 0.981482,
+            "rules": 6
+          },
+          "detectionF1": {
+            "value": 0.990196,
+            "rules": 6
+          }
+        },
+        "perRule": [
+          {
+            "ruleId": "payment-term-max-60d",
+            "risk": "high",
+            "items": 9,
+            "goldPositives": 3,
+            "goldNegatives": 6,
+            "predictedPositives": 3,
+            "tp": 3,
+            "fp": 0,
+            "fn": 0,
+            "tn": 6,
+            "precision": 1.0,
+            "precisionWilson95": [
+              0.438503,
+              1.0
+            ],
+            "recall": 1.0,
+            "recallWilson95": [
+              0.438503,
+              1.0
+            ],
+            "f1": 1.0,
+            "typeConsistencyRate": 1.0,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 0,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 0,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "no-full-prepayment",
+            "risk": "high",
+            "items": 9,
+            "goldPositives": 0,
+            "goldNegatives": 9,
+            "predictedPositives": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "tn": 9,
+            "precision": null,
+            "precisionWilson95": null,
+            "recall": null,
+            "recallWilson95": null,
+            "f1": null,
+            "typeConsistencyRate": null,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 9,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 0,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "late-payment-interest",
+            "risk": "medium",
+            "items": 9,
+            "goldPositives": 0,
+            "goldNegatives": 9,
+            "predictedPositives": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "tn": 9,
+            "precision": null,
+            "precisionWilson95": null,
+            "recall": null,
+            "recallWilson95": null,
+            "f1": null,
+            "typeConsistencyRate": null,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 0,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 0,
+            "unverifiedEvidence": 1
+          },
+          {
+            "ruleId": "unilateral-termination",
+            "risk": "medium",
+            "items": 9,
+            "goldPositives": 0,
+            "goldNegatives": 9,
+            "predictedPositives": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "tn": 9,
+            "precision": null,
+            "precisionWilson95": null,
+            "recall": null,
+            "recallWilson95": null,
+            "f1": null,
+            "typeConsistencyRate": null,
+            "verdictAccuracy": 0.888889,
+            "abstentionRate": 0.111111,
+            "negativeRequired": 8,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 1,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "liability-cap-min",
+            "risk": "high",
+            "items": 9,
+            "goldPositives": 9,
+            "goldNegatives": 0,
+            "predictedPositives": 9,
+            "tp": 9,
+            "fp": 0,
+            "fn": 0,
+            "tn": 0,
+            "precision": 1.0,
+            "precisionWilson95": [
+              0.700855,
+              1.0
+            ],
+            "recall": 1.0,
+            "recallWilson95": [
+              0.700855,
+              1.0
+            ],
+            "f1": 1.0,
+            "typeConsistencyRate": 1.0,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 3,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 0,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "confidentiality-term",
+            "risk": "medium",
+            "items": 9,
+            "goldPositives": 6,
+            "goldNegatives": 3,
+            "predictedPositives": 6,
+            "tp": 6,
+            "fp": 0,
+            "fn": 0,
+            "tn": 3,
+            "precision": 1.0,
+            "precisionWilson95": [
+              0.609666,
+              1.0
+            ],
+            "recall": 1.0,
+            "recallWilson95": [
+              0.609666,
+              1.0
+            ],
+            "f1": 1.0,
+            "typeConsistencyRate": 0.166667,
+            "verdictAccuracy": 0.444444,
+            "abstentionRate": 0.0,
+            "negativeRequired": 5,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 0,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "ip-ownership",
+            "risk": "high",
+            "items": 9,
+            "goldPositives": 6,
+            "goldNegatives": 3,
+            "predictedPositives": 6,
+            "tp": 6,
+            "fp": 0,
+            "fn": 0,
+            "tn": 3,
+            "precision": 1.0,
+            "precisionWilson95": [
+              0.609666,
+              1.0
+            ],
+            "recall": 1.0,
+            "recallWilson95": [
+              0.609666,
+              1.0
+            ],
+            "f1": 1.0,
+            "typeConsistencyRate": 0.833333,
+            "verdictAccuracy": 0.888889,
+            "abstentionRate": 0.0,
+            "negativeRequired": 1,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 0,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "acceptance-standard",
+            "risk": "medium",
+            "items": 9,
+            "goldPositives": 9,
+            "goldNegatives": 0,
+            "predictedPositives": 8,
+            "tp": 8,
+            "fp": 0,
+            "fn": 1,
+            "tn": 0,
+            "precision": 1.0,
+            "precisionWilson95": [
+              0.675592,
+              1.0
+            ],
+            "recall": 0.888889,
+            "recallWilson95": [
+              0.565,
+              0.980109
+            ],
+            "f1": 0.941177,
+            "typeConsistencyRate": 0.888889,
+            "verdictAccuracy": 0.888889,
+            "abstentionRate": 0.0,
+            "negativeRequired": 0,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 0,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "dispute-resolution",
+            "risk": "low",
+            "items": 9,
+            "goldPositives": 6,
+            "goldNegatives": 3,
+            "predictedPositives": 6,
+            "tp": 6,
+            "fp": 0,
+            "fn": 0,
+            "tn": 3,
+            "precision": 1.0,
+            "precisionWilson95": [
+              0.609666,
+              1.0
+            ],
+            "recall": 1.0,
+            "recallWilson95": [
+              0.609666,
+              1.0
+            ],
+            "f1": 1.0,
+            "typeConsistencyRate": 1.0,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 0,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 0,
+            "unverifiedEvidence": 0
+          },
+          {
+            "ruleId": "governing-law",
+            "risk": "low",
+            "items": 9,
+            "goldPositives": 0,
+            "goldNegatives": 9,
+            "predictedPositives": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "tn": 9,
+            "precision": null,
+            "precisionWilson95": null,
+            "recall": null,
+            "recallWilson95": null,
+            "f1": null,
+            "typeConsistencyRate": null,
+            "verdictAccuracy": 1.0,
+            "abstentionRate": 0.0,
+            "negativeRequired": 0,
+            "negativeCoverageFailures": 0,
+            "coverageFailures": 0,
+            "unverifiedEvidence": 0
+          }
+        ],
+        "bySourceType": {
+          "synthetic": {
+            "counts": {
+              "items": 90,
+              "goldPositives": 39,
+              "goldNegatives": 51,
+              "predictedPositives": 38,
+              "tp": 38,
+              "fp": 0,
+              "fn": 1,
+              "tn": 51,
+              "exact": 82,
+              "positiveTypeMatches": 32,
+              "abstentions": 1,
+              "negativeRequired": 26,
+              "negativeFailures": 0,
+              "unverifiedEvidence": 1,
+              "invariantOkItems": 89,
+              "coverageFailures": 1,
+              "coverageUnknown": 0,
+              "coveragePartial": 1,
+              "coverageMissing": 0,
+              "highRiskItems": 36,
+              "highRiskGoldPositives": 18,
+              "highRiskTp": 18
+            },
+            "micro": {
+              "detectionPrecision": 1.0,
+              "detectionRecall": 0.974359,
+              "detectionF1": 0.987013,
+              "verdictAccuracy": 0.911111,
+              "typeConsistencyRate": 0.820513,
+              "highRiskRecall": 1.0,
+              "negativeFalsePositiveRate": 0.0,
+              "abstentionRate": 0.011111,
+              "coverageFailureRate": 0.011111,
+              "negativeCoverageFailureRate": 0.0,
+              "invariantPassRate": 0.988889
+            },
+            "macro": {
+              "detectionPrecision": 1.0,
+              "detectionRecall": 0.981482,
+              "detectionF1": 0.990196
+            },
+            "contracts": 3
+          }
+        },
+        "passK": {
+          "repeat": 3,
+          "observedRunsPerCase": {
+            "min": 3,
+            "max": 3
+          },
+          "contractInvariantsAllRunsRate": 0.666667,
+          "contractExactAllRunsRate": 0.0,
+          "findingStabilityRate": 0.866667,
+          "findingExactAllRunsRate": 0.833333,
+          "pass3ContractInvariantsRate": 0.666667,
+          "pass3ContractExactRate": 0.0,
+          "pass3FindingStabilityRate": 0.866667,
+          "pass3FindingExactRate": 0.833333
+        },
+        "failureReasons": {
+          "critic_downgraded": 1,
+          "schema_invalid": 1
+        },
+        "usage": {
+          "runs": 9,
+          "modelRequests": 485,
+          "toolAttempts": 446,
+          "toolSuccesses": 445,
+          "inputTokens": 1765795,
+          "outputTokens": 115393,
+          "estimatedCostUsd": 0.0,
+          "wallTimeMs": 1324389,
+          "meanElapsedMsPerRun": 147154.3
+        },
+        "ci": {
+          "method": "Wilson 95% (statsmodels proportion_confint) + contract-cluster bootstrap percentile 95% (scipy.stats.bootstrap)",
+          "clusterUnit": "contract",
+          "bootstrapResamples": 2000,
+          "bootstrapSeed": 20250601,
+          "contracts": 3,
+          "goldPositives": 39,
+          "items": 90
+        },
+        "citation": {
+          "submittedQuotes": 77,
+          "verifiedQuotes": 76,
+          "unverifiedQuotes": 1,
+          "verifiedQuoteRate": 0.987013,
+          "verifiedQuoteRateWilson95": [
+            0.930038,
+            0.997704
+          ],
+          "decidedFindings": 89,
+          "findingsWithQuotes": 63,
+          "findingsWithVerifiedQuote": 63
+        },
+        "criticUsage": {
+          "criticRequests": 90,
+          "criticUpholds": 89,
+          "criticDowngraded": 1,
+          "criticFailed": 0
+        }
+      },
+      "elapsedMs": 500703,
+      "reportPath": "systems/b2/report.json"
+    }
+  },
+  "comparison": {
+    "order": [
+      "B0",
+      "B1",
+      "B2a",
+      "B2"
+    ],
+    "rows": [
+      {
+        "system": "B0",
+        "description": "单次长上下文 Prompt（无工具；全文 + Playbook + 输出 schema）",
+        "metrics": {
+          "verdictAccuracy": 0.9,
+          "detectionPrecision": 1.0,
+          "detectionRecall": 0.923077,
+          "detectionF1": 0.96,
+          "highRiskRecall": 1.0,
+          "typeConsistencyRate": 0.769231,
+          "negativeFalsePositiveRate": 0.0,
+          "abstentionRate": 0.0,
+          "coverageFailureRate": 1.0,
+          "verifiedQuoteRate": 1.0,
+          "invariantPassRate": 0.7
+        },
+        "ci": {
+          "verdictAccuracy": [
+            0.820758,
+            0.946493
+          ],
+          "detectionPrecision": [
+            0.903581,
+            1.0
+          ],
+          "detectionRecall": [
+            0.796789,
+            0.973493
+          ],
+          "detectionF1": [
+            0.8,
+            1.0
+          ],
+          "highRiskRecall": [
+            0.824121,
+            1.0
+          ],
+          "typeConsistencyRate": [
+            0.616637,
+            0.873542
+          ],
+          "negativeFalsePositiveRate": [
+            0.0,
+            0.070047
+          ],
+          "abstentionRate": [
+            0.0,
+            0.040936
+          ],
+          "coverageFailureRate": [
+            0.959064,
+            1.0
+          ],
+          "verifiedQuoteRate": [
+            0.968211,
+            1.0
+          ],
+          "invariantPassRate": [
+            0.598735,
+            0.784891
+          ]
+        },
+        "pass3ContractInvariantsRate": 0.0,
+        "pass3ContractExactRate": 0.0,
+        "pass3FindingStabilityRate": 1.0,
+        "pass3FindingExactRate": 0.9,
+        "citation": {
+          "submittedQuotes": 117,
+          "verifiedQuotes": 117,
+          "unverifiedQuotes": 0,
+          "verifiedQuoteRate": 1.0,
+          "verifiedQuoteRateWilson95": [
+            0.968211,
+            1.0
+          ],
+          "decidedFindings": 90,
+          "findingsWithQuotes": 87,
+          "findingsWithVerifiedQuote": 87
+        },
+        "counts": {
+          "contracts": 3,
+          "runs": 9,
+          "items": 90,
+          "goldPositives": 39,
+          "tp": 36,
+          "fp": 0,
+          "fn": 3,
+          "exact": 81,
+          "abstentions": 0,
+          "unverifiedEvidence": 0,
+          "negativeFailures": 27,
+          "taskFailures": 0,
+          "evaluatorFailures": 0
+        },
+        "cost": {
+          "modelRequests": 9,
+          "avgModelRequestsPerRun": 1.0,
+          "toolAttempts": 0,
+          "avgToolAttemptsPerRun": 0.0,
+          "inputTokens": 24585,
+          "outputTokens": 24509,
+          "estimatedCostUsd": 0.0,
+          "wallTimeMs": 147706,
+          "avgElapsedMsPerRun": 16411.8
+        },
+        "deltaVsPrevious": null
+      },
+      {
+        "system": "B1",
+        "description": "逐规则 Agent（同 5 工具与预算；record_finding 不校验引文、无负向协议）",
+        "metrics": {
+          "verdictAccuracy": 0.888889,
+          "detectionPrecision": 1.0,
+          "detectionRecall": 0.948718,
+          "detectionF1": 0.973684,
+          "highRiskRecall": 1.0,
+          "typeConsistencyRate": 0.820513,
+          "negativeFalsePositiveRate": 0.0,
+          "abstentionRate": 0.033333,
+          "coverageFailureRate": 1.0,
+          "verifiedQuoteRate": 1.0,
+          "invariantPassRate": 0.822222
+        },
+        "ci": {
+          "verdictAccuracy": [
+            0.807422,
+            0.938517
+          ],
+          "detectionPrecision": [
+            0.905942,
+            1.0
+          ],
+          "detectionRecall": [
+            0.831144,
+            0.985822
+          ],
+          "detectionF1": [
+            0.875,
+            1.0
+          ],
+          "highRiskRecall": [
+            0.824121,
+            1.0
+          ],
+          "typeConsistencyRate": [
+            0.67332,
+            0.910227
+          ],
+          "negativeFalsePositiveRate": [
+            0.0,
+            0.070047
+          ],
+          "abstentionRate": [
+            0.0114,
+            0.093473
+          ],
+          "coverageFailureRate": [
+            0.959064,
+            1.0
+          ],
+          "verifiedQuoteRate": [
+            0.971721,
+            1.0
+          ],
+          "invariantPassRate": [
+            0.730561,
+            0.887503
+          ]
+        },
+        "pass3ContractInvariantsRate": 0.0,
+        "pass3ContractExactRate": 0.0,
+        "pass3FindingStabilityRate": 0.9,
+        "pass3FindingExactRate": 0.833333,
+        "citation": {
+          "submittedQuotes": 132,
+          "verifiedQuotes": 132,
+          "unverifiedQuotes": 0,
+          "verifiedQuoteRate": 1.0,
+          "verifiedQuoteRateWilson95": [
+            0.971721,
+            1.0
+          ],
+          "decidedFindings": 87,
+          "findingsWithQuotes": 76,
+          "findingsWithVerifiedQuote": 76
+        },
+        "counts": {
+          "contracts": 3,
+          "runs": 9,
+          "items": 90,
+          "goldPositives": 39,
+          "tp": 37,
+          "fp": 0,
+          "fn": 2,
+          "exact": 80,
+          "abstentions": 3,
+          "unverifiedEvidence": 0,
+          "negativeFailures": 13,
+          "taskFailures": 0,
+          "evaluatorFailures": 0
+        },
+        "cost": {
+          "modelRequests": 441,
+          "avgModelRequestsPerRun": 49.0,
+          "toolAttempts": 641,
+          "avgToolAttemptsPerRun": 71.22,
+          "inputTokens": 1587181,
+          "outputTokens": 87405,
+          "estimatedCostUsd": 0.0,
+          "wallTimeMs": 837604,
+          "avgElapsedMsPerRun": 93067.1
+        },
+        "deltaVsPrevious": {
+          "previousSystem": "B0",
+          "verdictAccuracy": {
+            "delta": -0.011111,
+            "ciOverlap": true,
+            "previous": 0.9,
+            "current": 0.888889
+          },
+          "detectionPrecision": {
+            "delta": 0.0,
+            "ciOverlap": true,
+            "previous": 1.0,
+            "current": 1.0
+          },
+          "detectionRecall": {
+            "delta": 0.025641,
+            "ciOverlap": true,
+            "previous": 0.923077,
+            "current": 0.948718
+          },
+          "detectionF1": {
+            "delta": 0.013684,
+            "ciOverlap": true,
+            "previous": 0.96,
+            "current": 0.973684
+          },
+          "highRiskRecall": {
+            "delta": 0.0,
+            "ciOverlap": true,
+            "previous": 1.0,
+            "current": 1.0
+          },
+          "typeConsistencyRate": {
+            "delta": 0.051282,
+            "ciOverlap": true,
+            "previous": 0.769231,
+            "current": 0.820513
+          },
+          "negativeFalsePositiveRate": {
+            "delta": 0.0,
+            "ciOverlap": true,
+            "previous": 0.0,
+            "current": 0.0
+          },
+          "abstentionRate": {
+            "delta": 0.033333,
+            "ciOverlap": true,
+            "previous": 0.0,
+            "current": 0.033333
+          },
+          "coverageFailureRate": {
+            "delta": 0.0,
+            "ciOverlap": true,
+            "previous": 1.0,
+            "current": 1.0
+          },
+          "verifiedQuoteRate": {
+            "delta": 0.0,
+            "ciOverlap": true,
+            "previous": 1.0,
+            "current": 1.0
+          },
+          "invariantPassRate": {
+            "delta": 0.122222,
+            "ciOverlap": true,
+            "previous": 0.7,
+            "current": 0.822222
+          },
+          "cost": {
+            "modelRequestsDelta": 432,
+            "avgModelRequestsDelta": 48.0,
+            "inputTokensDelta": 1562596,
+            "outputTokensDelta": 62896,
+            "wallTimeMsDelta": 689898
+          }
+        }
+      },
+      {
+        "system": "B2a",
+        "description": "B1 + 证据句柄/核验 + 负向证据 + 重试",
+        "metrics": {
+          "verdictAccuracy": 0.922222,
+          "detectionPrecision": 1.0,
+          "detectionRecall": 0.974359,
+          "detectionF1": 0.987013,
+          "highRiskRecall": 1.0,
+          "typeConsistencyRate": 0.820513,
+          "negativeFalsePositiveRate": 0.0,
+          "abstentionRate": 0.0,
+          "coverageFailureRate": 0.0,
+          "verifiedQuoteRate": 0.975,
+          "invariantPassRate": 0.977778
+        },
+        "ci": {
+          "verdictAccuracy": [
+            0.848061,
+            0.961815
+          ],
+          "detectionPrecision": [
+            0.90819,
+            1.0
+          ],
+          "detectionRecall": [
+            0.86819,
+            0.995459
+          ],
+          "detectionF1": [
+            0.941177,
+            1.0
+          ],
+          "highRiskRecall": [
+            0.824121,
+            1.0
+          ],
+          "typeConsistencyRate": [
+            0.67332,
+            0.910227
+          ],
+          "negativeFalsePositiveRate": [
+            0.0,
+            0.070047
+          ],
+          "abstentionRate": [
+            0.0,
+            0.040936
+          ],
+          "coverageFailureRate": [
+            0.0,
+            0.040936
+          ],
+          "verifiedQuoteRate": [
+            0.913356,
+            0.993117
+          ],
+          "invariantPassRate": [
+            0.922555,
+            0.993885
+          ]
+        },
+        "pass3ContractInvariantsRate": 0.666667,
+        "pass3ContractExactRate": 0.0,
+        "pass3FindingStabilityRate": 0.966667,
+        "pass3FindingExactRate": 0.9,
+        "citation": {
+          "submittedQuotes": 80,
+          "verifiedQuotes": 78,
+          "unverifiedQuotes": 2,
+          "verifiedQuoteRate": 0.975,
+          "verifiedQuoteRateWilson95": [
+            0.913356,
+            0.993117
+          ],
+          "decidedFindings": 90,
+          "findingsWithQuotes": 63,
+          "findingsWithVerifiedQuote": 63
+        },
+        "counts": {
+          "contracts": 3,
+          "runs": 9,
+          "items": 90,
+          "goldPositives": 39,
+          "tp": 38,
+          "fp": 0,
+          "fn": 1,
+          "exact": 83,
+          "abstentions": 0,
+          "unverifiedEvidence": 2,
+          "negativeFailures": 0,
+          "taskFailures": 0,
+          "evaluatorFailures": 0
+        },
+        "cost": {
+          "modelRequests": 399,
+          "avgModelRequestsPerRun": 44.33,
+          "toolAttempts": 449,
+          "avgToolAttemptsPerRun": 49.89,
+          "inputTokens": 1666418,
+          "outputTokens": 87504,
+          "estimatedCostUsd": 0.0,
+          "wallTimeMs": 1662806,
+          "avgElapsedMsPerRun": 184756.2
+        },
+        "deltaVsPrevious": {
+          "previousSystem": "B1",
+          "verdictAccuracy": {
+            "delta": 0.033333,
+            "ciOverlap": true,
+            "previous": 0.888889,
+            "current": 0.922222
+          },
+          "detectionPrecision": {
+            "delta": 0.0,
+            "ciOverlap": true,
+            "previous": 1.0,
+            "current": 1.0
+          },
+          "detectionRecall": {
+            "delta": 0.025641,
+            "ciOverlap": true,
+            "previous": 0.948718,
+            "current": 0.974359
+          },
+          "detectionF1": {
+            "delta": 0.013329,
+            "ciOverlap": true,
+            "previous": 0.973684,
+            "current": 0.987013
+          },
+          "highRiskRecall": {
+            "delta": 0.0,
+            "ciOverlap": true,
+            "previous": 1.0,
+            "current": 1.0
+          },
+          "typeConsistencyRate": {
+            "delta": 0.0,
+            "ciOverlap": true,
+            "previous": 0.820513,
+            "current": 0.820513
+          },
+          "negativeFalsePositiveRate": {
+            "delta": 0.0,
+            "ciOverlap": true,
+            "previous": 0.0,
+            "current": 0.0
+          },
+          "abstentionRate": {
+            "delta": -0.033333,
+            "ciOverlap": true,
+            "previous": 0.033333,
+            "current": 0.0
+          },
+          "coverageFailureRate": {
+            "delta": -1.0,
+            "ciOverlap": false,
+            "previous": 1.0,
+            "current": 0.0
+          },
+          "verifiedQuoteRate": {
+            "delta": -0.025,
+            "ciOverlap": true,
+            "previous": 1.0,
+            "current": 0.975
+          },
+          "invariantPassRate": {
+            "delta": 0.155556,
+            "ciOverlap": false,
+            "previous": 0.822222,
+            "current": 0.977778
+          },
+          "cost": {
+            "modelRequestsDelta": -42,
+            "avgModelRequestsDelta": -4.67,
+            "inputTokensDelta": 79237,
+            "outputTokensDelta": 99,
+            "wallTimeMsDelta": 825202
+          }
+        }
+      },
+      {
+        "system": "B2",
+        "description": "B2a + Critic（只降级；OutputGuardrail）",
+        "metrics": {
+          "verdictAccuracy": 0.911111,
+          "detectionPrecision": 1.0,
+          "detectionRecall": 0.974359,
+          "detectionF1": 0.987013,
+          "highRiskRecall": 1.0,
+          "typeConsistencyRate": 0.820513,
+          "negativeFalsePositiveRate": 0.0,
+          "abstentionRate": 0.011111,
+          "coverageFailureRate": 0.011111,
+          "verifiedQuoteRate": 0.987013,
+          "invariantPassRate": 0.988889
+        },
+        "ci": {
+          "verdictAccuracy": [
+            0.834295,
+            0.95427
+          ],
+          "detectionPrecision": [
+            0.90819,
+            1.0
+          ],
+          "detectionRecall": [
+            0.86819,
+            0.995459
+          ],
+          "detectionF1": [
+            0.941177,
+            1.0
+          ],
+          "highRiskRecall": [
+            0.824121,
+            1.0
+          ],
+          "typeConsistencyRate": [
+            0.67332,
+            0.910227
+          ],
+          "negativeFalsePositiveRate": [
+            0.0,
+            0.070047
+          ],
+          "abstentionRate": [
+            0.001964,
+            0.060284
+          ],
+          "coverageFailureRate": [
+            0.001964,
+            0.060284
+          ],
+          "verifiedQuoteRate": [
+            0.930038,
+            0.997704
+          ],
+          "invariantPassRate": [
+            0.939716,
+            0.998036
+          ]
+        },
+        "pass3ContractInvariantsRate": 0.666667,
+        "pass3ContractExactRate": 0.0,
+        "pass3FindingStabilityRate": 0.866667,
+        "pass3FindingExactRate": 0.833333,
+        "citation": {
+          "submittedQuotes": 77,
+          "verifiedQuotes": 76,
+          "unverifiedQuotes": 1,
+          "verifiedQuoteRate": 0.987013,
+          "verifiedQuoteRateWilson95": [
+            0.930038,
+            0.997704
+          ],
+          "decidedFindings": 89,
+          "findingsWithQuotes": 63,
+          "findingsWithVerifiedQuote": 63
+        },
+        "counts": {
+          "contracts": 3,
+          "runs": 9,
+          "items": 90,
+          "goldPositives": 39,
+          "tp": 38,
+          "fp": 0,
+          "fn": 1,
+          "exact": 82,
+          "abstentions": 1,
+          "unverifiedEvidence": 1,
+          "negativeFailures": 0,
+          "taskFailures": 0,
+          "evaluatorFailures": 0
+        },
+        "cost": {
+          "modelRequests": 485,
+          "avgModelRequestsPerRun": 53.89,
+          "toolAttempts": 446,
+          "avgToolAttemptsPerRun": 49.56,
+          "inputTokens": 1765795,
+          "outputTokens": 115393,
+          "estimatedCostUsd": 0.0,
+          "wallTimeMs": 1324389,
+          "avgElapsedMsPerRun": 147154.3
+        },
+        "deltaVsPrevious": {
+          "previousSystem": "B2a",
+          "verdictAccuracy": {
+            "delta": -0.011111,
+            "ciOverlap": true,
+            "previous": 0.922222,
+            "current": 0.911111
+          },
+          "detectionPrecision": {
+            "delta": 0.0,
+            "ciOverlap": true,
+            "previous": 1.0,
+            "current": 1.0
+          },
+          "detectionRecall": {
+            "delta": 0.0,
+            "ciOverlap": true,
+            "previous": 0.974359,
+            "current": 0.974359
+          },
+          "detectionF1": {
+            "delta": 0.0,
+            "ciOverlap": true,
+            "previous": 0.987013,
+            "current": 0.987013
+          },
+          "highRiskRecall": {
+            "delta": 0.0,
+            "ciOverlap": true,
+            "previous": 1.0,
+            "current": 1.0
+          },
+          "typeConsistencyRate": {
+            "delta": 0.0,
+            "ciOverlap": true,
+            "previous": 0.820513,
+            "current": 0.820513
+          },
+          "negativeFalsePositiveRate": {
+            "delta": 0.0,
+            "ciOverlap": true,
+            "previous": 0.0,
+            "current": 0.0
+          },
+          "abstentionRate": {
+            "delta": 0.011111,
+            "ciOverlap": true,
+            "previous": 0.0,
+            "current": 0.011111
+          },
+          "coverageFailureRate": {
+            "delta": 0.011111,
+            "ciOverlap": true,
+            "previous": 0.0,
+            "current": 0.011111
+          },
+          "verifiedQuoteRate": {
+            "delta": 0.012013,
+            "ciOverlap": true,
+            "previous": 0.975,
+            "current": 0.987013
+          },
+          "invariantPassRate": {
+            "delta": 0.011111,
+            "ciOverlap": true,
+            "previous": 0.977778,
+            "current": 0.988889
+          },
+          "cost": {
+            "modelRequestsDelta": 86,
+            "avgModelRequestsDelta": 9.56,
+            "inputTokensDelta": 99377,
+            "outputTokensDelta": 27889,
+            "wallTimeMsDelta": -338417
+          }
+        }
+      }
+    ],
+    "criticDecision": {
+      "b2a": {
+        "detectionPrecision": 1.0,
+        "detectionF1": 0.987013,
+        "verdictAccuracy": 0.922222,
+        "abstentionRate": 0.0,
+        "verifiedQuoteRate": 0.975,
+        "cost": {
+          "modelRequests": 399,
+          "avgModelRequestsPerRun": 44.33,
+          "toolAttempts": 449,
+          "avgToolAttemptsPerRun": 49.89,
+          "inputTokens": 1666418,
+          "outputTokens": 87504,
+          "estimatedCostUsd": 0.0,
+          "wallTimeMs": 1662806,
+          "avgElapsedMsPerRun": 184756.2
+        }
+      },
+      "b2": {
+        "detectionPrecision": 1.0,
+        "detectionF1": 0.987013,
+        "verdictAccuracy": 0.911111,
+        "abstentionRate": 0.011111,
+        "verifiedQuoteRate": 0.987013,
+        "cost": {
+          "modelRequests": 485,
+          "avgModelRequestsPerRun": 53.89,
+          "toolAttempts": 446,
+          "avgToolAttemptsPerRun": 49.56,
+          "inputTokens": 1765795,
+          "outputTokens": 115393,
+          "estimatedCostUsd": 0.0,
+          "wallTimeMs": 1324389,
+          "avgElapsedMsPerRun": 147154.3
+        }
+      },
+      "deltas": {
+        "detectionPrecision": {
+          "delta": 0.0,
+          "ciOverlap": true,
+          "previous": 1.0,
+          "current": 1.0
+        },
+        "detectionF1": {
+          "delta": 0.0,
+          "ciOverlap": true,
+          "previous": 0.987013,
+          "current": 0.987013
+        },
+        "verdictAccuracy": {
+          "delta": -0.011111,
+          "ciOverlap": true,
+          "previous": 0.922222,
+          "current": 0.911111
+        },
+        "abstentionRate": {
+          "delta": 0.011111,
+          "ciOverlap": true,
+          "previous": 0.0,
+          "current": 0.011111
+        },
+        "costModelRequests": 86,
+        "verifiedQuoteRate": 0.012013
+      },
+      "humanCitationSupport": "not_measured (no human spot check in this run)",
+      "recommendation": "no automated gain over B2a (detection precision/F1 unchanged, verdict accuracy lower, abstention higher, model requests +86): per DESIGN §5.6/§7.4, Critic should be removed or kept disabled unless human citation-support spot checks show a clear gain"
+    }
+  }
+}
