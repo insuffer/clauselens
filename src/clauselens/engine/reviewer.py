@@ -48,10 +48,10 @@ CATEGORY_TERMS: dict[str, list[str]] = {
     "liability": ["违约金", "赔偿", "责任", "上限", "限额", "损失"],
     "termination": ["解除", "终止", "单方", "随时"],
     "confidentiality": ["保密", "商业秘密", "机密", "保密期限"],
-    "ip": ["知识产权", "著作权", "专利", "源代码", "算法", "交付成果", "定制开发"],
+    "ip": ["知识产权", "著作权", "版权", "专利", "源代码", "算法", "交付成果", "定制开发"],
     "acceptance": ["验收", "交付物", "试运行", "测试"],
     "dispute": ["争议", "仲裁", "诉讼", "管辖", "法院"],
-    "governing-law": ["适用法律", "准据法", "法律适用", "中华人民共和国法律"],
+    "governing-law": ["适用法律", "适用的法律", "准据法", "法律适用", "中华人民共和国法律"],
 }
 
 _UNIT_LABEL = {"工作日": "个工作日", "自然日": "日", "日": "日", "天": "天", "周": "周", "个月": "个月", "月": "个月"}
@@ -74,6 +74,66 @@ def _sentence_with(text: str, pattern: str | re.Pattern[str]) -> str | None:
         if rx.search(sentence):
             return sentence
     return None
+
+
+# ---------------------------------------------------------------------------
+# Template awareness helpers (blank amounts/ratios, unchecked boxes, blanks)
+# ---------------------------------------------------------------------------
+
+_CHECKED_MARK_RE = re.compile(r"[☑☒√✓✔■]")
+_BLANK_TOKEN_RE = re.compile(r"(?:_{2,}|＿{2,}|…{2,}|\.{4,}|（\s*）|\(\s*\))")
+
+
+def _has_blank_amount(text: str) -> bool:
+    """Whether a sentence still contains an unfilled monetary/percentage field.
+
+    Filled contracts keep their numbers before units (``30 日``, ``5%``, ``合同总额的 10%``),
+    while official blank templates leave spaces/underscores before ``元``/``%``/``‰``/``倍``
+    or after ``万分之``. Those placeholders must not be treated as a concrete promise.
+    """
+    if not text:
+        return False
+    if _BLANK_TOKEN_RE.search(text):
+        return True
+    if re.search(r"(?:万分之|千分之|百分之)\s*(?:的|[。；，,]|$)", text):
+        return True
+    if re.search(r"(?:万分之|千分之|百分之)\s+\S", text):
+        return True
+    for match in re.finditer(r"\s+(元|万元|亿元|%|％|‰|倍)(?![0-9A-Za-z%％])", text):
+        j = match.start() - 1
+        while j >= 0 and text[j].isspace():
+            j -= 1
+        prev = text[j] if j >= 0 else ""
+        if not re.match(r"[0-9０-９一二三四五六七八九十百千万亿两.．)）]", prev):
+            return True
+    return False
+
+
+def _has_blank_dispute_slot(text: str) -> bool:
+    """Blank ordinal / forum name left unfilled in a dispute-resolution template."""
+    return bool(
+        re.search(
+            r"第\s*种(?:方式|解决|处理)?"
+            r"|(?:向|由|在|提交|提请|选择)\s+(?:人民法院|仲裁委员会)"
+            r"|提交\s+仲裁委员会",
+            text,
+        )
+    )
+
+
+def _strip_unchecked_option_lines(text: str) -> tuple[str, list[str]]:
+    """Drop lines that are only unchecked ``□`` template options."""
+    kept: list[str] = []
+    dropped: list[str] = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if "□" in stripped and not _CHECKED_MARK_RE.search(stripped):
+            dropped.append(stripped)
+        else:
+            kept.append(line)
+    return "\n".join(kept), dropped
 
 
 def make_evidence(
@@ -258,6 +318,10 @@ def _check_payment_term(rule: Rule, parsed: ParsedContract) -> HandlerResult:
         body = clause.body_text
         for pi, pattern in enumerate(patterns):
             for m in re.finditer(pattern, body):
+                # "交付房屋，每逾期一日，应当…支付违约金" is a late-delivery penalty,
+                # not a payment term. Skip penalty matches instead of reading "一日" as net 1 day.
+                if re.search(r"逾期|迟延|延迟|违约金|违约", m.group(0)):
+                    continue
                 arabic, cn_parenthetical, unit = m.group(1), m.group(2), m.group(3)
                 value = int(cn_parenthetical) if cn_parenthetical else _parse_number(arabic)
                 if value is None or value <= 0 or value > 3650:
@@ -384,22 +448,40 @@ def _check_no_full_prepayment(rule: Rule, parsed: ParsedContract) -> HandlerResu
 def _check_late_payment_interest(rule: Rule, parsed: ParsedContract) -> HandlerResult:
     candidates = _gather_candidates(parsed, rule)
     full_scan = _full_scan(rule)
+    blank_hit: tuple[ClauseNode, str] | None = None
     for clause in candidates:
         for sentence in _sentences(clause.body_text):
             has_delay = bool(re.search(r"(?:逾期|迟延|延迟)(?:付款|支付)|(?:未按(?:期|时)?支付)|(?:逾期)[^。；\n]{0,8}(?:付款|支付)", sentence))
             has_interest = bool(re.search(r"利息|违约金|滞纳金|万分之|LPR|利率|资金占用费", sentence))
-            if has_delay and has_interest:
-                rate_match = re.search(r"(?:日万分之[一二三四五六七八九十\d.]+|每日万分之[一二三四五六七八九十\d.]+|万分之[一二三四五六七八九十\d.]+|同期\s*LPR[^。；\n]{0,10}|年利率\s*\d+(?:\.\d+)?\s*%)", sentence)
-                rate_text = f"（{rate_match.group(0)}）" if rate_match else ""
-                return HandlerResult(
-                    Decision(
-                        verdict=Verdict.ok,
-                        claim=f"合同已约定买方迟延付款的利息或违约金计算方式{rate_text}。",
-                        clause=clause,
-                        quote=sentence,
-                    ),
-                    candidates,
-                )
+            if not (has_delay and has_interest):
+                continue
+            rate_match = re.search(r"(?:日万分之[一二三四五六七八九十\d.]+|每日万分之[一二三四五六七八九十\d.]+|万分之[一二三四五六七八九十\d.]+|同期\s*LPR[^。；\n]{0,10}|年利率\s*\d+(?:\.\d+)?\s*%)", sentence)
+            if rate_match is None and _has_blank_amount(sentence):
+                if blank_hit is None:
+                    blank_hit = (clause, sentence)
+                continue
+            rate_text = f"（{rate_match.group(0)}）" if rate_match else ""
+            return HandlerResult(
+                Decision(
+                    verdict=Verdict.ok,
+                    claim=f"合同已约定买方迟延付款的利息或违约金计算方式{rate_text}。",
+                    clause=clause,
+                    quote=sentence,
+                ),
+                candidates,
+            )
+    if blank_hit is not None:
+        clause, sentence = blank_hit
+        return HandlerResult(
+            Decision(
+                verdict=Verdict.violated,
+                claim="合同提到逾期付款违约金，但利率/金额为空白模板字段，无法计算逾期成本，约定不完整。",
+                clause=clause,
+                quote=sentence,
+                suggestion=rule.suggestion_hint,
+            ),
+            candidates,
+        )
     negative = _negative_evidence(
         rule,
         parsed,
@@ -430,7 +512,12 @@ def _check_unilateral_termination(rule: Rule, parsed: ParsedContract) -> Handler
         r"(?:甲方|买方|需方)[^。；\n]{0,12}?(?:有权|可以)[^。；\n]{0,6}?(?:单方|随时|无条件)(?:解除|终止)",
         r"(?:甲方|买方|需方)有权提前\s*\d+\s*(?:日|天)?\s*(?:书面)?通知[^。；\n]{0,8}?(?:解除|终止)",
     ]
-    legitimate = re.compile(r"违约|严重违反|重大过错|不可抗力|法定解除|破产|清算|丧失履约能力|乙方.*?(?:同样|同等|亦|也|均)(?:享有|有权)|双方均有权|任何一方")
+    legitimate = re.compile(
+        r"违约|严重违反|重大过错|不可抗力|法定解除|破产|清算|丧失履约能力"
+        r"|(?:甲方|买方|需方)(?:或者|或|和|与|及)(?:乙方|卖方|供方)"
+        r"|双方(?:均)?|任何一方|任一方"
+        r"|乙方.*?(?:同样|同等|亦|也|均)(?:享有|有权)"
+    )
     for clause in candidates:
         for sentence in _sentences(clause.body_text):
             if any(re.search(p, sentence) for p in patterns):
@@ -548,16 +635,24 @@ def _check_liability_cap(rule: Rule, parsed: ParsedContract) -> HandlerResult:
 def _check_confidentiality(rule: Rule, parsed: ParsedContract) -> HandlerResult:
     candidates = _gather_candidates(parsed, rule)
     full_scan = _full_scan(rule)
-    confidentiality_clauses = [c for c in candidates if "保密" in c.text]
+    confidentiality_clauses = [c for c in candidates if re.search(r"保密|商业秘密|机密", c.text)]
     duration_patterns = [
         r"(?:保密期限|保密义务|保密责任)[^。；\n]{0,32}?(?:\d+\s*年|[一二三四五六七八九十]+年|永久|长期|无期限|合同终止后|协议终止后|终止或解除后|解除或终止后|存续|持续有效)",
         r"(?:终止|解除|期限届满)(?:后|之后)[^。；\n]{0,18}?(?:\d+\s*年|[一二三四五六七八九十]+年|永久|长期|继续有效)",
         r"保密期限[^。；\n]{0,12}?(?:为|自)[^。；\n]{0,24}?(?:\d+\s*年|[一二三四五六七八九十]+年|永久|长期)",
+        r"(?:直至|直到)[^。；\n]{0,28}?(?:公开|披露|为公众所知|进入公有领域)",
     ]
     for clause in confidentiality_clauses:
         for sentence in _sentences(clause.body_text):
-            if any(re.search(p, sentence) for p in duration_patterns) and "保密" in sentence:
-                term = re.search(r"(?:终止|解除|期限届满)(?:后|之后)[^。；\n]{0,14}?(?:\d+\s*年|[一二三四五六七八九十]+年|永久|长期)|永久|长期|\d+\s*年", sentence)
+            if any(re.search(p, sentence) for p in duration_patterns) and re.search(
+                r"保密|商业秘密|机密|泄露", sentence
+            ):
+                term = re.search(
+                    r"(?:直至|直到)[^。；\n]{0,24}?(?:公开|披露|为公众所知|进入公有领域)"
+                    r"|(?:终止|解除|期限届满)(?:后|之后)[^。；\n]{0,14}?(?:\d+\s*年|[一二三四五六七八九十]+年|永久|长期)"
+                    r"|永久|长期|\d+\s*年",
+                    sentence,
+                )
                 term_text = term.group(0) if term else "明确期限"
                 return HandlerResult(
                     Decision(
@@ -572,11 +667,16 @@ def _check_confidentiality(rule: Rule, parsed: ParsedContract) -> HandlerResult:
         # Prefer the clause that explicitly imposes a confidentiality obligation.
         best_clause = max(
             confidentiality_clauses,
-            key=lambda c: (c.text.count("保密义务"), c.text.count("商业秘密"), c.text.count("保密")),
+            key=lambda c: (
+                c.text.count("保密义务"),
+                c.text.count("商业秘密"),
+                c.text.count("保密"),
+                c.text.count("保密") + c.text.count("商业秘密") + c.text.count("机密"),
+            ),
         )
         quote = None
         for sentence in _sentences(best_clause.body_text):
-            if "保密" in sentence:
+            if re.search(r"保密|商业秘密|机密", sentence):
                 quote = sentence
                 break
         quote = quote or best_clause.body_text.strip().split("\n")[0][:120]
@@ -615,20 +715,33 @@ def _check_confidentiality(rule: Rule, parsed: ParsedContract) -> HandlerResult:
 def _check_ip_ownership(rule: Rule, parsed: ParsedContract) -> HandlerResult:
     candidates = _gather_candidates(parsed, rule)
     full_scan = _full_scan(rule)
+    secondary = r"(?:乙方|供方|服务方|受托方|承包方|监理人|设计人|开发方|承揽人)"
     bad_patterns = [
-        r"(?:乙方|供方|服务方|受托方|承包方)[^。；\n]{0,10}?(?:保留|享有|拥有)[^。；\n]{0,40}?(?:知识产权|著作权|专利权|全部权利)",
+        rf"{secondary}[^。；\n]{{0,10}}?(?:保留|享有|拥有)[^。；\n]{{0,40}}?(?:知识产权|著作权|专利权|版权|全部权利)",
         r"(?:核心算法|底层技术|通用组件|背景技术|基础技术)[^。；\n]{0,24}?(?:全部)?(?:知识产权|著作权)?[^。；\n]{0,10}?(?:归|由)(?:乙方|供方|服务方)(?:所有|享有|保留)",
         r"(?:甲方|买方|委托方)[^。；\n]{0,14}?仅(?:获得|取得|享有)[^。；\n]{0,18}?(?:有限|普通|非独占)(?:使用)?许可",
-        r"(?:知识产权|著作权)[^。；\n]{0,14}?(?:归|由)(?:乙方|供方|服务方)(?:所有|享有)",
+        rf"(?:知识产权|著作权|版权)[^。；\n]{{0,14}}?(?:归|由){secondary}(?:所有|享有)",
+        rf"{secondary}[^。；\n]{{0,24}}?(?:拥有|享有)[^。；\n]{{0,12}}?(?:版权|著作权|知识产权)[^。；\n]{{0,24}}?(?:甲方|委托人|买方)[^。；\n]{{0,12}}?仅(?:有权|获得|享有)?[^。；\n]{{0,10}}?使用",
     ]
     good_patterns = [
         r"(?:定制|开发|交付)成果[^。；\n]{0,24}?(?:知识产权|著作权)[^。；\n]{0,12}?(?:归|由)甲方",
         r"甲方[^。；\n]{0,18}?(?:享有|取得|拥有)[^。；\n]{0,26}?(?:定制|开发|交付)成果[^。；\n]{0,18}?(?:知识产权|著作权)",
         r"甲方(?:独立)?(?:享有|拥有|取得)[^。；\n]{0,30}?(?:全部)?知识产权",
     ]
+    ip_term = re.compile(r"知识产权|著作权|版权|专利权|源代码|核心算法|交付成果|开发成果")
+
+    def _has_substantive_ip_text(clause: ClauseNode) -> bool:
+        for line in clause.text.splitlines():
+            if not ip_term.search(line):
+                continue
+            if "□" in line and not re.search(r"归|归属|所有|享有|保留|许可|转让|版权", line):
+                continue
+            return True
+        return False
+
     ip_clauses = [
         c for c in candidates
-        if re.search(r"知识产权|著作权|专利权|源代码|核心算法|交付成果|开发成果", c.text)
+        if ip_term.search(c.text) and _has_substantive_ip_text(c)
     ]
     for clause in ip_clauses:
         body = clause.body_text
@@ -665,9 +778,12 @@ def _check_ip_ownership(rule: Rule, parsed: ParsedContract) -> HandlerResult:
         clause = ip_clauses[0]
         quote = None
         for sentence in _sentences(clause.body_text):
-            if re.search(r"知识产权|著作权|归属|许可", sentence):
-                quote = sentence
-                break
+            if not re.search(r"知识产权|著作权|版权|归属|许可|开发成果|交付成果", sentence):
+                continue
+            if "□" in sentence and not re.search(r"归|归属|所有|享有|保留|许可|转让|版权", sentence):
+                continue
+            quote = sentence
+            break
         return HandlerResult(
             Decision(
                 verdict=Verdict.violated,
@@ -732,9 +848,23 @@ def _check_acceptance(rule: Rule, parsed: ParsedContract) -> HandlerResult:
                 candidates,
             )
     if acceptance_clauses:
-        best_clause = max(acceptance_clauses, key=lambda c: (c.text.count("验收"), "验收标准" in c.text))
+        def _acceptance_rank(clause: ClauseNode) -> tuple[int, int, int]:
+            body = clause.body_text
+            substance = sum(
+                1
+                for kw in ("验收标准", "验收期限", "验收合格", "验收通过", "验收方式", "验收程序", "验收指标", "默认验收", "交验", "检验", "验收认可")
+                if kw in body
+            )
+            looks_like_form_note = 1 if re.search(r"本表适用于|附件[一二三四五六七八九十\d]*|设备清单|使用说明", body[:80]) else 0
+            return (substance, 0 if looks_like_form_note else 1, body.count("验收"))
+
+        best_clause = max(acceptance_clauses, key=_acceptance_rank)
         body = best_clause.body_text
-        quote = _sentence_with(body, r"验收|确认|交付物") or body.split("\n")[0]
+        quote = (
+            _sentence_with(body, r"视为验收合格|视为通过验收|验收标准|验收期限|验收合格|验收通过|交验|检验|验收程序|验收方式|验收指标")
+            or _sentence_with(body, r"验收|确认|交付物")
+            or body.split("\n")[0]
+        )
         if "验收" in body:
             claim = "验收标准约定不完整，未同时设置客观指标与逾期未答复视为验收合格的默认安排。"
         else:
@@ -769,9 +899,43 @@ def _check_dispute(rule: Rule, parsed: ParsedContract) -> HandlerResult:
         r"(?:北京|上海|广州|深圳|杭州|南京|武汉|成都|重庆|西安|天津|青岛|大连|厦门|苏州|郑州|长沙|合肥|福州|济南|昆明|贵阳|南宁|海口|太原|石家庄|沈阳|长春|哈尔滨|南昌|兰州|银川|西宁|乌鲁木齐|呼和浩特|拉萨|无锡|宁波|温州|佛山|东莞|珠海|中国国际经济贸易|深圳国际|上海国际|华南|贸仲|仲裁院|仲裁中心)[^。；\n]{0,12}?仲裁(?:委员会|院|中心)"
     )
     generic_arbitration = re.compile(r"仲裁委员会")
+    court_pattern = re.compile(r"人民法院|法院管辖|向[^。；\n]{0,12}法院(?:提起诉讼|起诉)")
+    conditional_court = re.compile(r"没有约定|未约定|没有订立|未订立|仲裁协议无效")
     for clause in candidates:
-        body = clause.body_text
-        if "仲裁" in body and re.search(r"法院|诉讼|起诉", body):
+        raw_body = clause.body_text
+        body, dropped_unchecked = _strip_unchecked_option_lines(raw_body)
+        if _has_blank_dispute_slot(body):
+            quote = (
+                _sentence_with(body, r"第\s*种|人民法院|仲裁委员会")
+                or _sentence_with(body, r"仲裁|法院|诉讼|起诉|争议")
+                or body.split("\n")[0]
+            )
+            return HandlerResult(
+                Decision(
+                    verdict=Verdict.violated,
+                    claim="争议解决条款的选择栏或机构名称为空白模板字段，未明确选定具体的仲裁委员会或管辖法院。",
+                    clause=clause,
+                    quote=quote,
+                    suggestion=rule.suggestion_hint,
+                ),
+                candidates,
+            )
+        if dropped_unchecked:
+            quote = _sentence_with(body, r"争议|解决方式|下述方式|协商|调解") or dropped_unchecked[0]
+            return HandlerResult(
+                Decision(
+                    verdict=Verdict.violated,
+                    claim="争议解决选项为未勾选的空白模板（□ 未选定），未明确约定仲裁机构或管辖法院。",
+                    clause=clause,
+                    quote=quote,
+                    suggestion=rule.suggestion_hint,
+                ),
+                candidates,
+            )
+        sentences = _sentences(body)
+        arbitration_choice = [s for s in sentences if "仲裁" in s and "仲裁协议" not in s]
+        court_choice = [s for s in sentences if court_pattern.search(s) and not conditional_court.search(s)]
+        if arbitration_choice and court_choice:
             quote = _sentence_with(body, r"仲裁|法院|诉讼|起诉") or body.split("\n")[0]
             return HandlerResult(
                 Decision(
@@ -784,8 +948,10 @@ def _check_dispute(rule: Rule, parsed: ParsedContract) -> HandlerResult:
                 candidates,
             )
         if "仲裁" in body:
-            for sentence in _sentences(body):
+            for sentence in sentences:
                 if "仲裁" not in sentence:
+                    continue
+                if "仲裁协议" in sentence and "仲裁委员会" not in sentence:
                     continue
                 if generic_arbitration.search(sentence) and not specific_arbitration.search(sentence):
                     return HandlerResult(
@@ -809,10 +975,20 @@ def _check_dispute(rule: Rule, parsed: ParsedContract) -> HandlerResult:
                         ),
                         candidates,
                     )
-    for clause in candidates:
-        body = clause.body_text
-        if re.search(r"人民法院|法院管辖|向[^。；\n]{0,12}法院(?:提起诉讼|起诉)", body):
-            quote = _sentence_with(body, r"人民法院|法院管辖|法院") or body.split("\n")[0]
+        if "专用条件" in body and re.search(r"仲裁|人民法院|法院", body):
+            quote = _sentence_with(body, r"人民法院|仲裁协议|专用条件") or body.split("\n")[0]
+            return HandlerResult(
+                Decision(
+                    verdict=Verdict.violated,
+                    claim="争议解决条款仅指向未填写的《专用条件》或附条件诉讼，未明确具体仲裁委员会或管辖法院。",
+                    clause=clause,
+                    quote=quote,
+                    suggestion=rule.suggestion_hint,
+                ),
+                candidates,
+            )
+        if court_choice:
+            quote = court_choice[0]
             return HandlerResult(
                 Decision(
                     verdict=Verdict.ok,
@@ -841,7 +1017,7 @@ def _check_governing_law(rule: Rule, parsed: ParsedContract) -> HandlerResult:
     for clause in candidates:
         body = clause.body_text
         for sentence in _sentences(body):
-            if re.search(r"适用[^。；\n]{0,16}?(?:中华人民共和国|中国)(?:大陆)?法律", sentence):
+            if re.search(r"适用[^。；\n]{0,24}?(?:中华人民共和国|中国)(?:大陆)?的?法律", sentence):
                 return HandlerResult(
                     Decision(
                         verdict=Verdict.ok,
@@ -851,7 +1027,7 @@ def _check_governing_law(rule: Rule, parsed: ParsedContract) -> HandlerResult:
                     ),
                     candidates,
                 )
-            if re.search(r"适用[^。；\n]{0,16}?(?:香港|澳门|台湾|英国|美国|新加坡|开曼|外国)[^。；\n]{0,8}?法律", sentence):
+            if re.search(r"适用[^。；\n]{0,24}?(?:香港|澳门|台湾|英国|美国|新加坡|开曼|外国)[^。；\n]{0,8}?的?法律", sentence):
                 return HandlerResult(
                     Decision(
                         verdict=Verdict.violated,

@@ -180,6 +180,103 @@ def test_confidentiality_with_explicit_term_is_ok() -> None:
     assert conf.evidence and "三年" in conf.evidence[0].normalized_quote
 
 
+def test_template_blank_fields_unchecked_boxes_and_mutual_termination_are_handled() -> None:
+    text = (
+        "房屋租赁合同\n"
+        "第1条 租金支付\n"
+        "甲方逾期交付房屋，每逾期一日，应当向乙方支付违约金 元。\n"
+        "第2条 逾期付款\n"
+        "乙方逾期向甲方支付租金，每逾期一日，应当向甲方支付违约金 元或按日租金 倍支付违约金。\n"
+        "第3条 合同解除\n"
+        "甲方或者乙方可以随时解除合同。\n"
+        "第4条 争议解决\n"
+        "因本合同发生的争议，双方应友好协商解决；协商不成的，按下述第 种方式解决：\n"
+        "□向 人民法院提起诉讼。\n"
+        "□向 仲裁委员会申请仲裁。\n"
+    )
+    parsed = parse_contract_bytes(text.encode("utf-8"), "template-fields.txt", engine="builtin")
+    outcome = review_contract(parsed, PB)
+    by_rule = {f.rule_id: f for f in outcome.findings}
+
+    # "每逾期一日…支付违约金" is a late-delivery penalty, not a net-1-day payment term.
+    assert by_rule["payment-term-max-60d"].verdict is Verdict.missing
+    # A blank late-payment amount/ratio must not be reported as ok.
+    late = by_rule["late-payment-interest"]
+    assert late.verdict is Verdict.violated
+    assert "空白" in late.claim and late.evidence and "违约金" in late.evidence[0].normalized_quote
+    # "甲方或者乙方可以随时解除合同" is mutual, not an exclusive Party-A right.
+    assert by_rule["unilateral-termination"].verdict is Verdict.ok
+    # Blank ordinal + unchecked boxes: template violation with a keyword-aligned quote.
+    dispute = by_rule["dispute-resolution"]
+    assert dispute.verdict is Verdict.violated
+    assert "空白" in dispute.claim
+    assert dispute.evidence and "第 种方式" in dispute.evidence[0].normalized_quote
+
+    rules = {r.id: r for r in PB.rules}
+    for finding in outcome.findings:
+        validate_finding_against_rule(finding, rules[finding.rule_id])
+
+
+def test_unchecked_dispute_options_are_not_reported_as_arbitration_litigation_conflict() -> None:
+    text = (
+        "服务合同\n"
+        "第1条 争议解决\n"
+        "本合同项下发生的争议，双方应友好协商解决，如协商不成的，可按下述方式解决：\n"
+        "□向 人民法院提起诉讼。\n"
+        "□向 仲裁委员会申请仲裁。\n"
+    )
+    parsed = parse_contract_bytes(text.encode("utf-8"), "unchecked-dispute.txt", engine="builtin")
+    finding = next(f for f in review_contract(parsed, PB).findings if f.rule_id == "dispute-resolution")
+    assert finding.verdict is Verdict.violated
+    assert "未勾选" in finding.claim and "同时约定仲裁与诉讼" not in finding.claim
+    quote = finding.evidence[0].normalized_quote
+    assert ("争议" in quote or "解决" in quote) and "□" not in quote
+
+
+def test_template_keyword_aligned_quotes_for_confidentiality_ip_governing_law_and_acceptance() -> None:
+    text = (
+        "合同\n"
+        "第1条 适用法律\n"
+        "本合同适用的法律是指中华人民共和国的法律、行政法规。\n"
+        "第2条 资料提供\n"
+        "委托人应向监理人提供资料，回收、保密要求等在《专用条件》中约定。\n"
+        "第3条 保密义务\n"
+        "未经委托人允许，监理人不得泄露委托人申明的技术和商业秘密。\n"
+        "第4条 贡献分工\n"
+        "甲方 | □提供原始数据 □提供知识产权 □其他\n"
+        "第5条 知识产权\n"
+        "任何产品或服务涉及第三方知识产权或商业秘密的，不得侵害。\n"
+        "第6条 版权归属\n"
+        "监理人对于由其编制的所有文件拥有版权，委托人仅有权为本项目使用。\n"
+        "第7条 交付验收\n"
+        "《房屋附属设施、设备清单》经双方交验签字或盖章并移交后视为交付完成。\n"
+        "第8条 附件\n"
+        "本表适用于房屋出租人和承租人在承租验收和退租验收时使用，双方填写核对无误后签字确认。\n"
+    )
+    parsed = parse_contract_bytes(text.encode("utf-8"), "template-quotes.txt", engine="builtin")
+    outcome = review_contract(parsed, PB)
+    by_rule = {f.rule_id: f for f in outcome.findings}
+
+    governing = by_rule["governing-law"]
+    assert governing.verdict is Verdict.ok
+    assert "适用" in governing.evidence[0].normalized_quote and "中华人民共和国" in governing.evidence[0].normalized_quote
+
+    conf = by_rule["confidentiality-term"]
+    assert conf.verdict is Verdict.violated
+    # Must quote the real confidentiality obligation (clause 3), not the unrelated "保密要求" mention.
+    assert "商业秘密" in conf.evidence[0].normalized_quote and "监理人" in conf.evidence[0].normalized_quote
+
+    ip = by_rule["ip-ownership"]
+    assert ip.verdict is Verdict.violated
+    ip_quote = ip.evidence[0].normalized_quote
+    assert "版权" in ip_quote and "监理人" in ip_quote and "□" not in ip_quote
+
+    acceptance = by_rule["acceptance-standard"]
+    assert acceptance.verdict is Verdict.violated
+    acc_quote = acceptance.evidence[0].normalized_quote
+    assert "交验" in acc_quote and "本表适用于" not in acc_quote
+
+
 def test_outcome_shape_has_unique_finding_per_rule_and_suggestions() -> None:
     parsed = parse_contract_file(SAMPLE)
     outcome = review_contract(parsed, PB)
