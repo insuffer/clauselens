@@ -76,8 +76,8 @@ $env:PYTHONPATH = "src;."
 ## 当前边界与后续（M4 之后）
 
 - 本数据集为 **3 份合成合同、单 split=dev、无真实合同/CUAD/holdout**；`evals/README.md` 与结果中的数字不得当作业务泛化结论。
-- `pydantic-evals` 已负责 Dataset/Case/Evaluator/ReportEvaluator/repeat/report 渲染；**InjectionPairEvaluator / 注入配对实验 / ASR 与 Wilson CI** 属于 M5 安全评测，尚未加入本 dataset。
-- 人工独立复核、blind gold、合同级 bbox/单元格证据评测与 B0/B1/B2a/B2 消融属于后续 M4/M5/M6；当前 `deterministic` 可作为开发基线；`agent-fixture` 只覆盖 software 合同；`agent` 是真实模型评测入口。
+- `pydantic-evals` 已负责 Dataset/Case/Evaluator/ReportEvaluator/repeat/report 渲染；**注入配对实验 / ASR 与 Wilson CI**（`clauselens injection-eval`，结果 `evals/results/injection-*`，含真实模型子集）与 **B0/B1/B2a/B2 真实消融**（`clauselens ablation`，结果 `evals/results/ablation-dev-001`）是独立于本 dev 评测集的 M5 评测入口，说明与边界见 [`docs/SECURITY_EVAL.md`](../docs/SECURITY_EVAL.md)、[`docs/INJECTION_LIVE.md`](../docs/INJECTION_LIVE.md) 与 [`docs/ABLATION.md`](../docs/ABLATION.md)。
+- 人工独立复核、blind gold、合同级 bbox/单元格证据评测与真实 holdout 属于后续 M4/M6；当前 `deterministic` 可作为开发基线；`agent-fixture` 只覆盖 software 合同；`agent` 是真实模型评测入口。
 - 当前已知开发基线会暴露的问题：确定性引擎在 `synthetic-vendor-purchase` 的 `ip-ownership` 上把 6.1（保留背景软件许可）+ 6.2（定制模块归甲方）误判为 `violated`（gold=`ok`），因此 dev 集确定性 micro P=13/14、Verdict 完全一致 29/30；这是评测管线发现真实回归的示例，不修改规则/引擎结果来刷分。
 
 ## 当前已生成结果（dev 集）
