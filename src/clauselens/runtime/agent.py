@@ -600,6 +600,53 @@ def _resolve_handles(deps: RuleDeps, handles: list[str] | None) -> list[Evidence
     return resolved
 
 
+def _duplicate_handles(values: list[str] | None) -> list[str]:
+    seen: set[str] = set()
+    duplicates: list[str] = []
+    for value in values or []:
+        if value in seen and value not in duplicates:
+            duplicates.append(value)
+        seen.add(value)
+    return duplicates
+
+
+def _reject_duplicate_handles(
+    deps: RuleDeps,
+    supporting_handles: list[str] | None,
+    context_handles: list[str] | None,
+) -> None:
+    """Reject repeated handles instead of silently de-duplicating them.
+
+    A handle may appear only once across supporting + context evidence; otherwise the
+    resulting Finding would contain duplicate ``evidence[].handle`` and fail the
+    independent verifier (``duplicate_handle``).
+    """
+    support_dups = _duplicate_handles(supporting_handles)
+    if support_dups:
+        _reject(
+            deps,
+            "duplicate_handle: supporting_handles 中重复句柄 "
+            + ", ".join(support_dups)
+            + "；每个句柄只能出现一次。",
+        )
+    context_dups = _duplicate_handles(context_handles)
+    if context_dups:
+        _reject(
+            deps,
+            "duplicate_handle: context_handles 中重复句柄 "
+            + ", ".join(context_dups)
+            + "；每个句柄只能出现一次。",
+        )
+    overlap = sorted(set(supporting_handles or []) & set(context_handles or []))
+    if overlap:
+        _reject(
+            deps,
+            "duplicate_handle: 句柄 "
+            + ", ".join(overlap)
+            + " 同时出现在 supporting_handles 与 context_handles；同一句柄只能使用一次。",
+        )
+
+
 def _build_negative_evidence(deps: RuleDeps, submission: NegativeBasisSubmission) -> NegativeEvidence:
     known_ids = {clause.id for clause in deps.parsed.leaf_clauses()}
     provided: dict[str, str] = {}
@@ -712,6 +759,7 @@ async def record_finding(
         _reject(deps, "verdict_invalid: verdict 必须是 ok / violated / missing / needs_human。")
         raise AssertionError("unreachable")
 
+    _reject_duplicate_handles(deps, supporting_handles, context_handles)
     supports = _resolve_handles(deps, supporting_handles)
     contexts = _resolve_handles(deps, context_handles)
     families = list(dict.fromkeys(rule.search_hints.query_families))

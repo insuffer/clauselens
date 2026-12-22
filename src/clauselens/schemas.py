@@ -249,6 +249,10 @@ class Finding(CamelModel):
 
     @model_validator(mode="after")
     def _enforce_evidence_contract(self) -> "Finding":
+        handles = [e.handle for e in self.evidence]
+        duplicates = sorted({handle for handle in handles if handles.count(handle) > 1})
+        if duplicates:
+            raise ValueError(f"duplicate evidence handles are not allowed: {', '.join(duplicates)}")
         supports = [e for e in self.evidence if e.role == EvidenceRole.supports]
         neg = self.negative_evidence
 

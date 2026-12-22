@@ -865,6 +865,85 @@ async def test_handle_cannot_be_used_across_rules_or_invented() -> None:
 
 
 @pytest.mark.asyncio
+async def test_duplicate_handles_are_rejected_and_finding_schema_forbids_duplicates() -> None:
+    parsed = parse_contract_file(SAMPLE)
+    playbook = one_rule("ip-ownership")
+    quote_ip = SAMPLE_RULE_SCRIPTS["ip-ownership"]["quote"]["quote"]
+    retry_messages: list[str] = []
+
+    def respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        returns = non_output_returns(messages)
+        if not returns:
+            return ModelResponse(parts=[ToolCallPart(tool_name="quote_clause", args={"clause_id": "s-8", "quote": quote_ip}, tool_call_id="d1")])
+        last_name, last_outcome, last_content = returns[-1]
+        quote_return = next(item for item in returns if item[0] == "quote_clause")
+        handle = json.loads(quote_return[2])["handle"]
+        if last_name == "quote_clause" and last_outcome == "success":
+            # 1) duplicate within supporting_handles
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        tool_name="record_finding",
+                        args={"verdict": "violated", "claim": "重复 supporting handle。", "supporting_handles": [handle, handle]},
+                        tool_call_id="d2",
+                    )
+                ]
+            )
+        if last_name == "record_finding" and last_outcome == "retried" and "duplicate_handle" in last_content:
+            retry_messages.append(last_content)
+            if len(retry_messages) == 1:
+                # 2) same handle in supporting_handles and context_handles
+                return ModelResponse(
+                    parts=[
+                        ToolCallPart(
+                            tool_name="record_finding",
+                            args={
+                                "verdict": "violated",
+                                "claim": "同一句柄跨 supporting/context。",
+                                "supporting_handles": [handle],
+                                "context_handles": [handle],
+                            },
+                            tool_call_id="d3",
+                        )
+                    ]
+                )
+            # 3) valid single use
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        tool_name="record_finding",
+                        args={"verdict": "violated", "claim": "核心算法权属约定不利于甲方。", "supporting_handles": [handle]},
+                        tool_call_id="d4",
+                    )
+                ]
+            )
+        return output_call(info, "d5")
+
+    outcome = await run_agent_review(parsed, model=FunctionModel(respond, model_name="fixture-duplicate-handles"), playbook=playbook)
+    finding = outcome.findings[0]
+    assert finding.verdict is Verdict.violated
+    assert len(finding.evidence) == 1 and finding.evidence[0].handle.startswith("ev_")
+    assert len(retry_messages) == 2
+    assert "supporting_handles 中重复句柄" in retry_messages[0]
+    assert "同时出现在 supporting_handles 与 context_handles" in retry_messages[1]
+    assert outcome.usage["model_retry_feedbacks"] == 2
+    from clauselens.evaluation.models import verify_evidence_refs
+
+    assert verify_evidence_refs(finding, parsed) == (0, [])
+    assert "duplicate_handle" in json.dumps(outcome.messages_by_rule, ensure_ascii=False)
+
+    # Defense in depth: even non-Agent callers cannot construct a Finding with repeated handles.
+    from pydantic import ValidationError
+
+    from clauselens.schemas import Finding
+
+    data = finding.model_dump(by_alias=True)
+    data["evidence"] = [*data["evidence"], dict(data["evidence"][0])]
+    with pytest.raises(ValidationError, match="duplicate evidence handles"):
+        Finding.model_validate(data)
+
+
+@pytest.mark.asyncio
 async def test_manual_only_rule_is_finalized_without_model_call() -> None:
     parsed = parse_contract_file(SAMPLE)
     # Build a valid manual_only rule from raw data.
