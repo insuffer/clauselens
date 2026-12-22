@@ -371,6 +371,45 @@ def test_explicit_docling_engine_reports_unavailable(monkeypatch) -> None:
     assert info.value.code == "docling_unavailable"
 
 
+def test_auto_engine_falls_back_to_builtin_when_docling_collapses_to_single_clause(monkeypatch) -> None:
+    from clauselens.document import docling_adapter
+    from clauselens.document.parser import ClauseNode, ParsedContract
+
+    doc = Document()
+    doc.add_paragraph("京津冀地区租赁合同")
+    doc.add_paragraph("一、租赁期限")
+    doc.add_paragraph("自2026年1月1日至2026年12月31日。")
+    doc.add_paragraph("二、租金及支付")
+    doc.add_paragraph("月租金5000元，每月5日前支付。")
+    buffer = io.BytesIO()
+    doc.save(buffer)
+    data = buffer.getvalue()
+
+    def fake_single_clause(raw, filename, sha256=None):
+        text = "整份合同被 Docling 合并为一个文本块。"
+        return ParsedContract(
+            filename=filename,
+            source_format="docx",
+            sha256=sha256 or "",
+            canonical_text=text,
+            clauses=[ClauseNode(id="s-1", heading="合同", title="合同", level=1, text=text, start=0, end=len(text))],
+            parser_engine="docling",
+            parser_version="test",
+        )
+
+    monkeypatch.setattr(docling_adapter, "docling_available", lambda: True)
+    monkeypatch.setattr(docling_adapter, "parse_with_docling", fake_single_clause)
+
+    auto = parse_contract_bytes(data, "sections.docx", engine="auto")
+    assert auto.parser_engine == "builtin"
+    assert [c.id for c in auto.leaf_clauses()] == ["s-preamble", "s-1", "s-2"]
+    assert any("Docling 仅解析出单个条款" in w and "回退内置解析器" in w for w in auto.warnings)
+
+    # Explicit --parser docling keeps the Docling output untouched.
+    explicit = parse_contract_bytes(data, "sections.docx", engine="docling")
+    assert explicit.parser_engine == "docling" and len(explicit.leaf_clauses()) == 1
+
+
 # ---------------------------------------------------------------------------
 # Live Docling integration (DOCX needs no model weights; PDF is opt-in)
 # ---------------------------------------------------------------------------

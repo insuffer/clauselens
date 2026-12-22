@@ -30,6 +30,10 @@ _CHAPTER_HEADING_RE = re.compile(
     r"^\s*第\s*([0-9０-９一二三四五六七八九十百千零〇]+)\s*[章节编部分]\s*(.*)$"
 )
 _CN_NUMERAL_RE = re.compile(r"[一二三四五六七八九十百千零〇]+")
+# Fallback for official Chinese contract templates that use "一、二、三、" as
+# top-level section headings instead of "第一条". Only applied when the document
+# has no "第X条" headings at all and at least two such headings exist.
+_CN_SECTION_HEADING_RE = re.compile(r"^\s*([一二三四五六七八九十百]+)\s*、\s*(\S.*\S|\S)\s*$")
 
 _CN_DIGITS = {"零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
 _CN_UNITS = {"十": 10, "百": 100, "千": 1000}
@@ -437,21 +441,34 @@ def _is_chapter_heading(text: str) -> re.Match[str] | None:
     return _CHAPTER_HEADING_RE.match(text)
 
 
-def _blocks_to_clauses(blocks: list[TextBlock], has_clause_headings: bool) -> tuple[str, list[ClauseNode]]:
+def _is_cn_section_heading(text: str) -> re.Match[str] | None:
+    return _CN_SECTION_HEADING_RE.match(text)
+
+
+def _blocks_to_clauses(
+    blocks: list[TextBlock],
+    has_clause_headings: bool,
+    *,
+    cn_section_headings: bool = False,
+) -> tuple[str, list[ClauseNode]]:
     if not blocks:
         raise DocumentRejected("未能从文档中提取到有效文本，请检查文件内容。", code="empty_document")
 
     sections: list[list[TextBlock]] = []
-    if has_clause_headings:
+    structured = has_clause_headings or cn_section_headings
+    if structured:
         current: list[TextBlock] = []
         for block in blocks:
-            if _is_clause_heading(block.text):
+            clause_heading = _is_clause_heading(block.text) if has_clause_headings else None
+            cn_section_heading = _is_cn_section_heading(block.text) if cn_section_headings else None
+            chapter_heading = _is_chapter_heading(block.text) if has_clause_headings else None
+            if clause_heading or cn_section_heading:
                 if current and not all(_is_chapter_heading(b.text) for b in current):
                     sections.append(current)
                     current = [block]
                 else:
                     current.append(block)
-            elif _is_chapter_heading(block.text):
+            elif chapter_heading:
                 if current and not all(_is_chapter_heading(b.text) for b in current):
                     sections.append(current)
                     current = [block]
@@ -484,8 +501,20 @@ def _blocks_to_clauses(blocks: list[TextBlock], has_clause_headings: bool) -> tu
         canonical_parts.append(section_text)
 
         first = section[0].text
-        clause_index = next((i for i, b in enumerate(section) if _is_clause_heading(b.text)), None)
+        clause_index = next(
+            (
+                i
+                for i, b in enumerate(section)
+                if _is_clause_heading(b.text) or (cn_section_headings and _is_cn_section_heading(b.text))
+            ),
+            None,
+        )
         clause_match = _is_clause_heading(section[clause_index].text) if clause_index is not None else None
+        cn_match = (
+            _is_cn_section_heading(section[clause_index].text)
+            if clause_index is not None and clause_match is None
+            else None
+        )
         chapter_match = _is_chapter_heading(first) if has_clause_headings and clause_match is None else None
 
         pages = [b.page for b in section if b.page is not None]
@@ -502,6 +531,21 @@ def _blocks_to_clauses(blocks: list[TextBlock], has_clause_headings: bool) -> tu
             parent_number = number.rsplit(".", 1)[0] if "." in number else None
             parent_id = f"s-{parent_number}" if parent_number else None
             heading = f"第 {number} 条" + (f" {title}" if title else "")
+            if clause_id in seen_ids:
+                seen_ids[clause_id] += 1
+                clause_id = f"{clause_id}-{seen_ids[clause_id]}"
+            else:
+                seen_ids[clause_id] = 1
+        elif cn_match:
+            # "一、租赁期限" style top-level sections (no 第X条 headings in the document).
+            id_number = normalize_clause_number(cn_match.group(1))
+            title = re.sub(r"\s+", " ", cn_match.group(2)).strip()
+            clause_id = f"s-{id_number}"
+            number = None
+            level = 1
+            parent_id = None
+            heading = f"{cn_match.group(1)}、{title}"
+            title = title[:40]
             if clause_id in seen_ids:
                 seen_ids[clause_id] += 1
                 clause_id = f"{clause_id}-{seen_ids[clause_id]}"
@@ -532,7 +576,7 @@ def _blocks_to_clauses(blocks: list[TextBlock], has_clause_headings: bool) -> tu
             parent_id = None
             title = chapter_match.group(2).strip()
             heading = first
-        elif has_clause_headings and section_index == 0:
+        elif structured and section_index == 0:
             clause_id = "s-preamble"
             number = None
             level = 1
@@ -620,7 +664,14 @@ def _parse_with_builtin(data: bytes, filename: str, digest: str) -> ParsedContra
         )
 
     has_clause_headings = any(_is_clause_heading(b.text) for b in blocks)
-    canonical_text, clauses = _blocks_to_clauses(blocks, has_clause_headings=has_clause_headings)
+    cn_section_headings = (
+        not has_clause_headings and sum(1 for b in blocks if _is_cn_section_heading(b.text)) >= 2
+    )
+    canonical_text, clauses = _blocks_to_clauses(
+        blocks,
+        has_clause_headings=has_clause_headings,
+        cn_section_headings=cn_section_headings,
+    )
 
     parsed = ParsedContract(
         filename=Path(filename).name,
@@ -702,7 +753,23 @@ def parse_contract_bytes(
             )
         if available:
             try:
-                return docling_adapter.parse_with_docling(data, filename, sha256=digest)
+                parsed_docling = docling_adapter.parse_with_docling(data, filename, sha256=digest)
+                if resolved_engine == "auto" and len(parsed_docling.leaf_clauses()) == 1:
+                    # Some Chinese official templates are collapsed by Docling into a single
+                    # block (no clause hierarchy). In auto mode prefer the builtin parser if
+                    # it can recover a finer clause tree; explicit --parser docling keeps the
+                    # Docling result untouched.
+                    try:
+                        builtin_parsed = _parse_with_builtin(data, filename, digest)
+                    except Exception:  # noqa: BLE001 - keep Docling result when builtin fails too
+                        builtin_parsed = None
+                    if builtin_parsed is not None and len(builtin_parsed.leaf_clauses()) > 1:
+                        builtin_parsed.warnings.append(
+                            "Docling 仅解析出单个条款，已回退内置解析器"
+                            f"（条款数 {len(builtin_parsed.leaf_clauses())}，避免粗粒度审查）"
+                        )
+                        return builtin_parsed
+                return parsed_docling
             except DocumentRejected as exc:
                 if resolved_engine == "docling":
                     raise

@@ -170,3 +170,29 @@ def test_canonical_text_normalization() -> None:
     assert "按期交付" in parsed.canonical_text
     assert "——" not in parsed.canonical_text
     assert "\r" not in parsed.canonical_text
+
+
+def test_builtin_parses_chinese_enumerated_section_headings_when_no_article_headings() -> None:
+    raw = (
+        "房屋租赁合同\n"
+        "出租人：甲\n"
+        "一、租赁期限\n"
+        "自2026年1月1日至2026年12月31日。\n"
+        "二、租金及支付\n"
+        "月租金5000元，每月5日前支付。\n"
+        "三、违约责任\n"
+        "逾期支付按日万分之五支付违约金。\n"
+    ).encode("utf-8")
+    parsed = parse_contract_bytes(raw, "lease.txt", engine="builtin")
+    assert parsed.check_coverage()[0]
+    assert [c.id for c in parsed.clauses] == ["s-preamble", "s-1", "s-2", "s-3"]
+    assert parsed.clauses[1].heading == "一、租赁期限"
+    assert "每月5日前支付" in parsed.clauses[2].text
+    assert parsed.clauses[3].number is None  # label comes from heading, not 第N条
+    assert "逾期支付按日万分之五" in parsed.clauses[3].body_text
+
+    # When 第X条 headings exist, body enumerations like "一、" must not split clauses.
+    raw2 = "第一条 付款\n一、30日内支付。\n第二条 保密\n保密期限三年。".encode("utf-8")
+    parsed2 = parse_contract_bytes(raw2, "articles.txt", engine="builtin")
+    assert [c.id for c in parsed2.clauses] == ["s-1", "s-2"]
+    assert "一、30日内支付" in parsed2.clauses[0].text
