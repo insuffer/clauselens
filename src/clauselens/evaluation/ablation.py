@@ -343,34 +343,56 @@ def build_comparison(system_results: dict[str, dict[str, Any]]) -> dict[str, Any
 
         precision_gain = _gain(prec) > eps
         f1_gain = _gain(f1) > eps
-        acc_gain = _gain(acc) > eps
         acc_loss = _gain(acc) < -eps
         abstention_loss = _gain(abst) > eps  # abstentionRate delta positive = more abstention (worse)
         cost_delta = row_b2["cost"]["modelRequests"] - row_b2a["cost"]["modelRequests"]
-        if not precision_gain and not f1_gain and not acc_gain:
-            if acc_loss or abstention_loss or cost_delta > 0:
-                recommendation = (
-                    "no automated gain over B2a (detection precision/F1 unchanged"
-                    + (", verdict accuracy lower" if acc_loss else "")
-                    + (", abstention higher" if abstention_loss else "")
-                    + (f", model requests +{cost_delta}" if cost_delta > 0 else "")
-                    + "): per DESIGN §5.6/§7.4, Critic should be removed or kept disabled unless human "
-                    "citation-support spot checks show a clear gain"
-                )
-            else:
-                recommendation = (
-                    "no automated gain over B2a: per DESIGN §5.6/§7.4, Critic should be removed/left disabled "
-                    "unless human citation-support spot checks show a clear gain"
-                )
-        elif precision_gain:
+
+        def _critic_usage(system: str) -> dict[str, int]:
+            raw = system_results.get(system, {}).get("criticUsage") or {}
+            return {
+                "criticRequests": int(raw.get("criticRequests", 0) or 0),
+                "criticUpholds": int(raw.get("criticUpholds", 0) or 0),
+                "criticDowngraded": int(raw.get("criticDowngraded", 0) or 0),
+                "criticFailed": int(raw.get("criticFailed", 0) or 0),
+            }
+
+        critic_b2a = _critic_usage("B2a")
+        critic_b2 = _critic_usage("B2")
+        no_intervention = (
+            critic_b2["criticRequests"] > 0
+            and critic_b2["criticDowngraded"] == 0
+            and critic_b2["criticFailed"] == 0
+        )
+        if precision_gain or f1_gain:
             recommendation = (
-                "automated detection precision gain observed; still requires human citation-support spot check and "
-                "CI-aware review before making Critic default"
+                "automated detection precision/F1 gain observed; still requires human citation-support spot check "
+                "and CI-aware review before making Critic default"
+            )
+        elif no_intervention:
+            recommendation = (
+                f"Critic made no interventions ({critic_b2['criticRequests']} requests, "
+                f"{critic_b2['criticUpholds']} uphold, 0 downgrade, 0 failed); any B2 vs B2a metric difference is "
+                "run-to-run variance, not a Critic effect. No automated gain: per DESIGN §5.6/§7.4, keep Critic "
+                "disabled/remove unless human citation-support spot checks show a clear gain"
             )
         else:
+            details: list[str] = []
+            if acc_loss:
+                details.append("verdict accuracy lower")
+            if abstention_loss:
+                details.append("abstention higher")
+            if cost_delta > 0:
+                details.append(f"model requests +{cost_delta}")
+            if critic_b2["criticDowngraded"]:
+                details.append(f"critic downgrades {critic_b2['criticDowngraded']}")
+            if critic_b2["criticFailed"]:
+                details.append(f"critic failed {critic_b2['criticFailed']}")
+            suffix = (" (" + ", ".join(details) + ")") if details else ""
             recommendation = (
-                "automated gain only in accuracy/F1 (detection precision unchanged); Critic remains opt-in pending "
-                "human citation-support spot check and CI-aware review"
+                "no automated detection precision/F1 gain over B2a"
+                + suffix
+                + ": per DESIGN §5.6/§7.4, Critic should be removed or kept disabled unless human "
+                "citation-support spot checks show a clear gain"
             )
         comparison["criticDecision"] = {
             "b2a": {
@@ -380,6 +402,7 @@ def build_comparison(system_results: dict[str, dict[str, Any]]) -> dict[str, Any
                 "abstentionRate": row_b2a["metrics"]["abstentionRate"],
                 "verifiedQuoteRate": cit_b2a,
                 "cost": row_b2a["cost"],
+                "criticUsage": critic_b2a,
             },
             "b2": {
                 "detectionPrecision": row_b2["metrics"]["detectionPrecision"],
@@ -388,6 +411,7 @@ def build_comparison(system_results: dict[str, dict[str, Any]]) -> dict[str, Any
                 "abstentionRate": row_b2["metrics"]["abstentionRate"],
                 "verifiedQuoteRate": cit,
                 "cost": row_b2["cost"],
+                "criticUsage": critic_b2,
             },
             "deltas": {
                 "detectionPrecision": prec,
@@ -462,6 +486,13 @@ def render_ablation_table(comparison: dict[str, Any]) -> str:
             + f"VerdictAcc Δ={decision['deltas'].get('verdictAccuracy', {}).get('delta')}; "
             + f"人工引文支撑：{decision['humanCitationSupport']}"
         )
+        usage = decision.get("b2", {}).get("criticUsage") or {}
+        if usage.get("criticRequests"):
+            lines.append(
+                "B2 Critic 调用："
+                + f"{usage.get('criticRequests', 0)} 请求 / {usage.get('criticUpholds', 0)} uphold / "
+                + f"{usage.get('criticDowngraded', 0)} downgrade / {usage.get('criticFailed', 0)} failed"
+            )
         lines.append("  建议：" + decision["recommendation"])
     return "\n".join(lines)
 

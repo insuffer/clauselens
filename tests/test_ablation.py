@@ -314,6 +314,7 @@ def _fake_system_result(
     requests: int,
     ci_p: list[float],
     ci_f1: list[float],
+    critic_usage: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     micro = {
         "verdictAccuracy": {"value": accuracy, "wilson95": [0.5, 0.9], "clusterBootstrap95": None},
@@ -354,6 +355,7 @@ def _fake_system_result(
             "verifiedQuoteRate": verified,
             "verifiedQuoteRateWilson95": [0.5, 0.9],
         },
+        **({"criticUsage": critic_usage} if critic_usage is not None else {}),
     }
 
 
@@ -380,7 +382,8 @@ def test_build_comparison_four_rows_deltas_ci_overlap_and_critic_hint() -> None:
     assert row_b2a["cost"]["avgModelRequestsPerRun"] == pytest.approx(400 / 9, abs=0.01)
     decision = comparison["criticDecision"]
     assert decision["humanCitationSupport"].startswith("not_measured")
-    assert "no automated gain" in decision["recommendation"]
+    assert "no automated detection precision/F1 gain" in decision["recommendation"]
+    assert "Critic should be removed or kept disabled" in decision["recommendation"]
     table = render_ablation_table(comparison)
     assert "System" in table and "B0" in table and "B2a" in table and "B2" in table
     assert "Critic 去留" in table and "ΔF1" in table
@@ -390,12 +393,56 @@ def test_build_comparison_four_rows_deltas_ci_overlap_and_critic_hint() -> None:
 def test_build_comparison_identifies_positive_critic_gain() -> None:
     system_results = {
         "B2a": _fake_system_result(accuracy=0.8, precision=0.7, recall=0.9, f1=0.79, type_consistency=0.9, verified=1.0, requests=400, ci_p=[0.5, 0.85], ci_f1=[0.6, 0.9]),
-        "B2": _fake_system_result(accuracy=0.95, precision=0.95, recall=0.95, f1=0.95, type_consistency=1.0, verified=1.0, requests=500, ci_p=[0.9, 0.99], ci_f1=[0.9, 0.99]),
+        "B2": _fake_system_result(
+            accuracy=0.95,
+            precision=0.95,
+            recall=0.95,
+            f1=0.95,
+            type_consistency=1.0,
+            verified=1.0,
+            requests=500,
+            ci_p=[0.9, 0.99],
+            ci_f1=[0.9, 0.99],
+            critic_usage={"criticRequests": 90, "criticUpholds": 80, "criticDowngraded": 10, "criticFailed": 0},
+        ),
     }
     comparison = build_comparison(system_results)
     decision = comparison["criticDecision"]
-    assert "automated detection precision gain observed" in decision["recommendation"]
+    assert "automated detection precision/F1 gain observed" in decision["recommendation"]
     assert decision["deltas"]["detectionPrecision"]["ciOverlap"] is False
+    assert decision["b2"]["criticUsage"]["criticDowngraded"] == 10
+
+
+def test_build_comparison_no_critic_interventions_attributes_delta_to_run_variance() -> None:
+    # Zero downgrades/failures: Critic literally changed nothing, so a higher B2 accuracy is noise.
+    system_results = {
+        "B2a": _fake_system_result(accuracy=0.922, precision=1.0, recall=0.974, f1=0.987, type_consistency=0.82, verified=1.0, requests=387, ci_p=[0.9, 1.0], ci_f1=[0.94, 1.0]),
+        "B2": _fake_system_result(
+            accuracy=0.933,
+            precision=1.0,
+            recall=0.974,
+            f1=0.987,
+            type_consistency=0.85,
+            verified=1.0,
+            requests=489,
+            ci_p=[0.9, 1.0],
+            ci_f1=[0.94, 1.0],
+            critic_usage={"criticRequests": 90, "criticUpholds": 90, "criticDowngraded": 0, "criticFailed": 0},
+        ),
+    }
+    comparison = build_comparison(system_results)
+    decision = comparison["criticDecision"]
+    assert "Critic made no interventions" in decision["recommendation"]
+    assert "run-to-run variance" in decision["recommendation"]
+    assert "keep Critic disabled/remove" in decision["recommendation"]
+    assert decision["b2"]["criticUsage"] == {
+        "criticRequests": 90,
+        "criticUpholds": 90,
+        "criticDowngraded": 0,
+        "criticFailed": 0,
+    }
+    table = render_ablation_table(comparison)
+    assert "B2 Critic 调用：90 请求 / 90 uphold / 0 downgrade / 0 failed" in table
 
 
 # ---------------------------------------------------------------------------
