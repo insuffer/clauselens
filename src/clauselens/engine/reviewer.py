@@ -1081,6 +1081,71 @@ def overall_risk_level(high: int, medium: int) -> str:
     return "low"
 
 
+@dataclass
+class FindingSummary:
+    risks: list[RiskItem]
+    suggestions: list[SuggestionItem]
+    counts: dict[str, int]
+    risk_score: int
+    risk_level: str
+    types: list[dict[str, Any]]
+
+
+def summarize_findings(
+    findings: list[Finding],
+    parsed: ParsedContract,
+    contract_id: str | None = None,
+) -> FindingSummary:
+    """Derive risks, suggestions and score from finalized findings.
+
+    Shared by the deterministic engine and the Pydantic AI agent runtime so both
+    paths produce identical report/workbench structures.
+    """
+    risk_findings = [f for f in findings if f.verdict in {Verdict.violated, Verdict.missing}]
+    priority = {RiskLevel.high: 0, RiskLevel.medium: 1, RiskLevel.low: 2}
+    ordered = sorted(risk_findings, key=lambda f: (priority[f.risk], f.rule_id))
+    risks: list[RiskItem] = []
+    suggestions: list[SuggestionItem] = []
+    for idx, finding in enumerate(ordered):
+        risk = _risk_from_finding(finding, parsed, idx, contract_id)
+        risks.append(risk)
+        content = finding.suggestion or "建议结合交易背景复核该条款，必要时咨询专业律师。"
+        suggestions.append(
+            SuggestionItem(
+                id=f"sg_{finding.id}_{idx}",
+                risk_id=risk.id,
+                item_no=f"{idx + 1:02d}",
+                title=f"{risk.clause_label} · {finding.rule_title}",
+                content=content,
+                detail=f"{risk.description}\n\n修改建议：{content}\n\n原条款定位：{risk.clause_label} {risk.title}。",
+                priority=idx + 1,
+            )
+        )
+
+    counts = {"high": 0, "medium": 0, "low": 0}
+    for risk in risks:
+        counts[risk.risk_level] += 1
+    score = compute_risk_score(counts["high"], counts["medium"], counts["low"])
+    level = overall_risk_level(counts["high"], counts["medium"])
+
+    type_counts: dict[str, int] = {}
+    for risk in risks:
+        type_counts[risk.category] = type_counts.get(risk.category, 0) + 1
+    type_colors = ["cyan", "blue", "purple", "green", "amber"]
+    types = [
+        {"name": name, "count": count, "color": type_colors[i % len(type_colors)]}
+        for i, (name, count) in enumerate(sorted(type_counts.items(), key=lambda kv: -kv[1]))
+    ]
+    return FindingSummary(
+        risks=risks,
+        suggestions=suggestions,
+        counts=counts,
+        risk_score=score,
+        risk_level=level,
+        types=types,
+    )
+
+
 def review_contract(
     parsed: ParsedContract,
     playbook: Playbook | None = None,
@@ -1125,53 +1190,18 @@ def review_contract(
         finding = _build_finding(rule, parsed, result, index=index, handle_seed=seed)
         findings.append(finding)
 
-    risk_findings = [f for f in findings if f.verdict in {Verdict.violated, Verdict.missing}]
-    priority = {RiskLevel.high: 0, RiskLevel.medium: 1, RiskLevel.low: 2}
-    ordered = sorted(risk_findings, key=lambda f: (priority[f.risk], f.rule_id))
-    risks: list[RiskItem] = []
-    suggestions: list[SuggestionItem] = []
-    for idx, finding in enumerate(ordered):
-        risk = _risk_from_finding(finding, parsed, idx, contract_id)
-        risks.append(risk)
-        content = finding.suggestion or "建议结合交易背景复核该条款，必要时咨询专业律师。"
-        suggestions.append(
-            SuggestionItem(
-                id=f"sg_{finding.id}_{idx}",
-                risk_id=risk.id,
-                item_no=f"{idx + 1:02d}",
-                title=f"{risk.clause_label} · {finding.rule_title}",
-                content=content,
-                detail=f"{risk.description}\n\n修改建议：{content}\n\n原条款定位：{risk.clause_label} {risk.title}。",
-                priority=idx + 1,
-            )
-        )
-
-    counts = {"high": 0, "medium": 0, "low": 0}
-    for risk in risks:
-        counts[risk.risk_level] += 1
-    score = compute_risk_score(counts["high"], counts["medium"], counts["low"])
-    level = overall_risk_level(counts["high"], counts["medium"])
-
-    type_counts: dict[str, int] = {}
-    for risk in risks:
-        type_counts[risk.category] = type_counts.get(risk.category, 0) + 1
-    type_colors = ["cyan", "blue", "purple", "green", "amber"]
-    types = [
-        {"name": name, "count": count, "color": type_colors[i % len(type_colors)]}
-        for i, (name, count) in enumerate(sorted(type_counts.items(), key=lambda kv: -kv[1]))
-    ]
-
+    summary = summarize_findings(findings, parsed, contract_id)
     elapsed_ms = int((time.perf_counter() - started) * 1000)
     return ReviewOutcome(
         contract_id=contract_id,
         playbook_id=book.id,
         playbook_sha256=book.sha256(),
         findings=findings,
-        risks=risks,
-        suggestions=suggestions,
-        risk_score=score,
-        risk_level=level,
-        counts=counts,
-        types=types,
+        risks=summary.risks,
+        suggestions=summary.suggestions,
+        risk_score=summary.risk_score,
+        risk_level=summary.risk_level,
+        counts=summary.counts,
+        types=summary.types,
         elapsed_ms=max(elapsed_ms, 1),
     )

@@ -10,6 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from clauselens.api import create_app
+from clauselens.runtime.budget import RuleBudget
 from clauselens.store import Store
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -232,6 +233,60 @@ def test_rules_templates_settings_notifications_search(client: TestClient, auth:
     found = client.get("/api/search", params={"q": "知识产权"}, headers=auth).json()
     assert len(found["contracts"]) >= 1 and len(found["risks"]) >= 1 and len(found["rules"]) >= 1
     assert client.get("/api/search", params={"q": ""}, headers=auth).json()["contracts"] == []
+
+
+def test_agent_mode_review_endpoint(tmp_path: Path) -> None:
+    from evals.fixtures.agent_trajectories import scripted_sample_agent_model
+
+    store = Store(tmp_path / "agent-api-data")
+    model = scripted_sample_agent_model()
+    app = create_app(store=store, agent_model=model, agent_budget=RuleBudget(max_llm_calls_total=60))
+    client = TestClient(app)
+    login = client.post("/api/auth/login", json={"account": "lin.zhiyuan@xinghe-tech.cn", "password": "hengqi2025"})
+    auth = {"Authorization": f"Bearer {login.json()['token']}"}
+
+    files = {"file": ("agent-software.txt", SAMPLE.read_bytes(), "text/plain")}
+    res = client.post("/api/reviews", headers=auth, files=files, data={"mode": "agent", "title": "Agent 模式 API 合同"})
+    assert res.status_code == 200, res.text
+    payload = res.json()
+    contract = payload["contract"]
+    assert payload["mode"] == "agent"
+    assert payload["usage"]["model_requests"] == 28
+    assert payload["usage"]["tool_attempts"] == 18
+    assert payload["exitCode"] == 0
+    assert "Agent 审查完成" in payload["message"]
+    assert contract["riskSummary"]["total"] == 5
+    assert (contract["riskSummary"]["high"], contract["riskSummary"]["medium"], contract["riskSummary"]["low"]) == (2, 2, 1)
+    assert contract["riskScore"] == 88
+    assert contract["meta"]["isDynamic"] is True
+    assert len(contract["suggestions"]) == 5
+    assert all(r["coverage"]["status"] == "sufficient" for r in contract["risks"])
+    # Non-risk rules (prohibition ok) are closed findings but not in the risk list; all 10 are persisted in findings.json.
+    detail_meta = store.get_contract(contract["id"])
+    assert detail_meta is not None
+    report = client.post(f"/api/contracts/{contract['id']}/report", headers=auth)
+    assert report.status_code == 200
+    pdf = client.get(f"/api/reports/{report.json()['report']['id']}/download?format=pdf", headers=auth)
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+
+    bad_mode = client.post("/api/reviews", headers=auth, data={"mode": "turbo", "text": "合同正文" * 20})
+    assert bad_mode.status_code == 422
+
+
+def test_agent_mode_missing_model_configuration_returns_503(tmp_path: Path, monkeypatch) -> None:
+    # Force an unresolvable provider name in an isolated config to verify graceful API error handling.
+    cfg = tmp_path / "models.yaml"
+    cfg.write_text("version: 1\ndefault_agent: rule_reviewer\nagents:\n  rule_reviewer:\n    model: 'missing-provider:foo'\n", encoding="utf-8")
+    monkeypatch.setattr("clauselens.runtime.models.DEFAULT_CONFIG_PATH", cfg)
+    store = Store(tmp_path / "agent-api-503")
+    app = create_app(store=store)
+    client = TestClient(app)
+    login = client.post("/api/auth/login", json={"account": "lin.zhiyuan@xinghe-tech.cn", "password": "hengqi2025"})
+    auth = {"Authorization": f"Bearer {login.json()['token']}"}
+    files = {"file": ("agent-software.txt", SAMPLE.read_bytes(), "text/plain")}
+    res = client.post("/api/reviews", headers=auth, files=files, data={"mode": "agent"})
+    assert res.status_code == 503
+    assert "Agent 模式不可用" in res.json()["detail"]
 
 
 def test_contract_not_found_and_demo_requests(client: TestClient, auth: dict[str, str]) -> None:

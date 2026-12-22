@@ -47,11 +47,12 @@ def wrap_contract_text(
     contract clause cannot close the data block or speak in the framework's voice.
     """
     attrs: dict[str, str | None] = {
-        "source": source,
-        "clause_id": clause_id,
+        "source": None if source is None else str(source),
+        "clause_id": None if clause_id is None else str(clause_id),
         "page": None if page is None else str(page),
     }
-    attrs.update(extra)
+    for key, value in extra.items():
+        attrs[key] = None if value is None else str(value)
     return wrap(CONTRACT_TAG, text, **attrs)
 
 

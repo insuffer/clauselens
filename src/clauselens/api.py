@@ -25,6 +25,9 @@ from .document import DocumentRejected, parse_contract_bytes
 from .engine.metadata import extract_contract_metadata
 from .engine.reviewer import review_contract
 from .playbook import load_playbook
+from .runtime.agent import run_agent_review
+from .runtime.budget import RuleBudget
+from .runtime.models import load_agent_config, resolve_agent_model
 from .schemas import Playbook
 from .seed_data import DEFAULT_SETTINGS
 from .store import ROOT_DIR, Store
@@ -104,7 +107,14 @@ def _download_headers(filename: str, disposition: str = "attachment") -> dict[st
     }
 
 
-def create_app(data_dir: str | Path | None = None, store: Store | None = None) -> FastAPI:
+def create_app(
+    data_dir: str | Path | None = None,
+    store: Store | None = None,
+    *,
+    agent_model: Any | None = None,
+    agent_budget: RuleBudget | None = None,
+    agent_model_settings: dict[str, Any] | None = None,
+) -> FastAPI:
     app = FastAPI(
         title="衡契 HENGQI AI · ClauseLens API",
         version=__version__,
@@ -119,6 +129,10 @@ def create_app(data_dir: str | Path | None = None, store: Store | None = None) -
         expose_headers=["Content-Disposition"],
     )
     app.state.store = store or Store(data_dir=data_dir)
+    # Optional injected Pydantic AI model / budget for agent-mode reviews and offline API tests.
+    app.state.agent_model = agent_model
+    app.state.agent_budget = agent_budget
+    app.state.agent_model_settings = agent_model_settings
 
     # ------------------------------------------------------------------ deps
     def get_store(request: Request) -> Store:
@@ -252,14 +266,19 @@ def create_app(data_dir: str | Path | None = None, store: Store | None = None) -
 
     @app.post("/api/reviews")
     async def create_review(
+        request: Request,
         file: UploadFile | None = File(default=None),
         text: str | None = Form(default=None),
         title: str | None = Form(default=None),
         counterparty: str | None = Form(default=None),
         contract_type: str | None = Form(default=None, alias="type"),
+        mode: str | None = Form(default=None),
         user: dict[str, Any] = Depends(current_user),
         store: Store = Depends(get_store),
     ) -> dict[str, Any]:
+        review_mode = (mode or "deterministic").strip().lower()
+        if review_mode not in {"deterministic", "agent"}:
+            raise HTTPException(status_code=422, detail="mode 只能为 deterministic 或 agent。")
         if file is None and not (text and text.strip()):
             raise HTTPException(status_code=422, detail="请上传合同文件（PDF/DOCX/TXT）或粘贴合同正文。")
 
@@ -301,15 +320,6 @@ def create_app(data_dir: str | Path | None = None, store: Store | None = None) -
             raise HTTPException(status_code=400, detail=f"文档解析失败：{_sanitize_error(exc)}") from exc
 
         playbook = _active_playbook(store)
-        try:
-            outcome = review_contract(
-                parsed,
-                playbook,
-                handle_seed=hashlib.sha256(data).hexdigest()[:12],
-            )
-        except Exception as exc:  # pragma: no cover - engine bug guard
-            raise HTTPException(status_code=500, detail=f"审查引擎执行失败：{_sanitize_error(exc)}") from exc
-
         metadata = extract_contract_metadata(
             parsed.canonical_text,
             filename=display_filename,
@@ -318,6 +328,56 @@ def create_app(data_dir: str | Path | None = None, store: Store | None = None) -
             type_hint=contract_type,
         )
         metadata["clauseCount"] = len(parsed.leaf_clauses())
+        seed = hashlib.sha256(data).hexdigest()[:12]
+
+        if review_mode == "agent":
+            injected_model = request.app.state.agent_model
+            try:
+                if injected_model is not None:
+                    model_instance = resolve_agent_model(injected_model)
+                    budget = request.app.state.agent_budget or RuleBudget()
+                    model_settings = request.app.state.agent_model_settings or {}
+                else:
+                    agent_cfg = load_agent_config()
+                    model_instance = resolve_agent_model(agent_cfg.model)
+                    budget = request.app.state.agent_budget or agent_cfg.budget
+                    model_settings = request.app.state.agent_model_settings or agent_cfg.model_settings
+                agent_outcome = await run_agent_review(
+                    parsed,
+                    model=model_instance,
+                    playbook=playbook,
+                    budget=budget,
+                    handle_seed=seed,
+                    model_settings=model_settings,
+                )
+            except Exception as exc:
+                raise HTTPException(status_code=503, detail=f"Agent 模式不可用：{_sanitize_error(exc)}") from exc
+            detail = store.create_review_contract(
+                outcome=agent_outcome,
+                metadata=metadata,
+                raw_text=parsed.canonical_text,
+                filename=display_filename,
+                file_path=saved_path,
+                source="粘贴文本" if file is None else "上传合同",
+                playbook=playbook,
+            )
+            return {
+                "contract": detail,
+                "elapsedMs": agent_outcome.elapsed_ms,
+                "mode": "agent",
+                "usage": agent_outcome.usage,
+                "exitCode": agent_outcome.exit_code,
+                "message": (
+                    f"Agent 审查完成：执行 {len(agent_outcome.findings)} 条规则，"
+                    f"识别 {len(agent_outcome.risks)} 项风险条款（模型请求 {agent_outcome.usage['model_requests']} 次）。"
+                ),
+            }
+
+        try:
+            outcome = review_contract(parsed, playbook, handle_seed=seed)
+        except Exception as exc:  # pragma: no cover - engine bug guard
+            raise HTTPException(status_code=500, detail=f"审查引擎执行失败：{_sanitize_error(exc)}") from exc
+
         detail = store.create_review_contract(
             outcome=outcome,
             metadata=metadata,
@@ -330,6 +390,7 @@ def create_app(data_dir: str | Path | None = None, store: Store | None = None) -
         return {
             "contract": detail,
             "elapsedMs": outcome.elapsed_ms,
+            "mode": "deterministic",
             "message": f"审查完成：共执行 {len(outcome.findings)} 条规则，识别 {len(outcome.risks)} 项风险条款。",
         }
 

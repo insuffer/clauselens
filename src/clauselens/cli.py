@@ -159,34 +159,23 @@ def _contract_context(parsed: Any, outcome: ReviewOutcome, metadata: dict[str, A
     }
 
 
-@app.command()
-def review(
-    contract: Annotated[Path, typer.Argument(help="合同文件（PDF / DOCX / TXT / Markdown）")],
-    playbook: Annotated[Path | None, typer.Option("--playbook", "-p", help="Playbook YAML 路径")] = None,
-    out: Annotated[Path, typer.Option("--out", "-o", help="运行工件输出目录")] = Path("runs/latest"),
-    save_messages: Annotated[bool, typer.Option("--save-messages", help="保存模型消息历史（本离线模式为空）")] = False,
+def _write_run_artifacts(
+    *,
+    out: Path,
+    parsed: Any,
+    outcome: Any,
+    book: Any,
+    run_id: str,
+    engine_mode: str,
+    model: str | None,
+    model_settings: dict[str, Any],
+    budget: dict[str, Any],
+    exit_code: int,
+    incomplete: bool,
+    messages_payload: dict[str, Any] | None = None,
 ) -> None:
-    """审查一份合同并将可回放工件写入 runs/<id>/。"""
-    try:
-        book = load_playbook(playbook)
-    except Exception as exc:
-        typer.secho(f"Playbook 加载失败：{exc}", fg=typer.colors.RED, err=True)
-        raise typer.Exit(code=1)
-
-    try:
-        parsed = parse_contract_file(contract)
-    except DocumentRejected as exc:
-        typer.secho(f"[exit 2] 文档被拒绝（{exc.code}）：{exc}", fg=typer.colors.RED, err=True)
-        raise typer.Exit(code=2)
-    except Exception as exc:  # pragma: no cover
-        typer.secho(f"文档解析失败：{exc}", fg=typer.colors.RED, err=True)
-        raise typer.Exit(code=2)
-
-    outcome = review_contract(parsed, book)
     metadata = extract_contract_metadata(parsed.canonical_text, filename=parsed.filename)
-    run_id = out.name if out.name not in {"", ".", "latest"} else f"run-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
     out.mkdir(parents=True, exist_ok=True)
-
     findings_payload = {
         "schemaVersion": ARTIFACT_SCHEMA_VERSION,
         "findings": outcome.findings_json,
@@ -211,10 +200,7 @@ def review(
     _write_json(out / "report_context.json", {"schemaVersion": ARTIFACT_SCHEMA_VERSION, "contract": context})
 
     html = reports.render_report_html(context)
-    report_path = out / "report.html"
-    report_path.parent.mkdir(parents=True, exist_ok=True)
-    report_path.write_text(html, encoding="utf-8")
-
+    (out / "report.html").write_text(html, encoding="utf-8")
     manifest = RenderManifest(
         run_id=run_id,
         template="report.html.inline",
@@ -225,19 +211,30 @@ def review(
     )
     _write_json(out / "render_manifest.json", manifest.model_dump(mode="json", by_alias=True))
 
-    exit_code = 0
-    incomplete = any(f.verdict is Verdict.needs_human for f in outcome.findings)
-    if incomplete:
-        exit_code = 3
+    usage = getattr(
+        outcome,
+        "usage",
+        {
+            "model_requests": 0,
+            "tool_successes": 0,
+            "tool_attempts": 0,
+            "model_retry_feedbacks": 0,
+            "provider_retries": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "estimated_cost_usd": 0.0,
+        },
+    )
     meta = RunMeta(
         run_id=run_id,
-        engine_mode="deterministic",
+        engine_mode=engine_mode,
         document_sha256=parsed.sha256,
         playbook_id=book.id,
         playbook_sha256=book.sha256(),
-        model=None,
-        budget={},
-        usage={"model_requests": 0, "tool_successes": 0, "tool_attempts": 0, "model_retry_feedbacks": 0},
+        model=model,
+        model_settings=model_settings,
+        budget=budget,
+        usage=usage,
         exit_code=exit_code,
         incomplete=incomplete,
         rule_count=len(book.rules),
@@ -246,9 +243,123 @@ def review(
         packages={"python": platform.python_version(), "clauselens": __version__},
     )
     _write_json(out / "run_meta.json", meta.model_dump(mode="json", by_alias=True))
-    if save_messages:
-        _write_json(out / "messages.json", {"schemaVersion": ARTIFACT_SCHEMA_VERSION, "messages": [], "note": "离线确定性引擎不调用模型。"})
+    if messages_payload is not None:
+        _write_json(out / "messages.json", messages_payload)
 
+
+@app.command()
+def review(
+    contract: Annotated[Path, typer.Argument(help="合同文件（PDF / DOCX / TXT / Markdown）")],
+    playbook: Annotated[Path | None, typer.Option("--playbook", "-p", help="Playbook YAML 路径")] = None,
+    out: Annotated[Path, typer.Option("--out", "-o", help="运行工件输出目录")] = Path("runs/latest"),
+    save_messages: Annotated[bool, typer.Option("--save-messages", help="保存 Pydantic AI 消息历史（messages.json）")] = False,
+    mode: Annotated[str, typer.Option("--mode", help="审查内核：deterministic（离线规则引擎，默认）或 agent（Pydantic AI 单规则 Agent）")] = "deterministic",
+    model: Annotated[str | None, typer.Option("--model", help="agent 模式的模型标识，如 openai:gpt-4.1-mini；默认读 configs/models.yaml / CLAUSELENS_MODEL")] = None,
+    models_config: Annotated[Path | None, typer.Option("--models-config", help="模型与预算配置文件路径")] = None,
+) -> None:
+    """审查一份合同并将可回放工件写入 runs/<id>/。
+
+    默认使用离线确定性引擎；传入 ``--mode agent`` 时走真实的 Pydantic AI
+    单规则 Agent 运行时（5 个工具、ModelRetry 校验、预算与降级）。
+    """
+    if mode not in {"deterministic", "agent"}:
+        typer.secho("--mode 只能是 deterministic 或 agent。", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1)
+    try:
+        book = load_playbook(playbook)
+    except Exception as exc:
+        typer.secho(f"Playbook 加载失败：{exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1)
+
+    try:
+        parsed = parse_contract_file(contract)
+    except DocumentRejected as exc:
+        typer.secho(f"[exit 2] 文档被拒绝（{exc.code}）：{exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    except Exception as exc:  # pragma: no cover
+        typer.secho(f"文档解析失败：{exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+
+    run_id = out.name if out.name not in {"", ".", "latest"} else f"run-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+
+    if mode == "agent":
+        from .runtime.agent import run_agent_review_sync
+        from .runtime.models import load_agent_config, resolve_agent_model
+
+        try:
+            agent_cfg = load_agent_config(models_config, model_override=model)
+            resolved_model = resolve_agent_model(agent_cfg.model)
+        except Exception as exc:
+            typer.secho(f"Agent 模型初始化失败：{exc}", fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=1)
+        outcome = run_agent_review_sync(
+            parsed,
+            model=resolved_model,
+            playbook=book,
+            budget=agent_cfg.budget,
+            model_settings=agent_cfg.model_settings,
+        )
+        messages_payload = (
+            {
+                "schemaVersion": ARTIFACT_SCHEMA_VERSION,
+                "engine": "pydantic-ai",
+                "model": outcome.model_name,
+                "rules": outcome.messages_by_rule,
+            }
+            if save_messages
+            else None
+        )
+        _write_run_artifacts(
+            out=out,
+            parsed=parsed,
+            outcome=outcome,
+            book=book,
+            run_id=run_id,
+            engine_mode="agent",
+            model=agent_cfg.model,
+            model_settings=agent_cfg.model_settings,
+            budget=agent_cfg.budget.to_camel_dict(),
+            exit_code=outcome.exit_code,
+            incomplete=outcome.incomplete,
+            messages_payload=messages_payload,
+        )
+        typer.echo(
+            f"Agent 审查完成（{agent_cfg.model}）：{len(outcome.findings)} 条规则终态闭合，"
+            f"识别 {len(outcome.risks)} 项风险条款（评分 {outcome.risk_score}），"
+            f"模型请求 {outcome.usage['model_requests']} 次，工具尝试 {outcome.usage['tool_attempts']} 次。"
+        )
+        typer.echo(f"工件目录：{out.resolve()}")
+        typer.echo(f"报告：{(out / 'report.html').resolve()}")
+        if save_messages:
+            typer.echo(f"消息历史：{(out / 'messages.json').resolve()}")
+        if outcome.exit_code == 3:
+            raise typer.Exit(code=3)
+        return
+
+    outcome = review_contract(parsed, book)
+    exit_code = 0
+    incomplete = any(f.verdict is Verdict.needs_human for f in outcome.findings)
+    if incomplete:
+        exit_code = 3
+    deterministic_messages = (
+        {"schemaVersion": ARTIFACT_SCHEMA_VERSION, "messages": [], "note": "离线确定性引擎不调用模型。"}
+        if save_messages
+        else None
+    )
+    _write_run_artifacts(
+        out=out,
+        parsed=parsed,
+        outcome=outcome,
+        book=book,
+        run_id=run_id,
+        engine_mode="deterministic",
+        model=None,
+        model_settings={},
+        budget={},
+        exit_code=exit_code,
+        incomplete=incomplete,
+        messages_payload=deterministic_messages,
+    )
     typer.echo(f"审查完成：{len(outcome.findings)} 条规则全部闭合，识别 {len(outcome.risks)} 项风险条款（评分 {outcome.risk_score}）。")
     typer.echo(f"工件目录：{out.resolve()}")
     typer.echo(f"报告：{(out / 'report.html').resolve()}")

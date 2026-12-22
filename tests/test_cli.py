@@ -66,6 +66,103 @@ def test_replay_detects_tampered_finding(tmp_path: Path) -> None:
     assert any("数量" in d for d in manifest["differences"])
 
 
+def test_agent_review_cli_uses_runtime_and_writes_messages(tmp_path: Path, monkeypatch) -> None:
+    import asyncio
+
+    from clauselens.runtime import agent as agent_mod
+    from clauselens.runtime import models as models_mod
+    from evals.fixtures.agent_trajectories import scripted_sample_agent_model
+
+    model = scripted_sample_agent_model()
+
+    def fake_run(parsed, **kwargs):
+        kwargs.pop("model", None)
+        return asyncio.run(agent_mod.run_agent_review(parsed, model=model, **kwargs))
+
+    monkeypatch.setattr(agent_mod, "run_agent_review_sync", fake_run)
+    monkeypatch.setattr(models_mod, "resolve_agent_model", lambda spec: model)
+
+    out = tmp_path / "runs" / "agent-0007"
+    result = runner.invoke(app, ["review", str(SAMPLE), "--mode", "agent", "--out", str(out), "--save-messages"])
+    assert result.exit_code == 0, result.output + repr(result.exception)
+    findings = json.loads((out / "findings.json").read_text(encoding="utf-8"))
+    assert len(findings["findings"]) == 10
+    assert [f["verdict"] for f in findings["findings"]].count("violated") == 5
+    meta = json.loads((out / "run_meta.json").read_text(encoding="utf-8"))
+    assert meta["engineMode"] == "agent"
+    assert meta["model"] == "openai-chat:gpt-4.1-mini"
+    assert meta["modelSettings"] == {"temperature": 0, "max_tokens": 1600}
+    assert meta["budget"]["maxLlmCallsPerRule"] == 6
+    assert meta["budget"]["maxToolAttemptsTotal"] == 20
+    assert meta["usage"]["model_requests"] == 28
+    assert meta["usage"]["tool_successes"] == 18
+    assert meta["usage"]["tool_attempts"] == 18
+    assert meta["usage"]["model_retry_feedbacks"] == 0
+    assert meta["usage"]["provider_retries"] == 0
+    assert meta["usage"]["input_tokens"] > 0 and meta["usage"]["output_tokens"] > 0
+    assert meta["usage"]["estimated_cost_usd"] == 0.0
+    assert meta["exitCode"] == 0 and meta["incomplete"] is False
+    assert meta["ruleCount"] == 10 and meta["findingCount"] == 10
+
+    messages = json.loads((out / "messages.json").read_text(encoding="utf-8"))
+    assert messages["engine"] == "pydantic-ai"
+    assert len(messages["rules"]) == 10
+    assert all(rule["messages"] for rule in messages["rules"])
+    serialized = json.dumps(messages, ensure_ascii=False)
+    assert "quote_clause" in serialized and "record_finding" in serialized
+
+    replay_out = out / "report"
+    replay = runner.invoke(app, ["replay", str(out), "--out", str(replay_out)])
+    assert replay.exit_code == 0, replay.output
+    replay_manifest = json.loads((replay_out / "replay_manifest.json").read_text(encoding="utf-8"))
+    assert replay_manifest["byteIdentical"] is True and replay_manifest["modelCalled"] is False
+
+
+def test_agent_review_cli_without_messages_flag_omits_messages(tmp_path: Path, monkeypatch) -> None:
+    import asyncio
+
+    from clauselens.runtime import agent as agent_mod
+    from clauselens.runtime import models as models_mod
+    from evals.fixtures.agent_trajectories import scripted_sample_agent_model
+
+    model = scripted_sample_agent_model()
+
+    def fake_run(parsed, **kwargs):
+        kwargs.pop("model", None)
+        return asyncio.run(agent_mod.run_agent_review(parsed, model=model, **kwargs))
+
+    monkeypatch.setattr(agent_mod, "run_agent_review_sync", fake_run)
+    monkeypatch.setattr(models_mod, "resolve_agent_model", lambda spec: model)
+    out = tmp_path / "no-messages"
+    result = runner.invoke(app, ["review", str(SAMPLE), "--mode", "agent", "--out", str(out)])
+    assert result.exit_code == 0, result.output
+    assert (out / "findings.json").exists() and (out / "run_meta.json").exists()
+    assert not (out / "messages.json").exists()
+
+
+def test_agent_config_and_provider_resolution(monkeypatch) -> None:
+    from clauselens.runtime.models import load_agent_config, resolve_agent_model
+
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-placeholder")
+    monkeypatch.delenv("CLAUSELENS_MODEL", raising=False)
+    cfg = load_agent_config()
+    assert cfg.model == "openai-chat:gpt-4.1-mini"
+    assert cfg.model_settings == {"temperature": 0, "max_tokens": 1600}
+    assert cfg.budget.max_llm_calls_per_rule == 6 and cfg.budget.max_cost_usd_total == 0.15
+    resolved = resolve_agent_model(cfg.model)
+    assert type(resolved).__name__ == "OpenAIChatModel"
+    # CLI override > env override > config file.
+    monkeypatch.setenv("CLAUSELENS_MODEL", "openai-chat:gpt-4.1")
+    assert load_agent_config().model == "openai-chat:gpt-4.1"
+    assert load_agent_config(model_override="openai-chat:gpt-4.1-mini").model == "openai-chat:gpt-4.1-mini"
+    try:
+        resolve_agent_model("no-such-provider:model")
+    except RuntimeError as exc:
+        assert "无法初始化模型" in str(exc)
+    else:  # pragma: no cover
+        raise AssertionError("unknown provider must fail clearly")
+
+
 def test_schema_export_command(tmp_path: Path) -> None:
     result = runner.invoke(app, ["schemas", "--out", str(tmp_path / "schemas")])
     assert result.exit_code == 0

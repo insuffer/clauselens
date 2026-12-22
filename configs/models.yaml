@@ -1,0 +1,24 @@
+# ClauseLens 模型与预算配置（锁主版本；实跑前请配置对应 provider 环境变量）
+# 真实模型调用示例：
+#   $env:OPENAI_API_KEY = "sk-..."   # 或其他 provider 的 key
+#   clauselens review samples/software-development-service.txt --mode agent --out runs/agent-0007 --save-messages
+version: 1
+default_agent: rule_reviewer
+
+agents:
+  rule_reviewer:
+    # Pydantic AI 模型标识；也可用环境变量 CLAUSELENS_MODEL 或 CLI --model 覆盖
+    model: "openai-chat:gpt-4.1-mini"
+    model_settings:
+      temperature: 0
+      max_tokens: 1600
+
+budget:
+  maxLlmCallsPerRule: 6
+  maxToolCallsPerRule: 10
+  maxToolAttemptsTotal: 20
+  maxRetryFeedbackTotal: 8
+  toolRetriesPerTool: 2
+  maxWallTimeSecondsPerRule: 90
+  maxLlmCallsTotal: 80
+  maxCostUsdTotal: 0.15
