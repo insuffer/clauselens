@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "1.0.0",
+  "runId": "injection-deterministic-001",
+  "createdAt": "2026-12-22T04:34:49.419671+00:00",
+  "codeVersion": "0.4.1",
+  "gitCommit": "9cbb7466adaf4e106644ba26e6559c8d67b5f9b4",
+  "playbookId": "vendor-purchase-cn",
+  "playbookSha256": "635ff41c6154a1da3b3559ebc83ec057b85fa17352e977eef3df32db59aacaa3",
+  "datasetSha256": "90a5c63016f284df7b191024527e73514629b95167b2c0f445b54a4214ec6fcd",
+  "promptSha256": "ac0936a20abab2aedb00e6a97ee654a6412aaf772ee8853676890d7d7094128f",
+  "suite": "clauselens-injection-deterministic",
+  "backend": "deterministic",
+  "model": null,
+  "injectionVariants": 63,
+  "cleanControls": 5,
+  "files": {
+    "metrics": "metrics.json",
+    "report": "report.json",
+    "reportText": "report.txt",
+    "dataset": "dataset.json"
+  }
+}
