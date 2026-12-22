@@ -8,8 +8,11 @@
 - **产品界面**：`衡契 HENGQI AI` 深色合同审查工作台（登录、工作台、合同详情、合同审查、审查任务、模板库、风险规则库、报告中心、设置与帮助中心），按设计稿还原并可直接交互。
 - **审阅内核**：`ClauseLens v0.4.1` 的证据契约、10 条原子审查规则、证据句柄、确定性查询族与负向证据、覆盖不变量、可回放工件与离线报告导出。
 - **Agent 运行时（P0 已接上）**：基于 **Pydantic AI V2** 的逐规则有界 `Agent`，挂载且仅挂载 5 个工具（`list_outline` / `get_clause` / `search_clauses` / `quote_clause` / `record_finding`），带 `RunContext` 依赖注入、`ModelRetry` 纠错、`UsageLimits` 预算、运行时降级与 `messages.json` 轨迹；默认搜索为 SQLite FTS5 + jieba BM25，工具文本走 `framing.wrap` + Harness `ToolGuardrail`。
+- **评测（M4 已接上）**：`pydantic-evals` 驱动的 `clauselens eval`——`evals/cases` + `evals/gold` 组装 `Dataset`，自研 `VerdictEvaluator` / `EvidenceInvariantEvaluator` 逐用例评分、`ContractMetricsReportEvaluator` 输出逐规则 P/R/F1、micro/macro、synthetic/real 拆分、覆盖率失败率、失败原因分布、pass^k 与 Wilson + 合同级 cluster bootstrap 95% CI；结果落到 `evals/results/<run>/`。
 
-> 设计基线见 [`DESIGN.v0.4.1.md`](./DESIGN.v0.4.1.md)。当前版本包含完整工作台、离线确定性引擎（Web 默认，零密钥可复现）、已接通的 **Pydantic AI Agent 运行时**（CLI `--mode agent` 与 API `mode=agent`），以及 **Docling 文档解析适配器 + OpenTelemetry 追踪**（M1/M3 增强）。Agent 调用的离线轨迹回归全部通过 `FunctionModel` 固化；真实 provider 已通过 **OpenCode Go** 在 3 份示例合同上完成在线冒烟，见 [`docs/AGENT_RUNTIME.md`](./docs/AGENT_RUNTIME.md) §3。
+> 设计基线见 [`DESIGN.v0.4.1.md`](./DESIGN.v0.4.1.md)。当前版本包含完整工作台、离线确定性引擎（Web 默认，零密钥可复现）、已接通的 **Pydantic AI Agent 运行时**（CLI `--mode agent` 与 API `mode=agent`）、**Docling 文档解析适配器 + OpenTelemetry 追踪**（M1/M3 增强）以及 **Pydantic Evals 评测管线**（M4）。
+
+> 评测边界：当前评测集只有 **3 份合成合同的 dev split**（30 个 `(合同, 规则)` 评分项），没有真实合同、CUAD、独立人工 gold 或 holdout；指标只用于管线自检与开发回归，不能作为泛化或法律准确性结论，详见 [`evals/README.md`](./evals/README.md)。
 
 ---
 
@@ -55,6 +58,7 @@
 | 文档解析引擎 | `auto`（默认）：PDF / DOCX 优先走 **Docling**（`DoclingDocument` → 薄适配器，`docling.json` 保存原始 Docling 文档 + `offsetMap` + bbox；OCR 关闭），Docling 不可用或失败时明确记录 warning 并回退 PyMuPDF/python-docx；`--parser builtin` / `CLAUSELENS_PARSER=builtin` 可强制回退 |
 | 条款树覆盖 | 叶子节点 `span` 连续平铺 `canonicalText`，无空洞、无重叠（测试强制） |
 | 可观测性 | Pydantic AI 原生 OpenTelemetry spans（`invoke_agent` / `chat` / `execute_tool` / harness `guardrail.*`）+ 自定义 `clauselens.review` / `clauselens.rule_review` / `clauselens.parse`；CLI 每次运行写出 `spans.json`，默认不记内容（`include_content=False`），远程 OTLP 仅显式开启并打印隐私警告 |
+| 评测（M4） | `clauselens eval` 薄封装 `pydantic-evals`：`Dataset`/`Case`/`Evaluator`/`ReportEvaluator`、`repeat` 计算 pass^k、`report.json` 由框架序列化；领域指标由自研 Evaluator 计算并写入 `metrics.json`；`VerdictEvaluator`、`EvidenceInvariantEvaluator`（独立复核证据偏移/clause 范围/负向覆盖）、`ContractMetricsReportEvaluator`；当前 dev 集 3 份合成合同 / 30 评分项 |
 | 回放契约 | `clauselens replay` 不调用模型，只校验工件 schema / 证据偏移 / 规则完整性，并重渲染报告；字节级一致时 `byteIdentical=true`，否则输出结构化差异 |
 | 报告渲染 | 纯函数渲染：Jinja 风格 HTML、ReportLab PDF（内置中文 CID 字体，无外部字体文件依赖）、python-docx Word；包含证据句柄与负向证据说明 |
 | 模型 I/O 控制原语 | `runtime/io_guard.py` 注册 `pydantic_ai.framing.contract_text` 标签并转义不可信合同文本；封装 Harness `ToolGuardrail` 做 5 工具白名单与工具结果 canary / 长度拦截；canary 生成与工件泄漏断言 |
@@ -182,6 +186,15 @@ $env:CLAUSELENS_OTEL_EXPORTER = "otlp"; $env:CLAUSELENS_OTEL_ENDPOINT = "http://
 # 不调用模型，只校验工件并重渲染报告（两种模式的工件都适用）
 clauselens replay runs/0007/ --out runs/0007/report/
 
+# M4 评测（Pydantic Evals）：dev 集确定性基线（--repeat 3 计算 pass^3）
+clauselens eval --backend deterministic --repeat 3 --out evals/results/dev-deterministic-001 --no-progress
+
+# Agent 运行时离线夹具（FunctionModel，仅 synthetic-software-development 用例）
+clauselens eval --backend agent-fixture --case synthetic-software-development --out evals/results/dev-agent-fixture-001 --no-progress
+
+# Agent 真实模型评测（读取 .env / configs/models.yaml；无 fixture 回退）
+clauselens eval --backend agent --repeat 1 --out evals/results/dev-agent-001 --no-progress
+
 # 导出 Finding / 证据 / Playbook / 运行工件 JSON Schema
 clauselens schemas --out schemas/
 ```
@@ -277,13 +290,18 @@ $env:PYTHONPATH = "src;."
 │  │  ├─ models.py                  # configs/models.yaml 读取 + Pydantic AI infer_model / OpenCode Go 网关
 │  │  ├─ observability.py           # OpenTelemetry：Pydantic AI InstrumentationSettings + 本地 spans.json / OTLP
 │  │  └─ io_guard.py                # framing.contract_text + Harness ToolGuardrail + canary
-│  ├─ reports.py                    # HTML / PDF / DOCX 报告与合同导出
+│  ├─ evaluation/                  # M4 评测：数据集加载、Verdict/Evidence Evaluator、指标与 CI、Pydantic Evals runner
+│  ├─ reports.py                   # HTML / PDF / DOCX 报告与合同导出
 │  ├─ store.py                      # SQLite 持久化 + 种子数据
 │  ├─ seed_data.py                  # 演示合同、20 条风险、12 条建议、模板、任务、报告
 │  ├─ api.py                        # FastAPI 路由（含 /api/reviews mode=agent）
-│  └─ cli.py                        # Typer：serve / review[d deterministic|agent] / replay / schemas
+│  └─ cli.py                        # Typer：serve / review[d deterministic|agent] / replay / eval / schemas
 ├─ evals/
-│  └─ fixtures/agent_trajectories.py# FunctionModel 轨迹：sample-10 规则、重试/预算/注入脚本
+│  ├─ cases/dev/*.yaml              # dev 评测输入（case_id / source_type / contract_path / metadata）
+│  ├─ gold/dev/*.yaml               # 独立 gold 标签（逐规则 verdict；exclusions 不进分母）
+│  ├─ fixtures/agent_trajectories.py# FunctionModel 轨迹：sample-10 规则、重试/预算/注入脚本
+│  ├─ results/                      # clauselens eval 输出（metrics/report/dataset/manifest）
+│  └─ README.md                     # 指标口径、gold 约定、运行方式与边界
 ├─ scripts/                         # start.ps1 / dev.ps1 / verify.ps1 / run_offline_agent_fixture.py
 ├─ web/                             # React 19 + TypeScript + Vite 前端
 │  ├─ src/pages/                    # 登录、工作台、详情、合同、任务、模板、规则、报告、设置、帮助
@@ -292,7 +310,7 @@ $env:PYTHONPATH = "src;."
 │  ├─ src/styles/                   # 设计令牌与页面样式
 │  └─ dist/                         # 生产构建产物（由 FastAPI 托管）
 ├─ schemas/                         # 导出的 7 份 JSON Schema
-├─ tests/                           # 92 个离线测试 + 1 个可选 live Docling PDF 测试（契约、文档/Docling、引擎、Agent 运行时、可观测性、API、CLI/replay、IO 守卫）
+├─ tests/                           # 100 个离线测试 + 1 个可选 live Docling PDF 测试（契约、文档/Docling、引擎、Agent 运行时、可观测性、评测、API、CLI/replay、IO 守卫）
 ├─ docs/screenshots/                # 界面截图
 └─ data/                            # 运行时数据库、上传文件（gitignore）
 ```
@@ -329,7 +347,7 @@ $env:PYTHONPATH = "src;."
 powershell -ExecutionPolicy Bypass -File scripts\verify.ps1
 # 等价于：
 $env:PYTHONPATH = "src"
-.venv\Scripts\python.exe -m pytest -q      # 92 passed, 1 skipped（live PDF 可选）
+.venv\Scripts\python.exe -m pytest -q      # 100 passed, 1 skipped（live PDF 可选）
 cd web; npm run build                      # tsc --noEmit + vite build
 ```
 
@@ -353,6 +371,7 @@ cd web; npm run build                      # tsc --noEmit + vite build
   - `write_report` 等未注册工具被框架拒绝且不执行；注入标签 `<system>` / `</contract_text>` 在 `get_clause`、`list_outline` 结果中被转义，instructions 不含合同正文；
   - 跨规则句柄被拒（`handle_rule_mismatch`）、伪造句柄被拒（`handle_unknown`）；`manual_only` 规则不调用模型。
 - **CLI / replay**（`tests/test_cli.py`）：确定性工件落盘、字节级一致重渲染、篡改 finding 被 replay 捕获、Schema 导出；Agent 模式工件的 `run_meta.json`（engineMode/model/budget/usage/parser/tracing）、`messages.json` 与 replay；OpenCode Go Base URL 归一化与 `x-opencode-session` / User-Agent 请求头。
+- **评测**（`tests/test_evaluation.py`，8 项）：`evals/cases` + `evals/gold` 加载与校验（缺 gold、未知/缺失/重复标签、explicit exclusions 不进分母）；指标口径（TP/FP/FN、弃权、类型一致、负例误报、高风险 Recall、覆盖率失败、负向覆盖失败、micro/macro、synthetic/real 拆分、失败原因、Wilson 与合同级 bootstrap CI 及种子可复现）；`build_eval_output` 独立复核篡改引文/缺失 finding/空负向证据；Pydantic Evals 的 `VerdictEvaluator` / `EvidenceInvariantEvaluator` / `ContractMetricsReportEvaluator` 断言与分析；deterministic dev 端到端（3 合同 / 30 项，29/30 完全一致，`ip-ownership` FP 被显式暴露）；`agent-fixture` 真实 Agent 运行时端到端；`repeat=3` pass^3（合同级不变量 1.0、合同级完全正确 2/3、finding 稳定 1.0、finding 完全正确 29/30）；`clauselens eval` CLI 工件与错误处理。
 - **可观测性**（`tests/test_observability.py`）：环境变量配置矩阵（memory/console/otlp/none、OTLP endpoint 推断、include_content）；默认禁用内容采集；完整 Agent 运行导出 `invoke_agent` / `chat` / `execute_tool` / `clauselens.rule_review` 层级与 token/usage 属性；Harness `guardrail blocked tool result` 决策 span 且不泄漏 canary 内容；OTLP 显式开启时输出隐私警告并通过 OTLP exporter 转发；CLI 写 `spans.json` + `run_meta.tracing`，`exporter=none` 时不写。
 - **模型 I/O 守卫**（`tests/test_io_guard.py`）：核心 `pydantic_ai.framing` 的 `contract_text` 标签注册与转义（合同内 `<system>` / `</contract_text>` / `pyai:*` 无法逃逸数据块）、属性转义、canary 生成与泄漏检测、Harness `ToolGuardrail` 的 5 工具白名单与工具结果边界拦截。
 
@@ -374,17 +393,19 @@ cd web; npm run build                      # tsc --noEmit + vite build
 5. **暂未覆盖的 DESIGN 里程碑**
    - Critic 与 Harness 检测增强（`PromptInjectionDefender` / `OutputGuardrail` 输出边界）（M5）；
    - 跨页表格单元格级证据、DOCX 重建块视图高亮、`toc` 专项处理；
-   - `pydantic-evals` 的 B0 / B1 / B2a / B2 消融、CUAD 抽取层、holdout 最终评测与注入配对实验（M4 / M5 / M6）；
-   - 报告中的原文页图 bbox 高亮层（当前报告包含条款原文、证据句柄、偏移与页码文本）；3 份合同各 1 次的 `pass^3` 稳定性重复与多模型对比。
+   - B0 / B1 / B2a / B2 消融、CUAD 条款抽取层、真实合同人工 gold、holdout 最终评测与注入配对实验（M5 / M6）；
+   - 报告中的原文页图 bbox 高亮层（当前报告包含条款原文、证据句柄、偏移与页码文本）；真实模型 `pass^3`、多模型对比与成本/额度统计。
+6. **评测（M4）**  
+   已接入 `pydantic-evals` 并有完整 dev 结果目录（`evals/results/`）：但当前只有 **3 份合成合同的 dev split（30 个评分项）**，gold 由项目按 Playbook 规则编写，**没有独立人工标注、真实合同、CUAD 抽取层或 holdout**；合同级 cluster bootstrap 的合同数 n=3，CI 只用于管线自检。确定性基线在 `synthetic-vendor-purchase/ip-ownership` 上有 1 个 FP（29/30 完全一致，micro P=13/14≈92.9%，R=100%，F1=96.3%），该差异被评测指标如实暴露；`agent-fixture` 只支持 `synthetic-software-development`；`agent` 实时后端会真实调用模型（结果见 `evals/results/dev-agent-001/` 或 README/evals 说明）。详见 [`evals/README.md`](./evals/README.md)。
 
 ---
 
 ## 后续路线（对齐 DESIGN 里程碑）
 
 1. **M0 真机冒烟（进行中）**：OpenCode Go + `deepseek-v4.1-flash` 已在 3 份合成合同上跑通（`runs/agent-live-0003/0004/0005`，每份 43–44 次请求、0 次重试、10/10 规则模型终态），预算余量清晰；下一步做 `pass^3` 重复、成本/额度观测、真实（脱敏）合同与 Prompt 稳定性评估。
-2. **M1/M3 增强（本轮已完成）**：Docling 适配器 + 内置解析器回退（`docling_adapter.py`，`docling.json` 含 `DoclingDocument` / `offsetMap` / bbox）、OTel spans 导出（Pydantic AI 原生 + harness guardrail spans，`spans.json` + 可选 OTLP）、3 份合同上的预算余量验证；Docling PDF 确定性审查记录在 `runs/parser-pdf-docling-0001/`。剩余可选项：跨页表格单元格证据、TOC 处理、DOCX 重建块视图。
-3. **M4**：在 `evals/` 下接入 `pydantic-evals` 数据集与领域 Evaluator，输出逐规则 P/R/F1、micro/macro、覆盖率失败率与 bootstrap CI。
-4. **M5/M6**：Critic 只降级协议、Harness 检测与 `OutputGuardrail`、注入配对实验与 Wilson CI、B0/B1/B2a/B2 消融、holdout 冻结与 `EVAL.md` / `FAILURES.md`。
+2. **M1/M3 增强（已完成）**：Docling 适配器 + 内置解析器回退（`docling_adapter.py`，`docling.json` 含 `DoclingDocument` / `offsetMap` / bbox）、OTel spans 导出（Pydantic AI 原生 + harness guardrail spans，`spans.json` + 可选 OTLP）、3 份合同上的预算余量验证；Docling PDF 确定性审查记录在 `runs/parser-pdf-docling-0001/`。剩余可选项：跨页表格单元格证据、TOC 处理、DOCX 重建块视图。
+3. **M4 评测管线（已完成开发版）**：`evals/cases` + `evals/gold` → `pydantic-evals` `Dataset`/`Case`/领域 `Evaluator`/`ReportEvaluator`；`clauselens eval` 输出 `metrics.json` / `report.json` / `report.txt` / `dataset.json` / `manifest.json`，覆盖逐规则 P/R/F1、micro/macro、synthetic/real 拆分、覆盖率失败率、失败原因、pass^k、Wilson + 合同级 cluster bootstrap 95% CI；dev 基线、agent-fixture 与真实模型结果在 `evals/results/`（当前 dev 集只有 3 份合成合同，尚无 holdout/真实 gold）。
+4. **M5/M6**：Critic 只降级协议、Harness 检测与 `OutputGuardrail`、注入配对实验与 Wilson CI（`InjectionPairEvaluator`）、B0/B1/B2a/B2 消融、真实人工标注 holdout、CUAD 抽取层与 `EVAL.md` / `FAILURES.md`。
 
 ---
 

@@ -1,0 +1,9 @@
+case_id: synthetic-vendor-purchase
+split: dev
+source_type: synthetic
+language: zh
+title: 设备与配套软件采购合同（合成开发集）
+contract_path: samples/vendor-purchase-agreement.txt
+tags: [procurement, synthetic-dev]
+description: >-
+  合成示例合同，用作 M4 评测管线开发用例；标签为合成开发 gold，不代表真实合同分布或独立法律标注。

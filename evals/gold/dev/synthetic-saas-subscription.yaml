@@ -1,0 +1,17 @@
+case_id: synthetic-saas-subscription
+gold_version: "1.0"
+labels:
+  payment-term-max-60d: "ok"
+  no-full-prepayment: "ok"
+  late-payment-interest: "ok"
+  unilateral-termination: "ok"
+  liability-cap-min: "missing"
+  confidentiality-term: "ok"
+  ip-ownership: "violated"
+  acceptance-standard: "violated"
+  dispute-resolution: "ok"
+  governing-law: "ok"
+exclusions: []
+notes: >-
+  合成开发集标签。liability-cap-min=missing：第7.1条以“已支付服务费总额”为责任上限，未约定可换算为合同总额百分比的违约金/赔偿上限比例；
+  ip-ownership=violated：第9.3条约定共同开发成果知识产权归双方共有，第9.1条平台知识产权归乙方，不符合“定制成果归甲方”要求。

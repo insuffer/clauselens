@@ -1,0 +1,18 @@
+case_id: synthetic-vendor-purchase
+gold_version: "1.0"
+labels:
+  payment-term-max-60d: "violated"
+  no-full-prepayment: "ok"
+  late-payment-interest: "ok"
+  unilateral-termination: "ok"
+  liability-cap-min: "violated"
+  confidentiality-term: "violated"
+  ip-ownership: "ok"
+  acceptance-standard: "violated"
+  dispute-resolution: "violated"
+  governing-law: "ok"
+exclusions: []
+notes: >-
+  合成开发集标签。ip-ownership=ok：第6.1条保留乙方背景软件许可，第6.2条将定制开发模块及接口代码知识产权归甲方，
+  满足“定制成果归甲方、乙方仅保留背景知识产权”；确定性引擎在该条上误报 violated，可被评测指标直接暴露。
+  confidentiality-term 按标注约定（有保密条款但无期限→violated）标注，Violated/Missing 语义边界见 evals/README.md。

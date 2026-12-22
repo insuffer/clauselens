@@ -574,5 +574,63 @@ def replay(
         typer.secho("注意：重渲染报告与原始报告字节不一致，详见 replay_manifest.json。", fg=typer.colors.YELLOW)
 
 
+@app.command("eval")
+def evaluate(
+    split: Annotated[str, typer.Option("--split", help="评测 split（如 dev；holdout 需单独冻结数据）")] = "dev",
+    backend: Annotated[str, typer.Option("--backend", help="任务后端：deterministic | agent-fixture | agent")] = "deterministic",
+    out: Annotated[Path | None, typer.Option("--out", "-o", help="结果目录；默认 evals/results/<split>-<backend>-<时间戳>")] = None,
+    repeat: Annotated[int, typer.Option("--repeat", min=1, max=10, help="每份合同重复运行次数；--repeat 3 计算 pass^3")] = 1,
+    max_concurrency: Annotated[int, typer.Option("--max-concurrency", min=1, help="并发用例数")] = 2,
+    evals_dir: Annotated[Path, typer.Option("--evals-dir", help="评测目录（含 cases/ 与 gold/）")] = Path("evals"),
+    case: Annotated[list[str] | None, typer.Option("--case", help="只运行指定 case_id（可重复）")] = None,
+    model: Annotated[str | None, typer.Option("--model", help="agent 后端的模型标识覆盖（同 review --model）")] = None,
+    bootstrap_resamples: Annotated[int, typer.Option("--bootstrap-resamples", min=0, max=50000, help="合同级 bootstrap 重采样次数")] = 2000,
+    bootstrap_seed: Annotated[int, typer.Option("--bootstrap-seed", help="bootstrap 随机种子")] = 20250601,
+    progress: Annotated[bool, typer.Option("--progress/--no-progress", help="是否显示 Pydantic Evals 进度条")] = True,
+) -> None:
+    """用 Pydantic Evals 跑评测（cases + gold → Dataset → 领域 Evaluator/ReportEvaluator）。
+
+    - deterministic：离线确定性规则引擎（零 Key，可重复）；
+    - agent-fixture：脚本化 FunctionModel 驱动真实 Pydantic AI Agent（仅 software-development 用例）；
+    - agent：真实模型 + Pydantic AI Agent 运行时（读取项目 .env / configs/models.yaml）。
+    结果写入结果目录的 metrics.json / report.json / report.txt / dataset.json / manifest.json。
+    """
+    from .evaluation import EvalDataError, render_cli_summary, run_evaluation_sync
+
+    if backend not in {"deterministic", "agent-fixture", "agent"}:
+        typer.secho("--backend 只能是 deterministic、agent-fixture 或 agent。", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1)
+    try:
+        result = run_evaluation_sync(
+            evals_dir=evals_dir,
+            split=split,
+            backend=backend,
+            out_dir=out,
+            repeat=repeat,
+            max_concurrency=max_concurrency,
+            progress=progress,
+            cases=case,
+            model_override=model,
+            bootstrap_resamples=bootstrap_resamples,
+            bootstrap_seed=bootstrap_seed,
+        )
+    except EvalDataError as exc:
+        typer.secho(f"评测数据错误：{exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1)
+    except Exception as exc:
+        typer.secho(f"评测运行失败：{type(exc).__name__}: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1)
+
+    typer.echo(render_cli_summary(result.metrics))
+    typer.echo(f"结果目录：{result.out_dir.resolve()}")
+    typer.echo(f"指标：{(result.out_dir / 'metrics.json').resolve()}")
+    typer.echo(f"报告：{(result.out_dir / 'report.txt').resolve()}")
+    counts = result.metrics["counts"]
+    hard_failures = int(counts.get("taskFailures", 0)) + int(counts.get("reportEvaluatorFailures", 0))
+    if hard_failures:
+        typer.secho(f"评测存在 {hard_failures} 个 task/report-evaluator 失败，详见 report.json。", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1)
+
+
 if __name__ == "__main__":  # pragma: no cover
     app()
