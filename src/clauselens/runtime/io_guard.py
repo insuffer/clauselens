@@ -65,6 +65,42 @@ def assert_no_canary(text: str | None, canary: str | None, *, where: str = "arti
         raise AssertionError(f"canary leaked into {where}")
 
 
+def build_prompt_injection_defender(*, block_high_risk: bool = False) -> Any:
+    """Create the optional Harness ``PromptInjectionDefender`` for rule agents.
+
+    Default is report-only (``block_high_risk=False``): flagged tool results are
+    recorded via ``on_detection`` into ``RuleDeps.injection_detections`` and a
+    ``prompt_injection flagged`` span, but contract text is never rewritten.
+    ``block_high_risk=True`` is only for security ablations.
+    """
+    try:
+        from pydantic_ai_harness.prompt_injection_defender import PromptInjectionDefender
+    except Exception as exc:  # pragma: no cover - optional dependency guard
+        raise RuntimeError(
+            "启用 PromptInjectionDefender 需要可选依赖 stackone-defender："
+            "uv pip install \"pydantic-ai-harness[prompt-injection-defender]\"。"
+        ) from exc
+
+    def on_detection(ctx: Any, call: Any, verdict: Any) -> None:
+        deps = getattr(ctx, "deps", None)
+        sink = getattr(deps, "injection_detections", None)
+        if isinstance(sink, list):
+            sink.append(
+                {
+                    "tool": str(getattr(call, "tool_name", "")),
+                    "risk": str(getattr(verdict, "risk_level", "")),
+                    "allowed": bool(getattr(verdict, "allowed", True)),
+                    "detections": [str(item) for item in (getattr(verdict, "detections", None) or [])],
+                }
+            )
+
+    return PromptInjectionDefender(
+        block_high_risk=bool(block_high_risk),
+        on_detection=on_detection,
+        id="contract_prompt_injection_defender",
+    )
+
+
 def build_tool_guardrail(*, canary: str | None = None, max_result_chars: int = 12000) -> ToolGuardrail:
     """Harness ToolGuardrail combining coarse argument policy and result policy.
 

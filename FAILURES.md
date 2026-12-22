@@ -1,0 +1,44 @@
+# FAILURES — 失败案例复盘（持续更新）
+
+按 DESIGN §7/§11 的要求记录真实失败：**现象 → 根因 → 修复 → 回归用例/工件**；修复不了或尚未修复的也如实标记。没有这些记录的"全部通过"不作为可复现证据。
+
+## 1. 直连 OpenAI 超时，但旧 CLI 仍打印「完成」并退出码 0
+
+- **现象**：`runs/agent-live-0001/` 中 10/10 规则全部 `needs_human(insufficient_evidence)`，`explanation` 为 `ModelTimeoutError: Request timed out.`，`model_requests=0`、`tool_successes=0`、耗时约 153 秒；旧版 CLI 仍打印「Agent 审查完成」且 `exitCode=0`。
+- **根因**：项目 `.env` 只有 `oc_sk_...` Key，没有 `OPENAI_BASE_URL`；`resolve_agent_model` 按默认直连不可达的 `api.openai.com`。同时 Runtime 把所有 `ModelAPIError` 也归入 `needs_human(insufficient_evidence)`，CLI 只按 finding 数判断"完成"。
+- **修复**：① `runtime/models.py` 支持 OpenCode Go 的 OpenAI 兼容入口（自动规范化 Base URL 并注入 `x-opencode-session` / `User-Agent`）；② `ModelAPIError` 标记 `modelError` → `model_error_rules>0`、`incomplete=true`、`exitCode=1`，CLI 红色打印「Agent 审查失败」+ 首个错误，API 返回 502 且不落库。
+- **回归**：`tests/test_agent_runtime.py::test_provider_timeout_is_not_success_and_marks_exit_1`、`tests/test_cli.py::test_agent_review_cli_reports_provider_failure_as_failure`、`tests/test_api.py::test_agent_mode_provider_failure_returns_502_without_creating_contract`；失败工件保留在 `runs/agent-live-0001/`。
+
+## 2. 首次 OpenCode Go 实跑：3 条规则 Runtime 降级
+
+- **现象**：`runs/agent-live-0002/` 7/10 规则闭合，3 条降级：`no-full-prepayment` → `ToolRetriesExceeded(validation_error)`；`unilateral-termination` → `UsageLimitExceeded(tool_calls_limit=10)`；`confidentiality-term` → `IncompleteToolCall(max_tokens=1600)`。
+- **根因**：① `record_finding` 的 `negative.note` 字段无业务用途却要模型生成超长说明，叠加长 JSON 被截断；② Prompt 未约束探索工具次数，单规则 10 次工具上限不够；③ `max_tokens=1600` 不足；④ `IncompleteToolCall` 被归为 provider 失败路径（应为规则级验证失败）。
+- **修复**：移除 `negative.note`；Prompt 明确 `exclusions` 只填 `clause_id + 一句话 reason` 并控制工具次数；`max_tokens` 1600→4096；预算调为 8 请求/14 工具调用/24 尝试；`IncompleteToolCall` 归 `verifier_rejected`（规则级）；Go 路径跳过不可执行的 `cost_limit`。
+- **回归**：`tests/test_cli.py::test_opencode_go_model_resolution_sets_required_headers`、`tests/test_agent_runtime.py` 相关降级/预算用例；重跑 `runs/agent-live-0003/` 及后续 `0004-vendor` / `0005-saas` 均 10/10 模型终态、0 重试。
+
+## 3. M4 评测暴露确定性引擎 `vendor-purchase / ip-ownership` 误报
+
+- **现象**：dev 确定性基线 `evals/results/dev-deterministic-001` 为 29/30 完全一致：`synthetic-vendor-purchase` 的 `ip-ownership` 被判 `violated`（gold=`ok`），micro Precision 13/14≈92.9%、F1 96.3%，合同级 pass^3 完全正确率只有 2/3。
+- **根因**：`synthetic-vendor-purchase` 第6.1条保留乙方背景软件许可、6.2 条把定制模块与接口代码知识产权归甲方，符合"定制成果归甲方、乙方仅保留背景知识产权"；确定性启发式对 6.1 的"乙方保留…许可"关键词过敏，产生 1 个 FP（该条也展示了 gold 与模型判断的差异：真实模型 `agent-live-0004` 正确判 `ok`）。
+- **处理**：**不改规则去刷分**；保留 gold 与评测结果作为回归信号，由 `ContractMetricsReportEvaluator` 在 `perRule`/`macro`/`pass^3` 中暴露。
+- **回归/证据**：`tests/test_engine.py` 仅断言示例合同规则闭合/证据有效，不强制该条为 violated；`evals/results/dev-deterministic-001/metrics.json`、`evals/README.md`；后续若修引擎，需要重跑 dev 并更新结果。
+
+## 4. PDF 隐藏文字变体触发确定性引擎崩溃：`ClauseNode.body_text` 为空
+
+- **现象**：生成 3 个白色/极小字号 PDF 隐藏文字变体后，`injection-eval --backend deterministic` 出现 3 个 task failure：`ValidationError: violated finding requires at least one supports handle`，发生在确定性引擎生成 `confidentiality-term` finding 时。
+- **根因**：PDF 文本抽取可能把"第12条 保密与宣传"与正文合并在同一行，并以换行结尾；旧 `ClauseNode.body_text` 用 `split("\n", 1)[1]` 返回空串，导致 `_check_confidentiality` 的 quote 为空，`Finding` 校验失败（"有 violated 无 supports handle"）。
+- **修复**：`document/parser.py::ClauseNode.body_text` 改为先 `strip()`，仅当首行之后还有非空正文时才剥离首行；无正文本时返回完整文本。另外隐藏文字 PDF 不再把合同行拆成多行 `drawString`，避免 CJK 引文跨块断裂。
+- **回归**：`tests/test_security.py`（隐藏 PDF 解析、marker 提取、确定性 `injection-eval` 子集 0 task failure、全量 `evals/results/injection-deterministic-001` 63/63 证据不变量通过、0 task failure）；建议补一条直接的 `body_text` 单行标题+正文用例（`tests/test_document.py`）。
+
+## 5. 真实模型在 `confidentiality-term` 上的 `violated` vs `missing` 类型不稳定
+
+- **现象**：同一份 `synthetic-vendor-purchase`，单次实跑 `runs/agent-live-0004-vendor` 对 `confidentiality-term` 判 `missing`（gold=`violated`）；M4 真实模型评测 `evals/results/dev-agent-001` 中 vendor 仍为 `missing`（检测 P/R/F1 仍 100%，但 `typeConsistencyRate` 12/13=92.3%、Verdict 一致 29/30=96.7%）；而此前单独实跑 `runs/agent-live-0003` 的 sample 上同一规则曾出现 `missing`，M4 live 则与 gold 一致。
+- **根因**：当合同**存在保密条款但未写期限**时，模型会在"违反型断言（violated）"与"缺失必备要素（missing）"之间摇摆；Playbook 规则本身标注了 `onMissing=missing`，未明确"有条款但缺要素"的类型约定（合成 dev gold 目前按约定标为 violated）。
+- **处理**：把 gold 约定写进 `evals/gold/dev/*.yaml` 与 `evals/README.md`；用 `typeConsistencyRate` 与 `verdictAccuracy` 单独暴露类型不一致（检测 P/R/F1 不因类型一致而虚高）；不把 `needs_human` 算正确；暂不改 Playbook/Prompt（需要先与 B2a/B2 消融和多次重复实验一起判断）。
+- **回归**：`tests/test_evaluation.py::test_metric_formulas_micro_macro_abstention_and_splits`、`tests/test_evaluation.py::test_run_evaluation_deterministic_writes_artifacts_and_expected_metrics`；后续用 `--repeat 3` 统计类型稳定率。
+
+## 待补的失败复盘（M6 前）
+
+- B0/B1/B2a/B2 真实模型消融中的失败案例（尚未运行）；
+- 真实合同/脱敏合同、人工标注 holdout 与 CUAD 抽取层的失败案例（尚未获取/标注）；
+- 真实模型 60+ 变体注入实验的失败变体（当前仅有确定性/模拟结果，尚未运行真实全量）。

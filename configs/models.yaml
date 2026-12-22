@@ -24,3 +24,9 @@ budget:
   maxWallTimeSecondsPerRule: 90
   maxLlmCallsTotal: 80
   maxCostUsdTotal: 0.15
+
+# 可选：Critic 复核（第二轮无工具 Pydantic AI Agent；只能 uphold/downgrade 为 needs_human）
+# 默认关闭以保持 B2a 基线；CLI 用 --critic 或此处 enabled: true 开启。模型默认复用主模型。
+critic:
+  enabled: false
+  # model: "openai-chat:deepseek-v4.1-flash"

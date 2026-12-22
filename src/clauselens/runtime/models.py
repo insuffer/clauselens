@@ -67,6 +67,8 @@ class AgentModelConfig:
     budget: RuleBudget = field(default_factory=RuleBudget)
     config_path: str | None = None
     agent_name: str = "rule_reviewer"
+    critic_enabled: bool = False
+    critic_model: str | None = None
 
 
 def load_agent_config(
@@ -89,12 +91,17 @@ def load_agent_config(
     )
     settings = dict(agent_cfg.get("model_settings") or {})
     budget = RuleBudget.from_mapping(raw.get("budget") or {})
+    critic_cfg = raw.get("critic") or {}
+    critic_model_raw = critic_cfg.get("model") if isinstance(critic_cfg, dict) else None
+    critic_model = str(critic_model_raw).strip() if critic_model_raw else None
     return AgentModelConfig(
         model=spec,
         model_settings=settings,
         budget=budget,
         config_path=str(path) if path.exists() else None,
         agent_name=agent_name,
+        critic_enabled=bool(critic_cfg.get("enabled", False)) if isinstance(critic_cfg, dict) else False,
+        critic_model=critic_model or None,
     )
 
 

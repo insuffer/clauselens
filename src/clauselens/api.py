@@ -334,6 +334,8 @@ def create_app(
         if review_mode == "agent":
             injected_model = request.app.state.agent_model
             tracing = None
+            critic_enabled = False
+            critic_model_spec: Any = None
             try:
                 obs_cfg = load_observability_config()
                 if obs_cfg.exporter in {"console", "otlp"}:
@@ -348,6 +350,12 @@ def create_app(
                     model_instance = resolve_agent_model(agent_cfg.model)
                     budget = request.app.state.agent_budget or agent_cfg.budget
                     model_settings = request.app.state.agent_model_settings or agent_cfg.model_settings
+                    critic_enabled = agent_cfg.critic_enabled
+                    critic_model_spec = (
+                        resolve_agent_model(agent_cfg.critic_model)
+                        if critic_enabled and agent_cfg.critic_model
+                        else None
+                    )
                 agent_outcome = await run_agent_review(
                     parsed,
                     model=model_instance,
@@ -356,6 +364,8 @@ def create_app(
                     handle_seed=seed,
                     model_settings=model_settings,
                     tracing=tracing,
+                    critic=critic_enabled,
+                    critic_model=critic_model_spec,
                 )
             except Exception as exc:
                 raise HTTPException(status_code=503, detail=f"Agent 模式不可用：{_sanitize_error(exc)}") from exc

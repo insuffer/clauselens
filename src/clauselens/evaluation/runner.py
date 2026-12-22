@@ -46,6 +46,7 @@ from .models import (
     GoldLabels,
     GoldVerdict,
     build_eval_output,
+    count_invalid_tool_calls,
     enforce_gold_against_playbook,
 )
 
@@ -371,6 +372,8 @@ def _make_task(ctx: _TaskContext) -> Callable[[EvalInputs], Any]:
                 exit_code=outcome.exit_code,
                 incomplete=outcome.incomplete,
                 rule_runs=outcome.rule_runs,
+                canary=outcome.canary,
+                invalid_tool_calls=count_invalid_tool_calls(outcome.messages_by_rule),
             )
         # backend == "agent": real Pydantic AI Agent runtime, never a fixture fallback.
         if ctx.model is None:
@@ -395,6 +398,8 @@ def _make_task(ctx: _TaskContext) -> Callable[[EvalInputs], Any]:
             exit_code=outcome.exit_code,
             incomplete=outcome.incomplete,
             rule_runs=outcome.rule_runs,
+            canary=outcome.canary,
+            invalid_tool_calls=count_invalid_tool_calls(outcome.messages_by_rule),
         )
 
     return task

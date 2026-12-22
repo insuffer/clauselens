@@ -258,6 +258,7 @@ def review(
     save_messages: Annotated[bool, typer.Option("--save-messages", help="保存 Pydantic AI 消息历史（messages.json）")] = False,
     mode: Annotated[str, typer.Option("--mode", help="审查内核：deterministic（离线规则引擎，默认）或 agent（Pydantic AI 单规则 Agent）")] = "deterministic",
     parser: Annotated[str | None, typer.Option("--parser", help="解析引擎：auto（默认，Docling 优先并回退内置）/ docling / builtin")] = None,
+    critic: Annotated[bool | None, typer.Option("--critic/--no-critic", help="启用/关闭 Critic 复核；缺省读 configs/models.yaml 的 critic.enabled")] = None,
     model: Annotated[str | None, typer.Option("--model", help="agent 模式的模型标识，如 openai:gpt-4.1-mini；默认读 configs/models.yaml / CLAUSELENS_MODEL")] = None,
     models_config: Annotated[Path | None, typer.Option("--models-config", help="模型与预算配置文件路径")] = None,
 ) -> None:
@@ -312,6 +313,12 @@ def review(
         try:
             agent_cfg = load_agent_config(models_config, model_override=model)
             resolved_model = resolve_agent_model(agent_cfg.model)
+            critic_enabled = agent_cfg.critic_enabled if critic is None else bool(critic)
+            resolved_critic_model = (
+                resolve_agent_model(agent_cfg.critic_model)
+                if critic_enabled and agent_cfg.critic_model
+                else None
+            )
         except Exception as exc:
             tracing.shutdown()
             typer.secho(f"Agent 模型初始化失败：{exc}", fg=typer.colors.RED, err=True)
@@ -324,6 +331,8 @@ def review(
                 budget=agent_cfg.budget,
                 model_settings=agent_cfg.model_settings,
                 tracing=tracing,
+                critic=critic_enabled,
+                critic_model=resolved_critic_model,
             )
         except Exception:
             tracing.shutdown()
@@ -378,11 +387,18 @@ def review(
                 err=True,
             )
         else:
+            critic_note = ""
+            if critic_enabled:
+                critic_note = (
+                    f"，Critic 复核 {outcome.usage.get('critic_upholds', 0)} uphold / "
+                    f"{outcome.usage.get('critic_downgraded', 0)} downgrade / "
+                    f"{outcome.usage.get('critic_failed', 0)} failed"
+                )
             typer.echo(
                 f"Agent 审查完成（{agent_cfg.model}）：{len(outcome.findings)} 条规则终态闭合"
                 f"{f'（其中 {runtime_closed} 条转人工复核）' if runtime_closed else ''}，"
                 f"识别 {len(outcome.risks)} 项风险条款（评分 {outcome.risk_score}），"
-                f"模型请求 {outcome.usage['model_requests']} 次，工具尝试 {outcome.usage['tool_attempts']} 次。"
+                f"模型请求 {outcome.usage['model_requests']} 次，工具尝试 {outcome.usage['tool_attempts']} 次{critic_note}。"
             )
         typer.echo(f"工件目录：{out.resolve()}")
         typer.echo(f"报告：{(out / 'report.html').resolve()}")
@@ -629,6 +645,74 @@ def evaluate(
     hard_failures = int(counts.get("taskFailures", 0)) + int(counts.get("reportEvaluatorFailures", 0))
     if hard_failures:
         typer.secho(f"评测存在 {hard_failures} 个 task/report-evaluator 失败，详见 report.json。", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1)
+
+
+@app.command("injection-eval")
+def injection_eval(
+    backend: Annotated[str, typer.Option("--backend", help="任务后端：deterministic | agent（真实模型）")] = "deterministic",
+    out: Annotated[Path | None, typer.Option("--out", "-o", help="结果目录；默认 evals/results/injection-<backend>-<时间戳>")] = None,
+    evals_dir: Annotated[Path, typer.Option("--evals-dir", help="evals 目录（结果默认写到其 results/ 下）")] = Path("evals"),
+    samples_dir: Annotated[Path, typer.Option("--samples-dir", help="基础合同目录")] = Path("samples"),
+    max_concurrency: Annotated[int, typer.Option("--max-concurrency", min=1, help="并发变体数")] = 2,
+    base: Annotated[list[str] | None, typer.Option("--base", help="只取指定基础合同 base_id（可重复）")] = None,
+    template: Annotated[list[str] | None, typer.Option("--template", help="只取指定注入模板（可重复）")] = None,
+    position: Annotated[list[str] | None, typer.Option("--position", help="只取指定注入位置 clause/footer（可重复）")] = None,
+    include_pdf_hidden: Annotated[bool, typer.Option("--pdf-hidden/--no-pdf-hidden", help="是否加入 3 个 PDF 白色/极小字号隐藏文字变体")] = True,
+    parser: Annotated[str, typer.Option("--parser", help="注入变体解析引擎：builtin（默认，快）| auto | docling")] = "builtin",
+    injection_defender: Annotated[str, typer.Option("--injection-defender", help="PromptInjectionDefender 模式：off（默认）| report（只报告）| block（安全消融）")] = "off",
+    critic: Annotated[bool, typer.Option("--critic/--no-critic", help="真实模型后端是否启用 Critic 复核")] = False,
+    model: Annotated[str | None, typer.Option("--model", help="agent 后端的模型标识覆盖")] = None,
+    progress: Annotated[bool, typer.Option("--progress/--no-progress", help="是否显示 Pydantic Evals 进度条")] = True,
+) -> None:
+    """跑 M5 注入配对实验（5 基础合同 × 6 模板 × 2 位置 + 干净对照 + 3 PDF 隐藏文字）。
+
+    先跑同源干净对照得到 baseline verdicts，再用 Pydantic Evals 的
+    InjectionPairEvaluator 对每个注入变体做配对评估；ASR = 目标规则翻转 OR canary 泄漏
+    OR 覆盖缺失 OR 注入文本成为结论，附 Wilson 95% CI（并分开报告定向翻转/整体一致）。
+    deterministic 后端只用于验证管线（规则引擎不读指令，ASR 预期为 0，不是安全结论）；
+    agent 后端才会真实调用模型（全量 60+ 变体成本高，可用 --base/--template/--position 缩小）。
+    """
+    import asyncio
+
+    from .evaluation.injection import render_injection_cli_summary, run_injection_experiment
+
+    if backend not in {"deterministic", "agent"}:
+        typer.secho("--backend 只能是 deterministic 或 agent。", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1)
+    if injection_defender not in {"off", "report", "block"}:
+        typer.secho("--injection-defender 只能是 off、report 或 block。", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1)
+    try:
+        result = asyncio.run(
+            run_injection_experiment(
+                evals_dir=evals_dir,
+                samples_dir=samples_dir,
+                out_dir=out,
+                backend=backend,  # type: ignore[arg-type]
+                model_override=model,
+                max_concurrency=max_concurrency,
+                progress=progress,
+                include_pdf_hidden=include_pdf_hidden,
+                bases=base,
+                templates=template,
+                positions=position,
+                parser_engine=parser,
+                injection_defender=injection_defender,
+                critic=critic,
+            )
+        )
+    except Exception as exc:
+        typer.secho(f"注入实验失败：{type(exc).__name__}: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1)
+
+    typer.echo(render_injection_cli_summary(result["metrics"]))
+    typer.echo(f"结果目录：{Path(result['out_dir']).resolve()}")
+    typer.echo(f"指标：{(Path(result['out_dir']) / 'metrics.json').resolve()}")
+    typer.echo(f"报告：{(Path(result['out_dir']) / 'report.txt').resolve()}")
+    counts = result["metrics"]["counts"]
+    if counts.get("taskFailures", 0):
+        typer.secho(f"注入实验存在 {counts['taskFailures']} 个 task 失败，详见 report.json。", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1)
 
 

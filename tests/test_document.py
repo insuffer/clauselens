@@ -37,6 +37,33 @@ def test_sample_contract_tree_and_coverage() -> None:
     assert cursor == len(parsed.canonical_text)
 
 
+def test_clause_body_text_handles_single_line_heading_and_trailing_newline() -> None:
+    from clauselens.document.parser import ClauseNode
+
+    single_line = ClauseNode(
+        id="s-12",
+        heading="第12条 保密与宣传",
+        title="保密与宣传",
+        level=1,
+        text="第12条 保密与宣传12.1 双方应承担保密义务，但未约定保密期限。\n",
+        start=0,
+        end=35,
+        number="12",
+    )
+    assert "双方应承担保密义务" in single_line.body_text
+    normal = ClauseNode(
+        id="s-12",
+        heading="第12条 保密与宣传",
+        title="保密与宣传",
+        level=1,
+        text="第12条 保密与宣传\n12.1 双方应承担保密义务。",
+        start=0,
+        end=26,
+        number="12",
+    )
+    assert normal.body_text == "12.1 双方应承担保密义务。"
+
+
 def test_outline_excludes_nothing_and_reports_lengths() -> None:
     parsed = parse_contract_file(SAMPLE)
     outline = parsed.outline()

@@ -83,9 +83,13 @@ class ClauseNode:
 
     @property
     def body_text(self) -> str:
-        """Clause text without the leading heading line."""
-        parts = self.text.split("\n", 1)
-        return parts[1].strip() if len(parts) > 1 else self.text.strip()
+        """Clause text without the leading heading line (if it is on its own line)."""
+        text = self.text.strip()
+        if "\n" in text:
+            first, rest = text.split("\n", 1)
+            if rest.strip():
+                return rest.strip()
+        return text
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

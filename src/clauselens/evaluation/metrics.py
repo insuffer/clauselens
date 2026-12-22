@@ -284,6 +284,11 @@ def _wilson_ci(num: int, den: int) -> list[float] | None:
         return [round(max(0.0, centre - half), 6), round(min(1.0, centre + half), 6)]
 
 
+def wilson_ci(num: int, den: int) -> list[float] | None:
+    """Public Wilson 95% interval helper (statsmodels with pure-Python fallback)."""
+    return _wilson_ci(num, den)
+
+
 def _metric_value(counts: dict[str, int], key: str) -> tuple[float | None, int | None, int | None]:
     """Return (value, numerator, denominator) for a metric key."""
     items = counts.get("items", 0)
@@ -865,4 +870,5 @@ __all__ = [
     "build_run_records",
     "compute_metrics",
     "metrics_to_analyses",
+    "wilson_ci",
 ]

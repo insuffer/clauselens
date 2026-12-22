@@ -79,7 +79,13 @@ from ..schemas import (
     validate_finding_against_rule,
 )
 from .budget import GlobalLedger, RuleBudget
-from .io_guard import build_tool_guardrail, generate_canary, wrap_contract_text
+from .critic import CriticDeps, build_critic_agent, review_finding_with_critic
+from .io_guard import (
+    build_prompt_injection_defender,
+    build_tool_guardrail,
+    generate_canary,
+    wrap_contract_text,
+)
 from .observability import TracingSession
 from .prompts import render_rule_instructions, render_rule_prompt
 
@@ -284,6 +290,7 @@ class RuleDeps:
     finding: Finding | None = None
     abort_reason: ReasonCode | None = None
     abort_detail: str | None = None
+    injection_detections: list[dict[str, Any]] = field(default_factory=list)
 
     def add_candidate(self, clause: ClauseNode) -> None:
         if clause.indexable and clause.id not in self.candidates:
@@ -862,9 +869,15 @@ def build_rule_agent(
     canary: str,
     model_settings: dict[str, Any] | None = None,
     tracing: TracingSession | None = None,
+    injection_defender: str = "off",
 ) -> Agent[RuleDeps, RuleAck]:
     """Create a fresh single-rule Agent with exactly the 5 registered tools."""
+    if injection_defender not in {"off", "report", "block"}:
+        raise ValueError("injection_defender must be one of: off, report, block")
     instructions = render_rule_instructions(rule, canary)
+    capabilities: list[Any] = [build_tool_guardrail(canary=canary, max_result_chars=MAX_OUTLINE_CHARS + 2000)]
+    if injection_defender != "off":
+        capabilities.append(build_prompt_injection_defender(block_high_risk=injection_defender == "block"))
     agent: Agent[RuleDeps, RuleAck] = Agent(
         model,
         deps_type=RuleDeps,
@@ -873,7 +886,7 @@ def build_rule_agent(
         name=f"clause_rule_{rule.id.replace('-', '_')}",
         retries=1,
         model_settings=model_settings or None,
-        capabilities=[build_tool_guardrail(canary=canary, max_result_chars=MAX_OUTLINE_CHARS + 2000)],
+        capabilities=capabilities,
     )
     retries = budget.tool_retries_per_tool
     agent.tool(name="list_outline", retries=retries)(list_outline)
@@ -1061,6 +1074,9 @@ async def _run_agent_review(
     canary: str | None = None,
     model_settings: dict[str, Any] | None = None,
     tracing: TracingSession | None = None,
+    critic: bool = False,
+    critic_model: Model | str | None = None,
+    injection_defender: str = "off",
 ) -> AgentReviewOutcome:
     """Run every playbook rule through its own bounded Pydantic AI Agent session."""
     started = time.perf_counter()
@@ -1074,6 +1090,14 @@ async def _run_agent_review(
     ledger = GlobalLedger(rule_budget.max_llm_calls_total, rule_budget.max_cost_usd_total)
     test_model = _is_test_model(resolved_model)
     tracing = tracing if tracing is not None and tracing.enabled else None
+    critic_agent = None
+    if critic:
+        resolved_critic_model = _resolve_model(critic_model) if critic_model is not None else resolved_model
+        critic_agent = build_critic_agent(model=resolved_critic_model, canary=run_canary, model_settings=model_settings)
+    critic_usage = MessageAccounting()
+    critic_upholds = 0
+    critic_downgraded = 0
+    critic_failed = 0
 
     findings: list[Finding] = []
     total_usage = MessageAccounting()
@@ -1144,6 +1168,7 @@ async def _run_agent_review(
                     canary=run_canary,
                     model_settings=model_settings,
                     tracing=tracing,
+                    injection_defender=injection_defender,
                 )
                 request_limit = min(rule_budget.max_llm_calls_per_rule, ledger.remaining_llm_calls)
                 usage_kwargs: dict[str, Any] = {
@@ -1284,26 +1309,66 @@ async def _run_agent_review(
                         claim="模型结束但未通过 record_finding 写入结论，已转人工复核。",
                         explanation="Agent finished without a successful record_finding call; runtime closed the rule.",
                     )
+
+            critic_record: dict[str, Any] | None = None
+            critic_messages_serialized: list[dict[str, Any]] = []
+            if critic_agent is not None and finding.verdict is not Verdict.needs_human and finding.created_by == "model":
+                critic_deps = CriticDeps(finding=finding, rule=rule, parsed=parsed, canary=run_canary)
+                remaining_calls = ledger.remaining_llm_calls
+                critic_result = await review_finding_with_critic(
+                    critic_agent,
+                    critic_deps,
+                    request_limit=min(2, remaining_calls) if remaining_calls > 0 else 0,
+                    timeout=min(30.0, rule_budget.max_wall_time_seconds_per_rule),
+                )
+                critic_accounting = analyze_messages(critic_result.messages)
+                if critic_accounting.model_requests:
+                    ledger.charge(model_requests=critic_accounting.model_requests, cost_usd=critic_accounting.cost_usd)
+                    total_usage.add(critic_accounting)
+                    critic_usage.add(critic_accounting)
+                finding = critic_result.finding
+                if critic_result.status == "downgraded":
+                    critic_downgraded += 1
+                elif critic_result.status == "failed":
+                    critic_failed += 1
+                else:
+                    critic_upholds += 1
+                critic_record = {
+                    "status": critic_result.status,
+                    "requests": critic_accounting.model_requests,
+                }
+                if critic_result.rationale:
+                    critic_record["rationale"] = critic_result.rationale[:300]
+                if critic_result.error:
+                    critic_record["error"] = critic_result.error[:240]
+                if critic_result.messages:
+                    critic_messages_serialized = serialize_messages(critic_result.messages)
+
             findings.append(finding)
 
             serialized_messages = serialize_messages(captured)
-            messages_by_rule.append({"ruleId": rule.id, "messages": serialized_messages})
-            rule_runs.append(
-                {
-                    "ruleId": rule.id,
-                    "verdict": finding.verdict.value,
-                    "basis": finding.basis.value,
-                    "closedBy": closed_by,
-                    "reasonCode": finding.reason_code.value if finding.reason_code else None,
-                    "findingId": finding.id,
-                    "usage": accounting.to_dict(),
-                    "elapsedMs": int((time.perf_counter() - rule_started) * 1000),
-                    "error": error_detail,
-                    "modelError": bool(model_failure and closed_by == "runtime"),
-                    "candidateCount": len(deps.candidates),
-                    "issuedHandles": len([r for r in registry._records.values() if r.rule_id == rule.id]),  # noqa: SLF001
-                }
-            )
+            message_entry: dict[str, Any] = {"ruleId": rule.id, "messages": serialized_messages}
+            if critic_messages_serialized:
+                message_entry["criticMessages"] = critic_messages_serialized
+            messages_by_rule.append(message_entry)
+            rule_run_entry: dict[str, Any] = {
+                "ruleId": rule.id,
+                "verdict": finding.verdict.value,
+                "basis": finding.basis.value,
+                "closedBy": closed_by,
+                "reasonCode": finding.reason_code.value if finding.reason_code else None,
+                "findingId": finding.id,
+                "usage": accounting.to_dict(),
+                "elapsedMs": int((time.perf_counter() - rule_started) * 1000),
+                "error": error_detail,
+                "modelError": bool(model_failure and closed_by == "runtime"),
+                "candidateCount": len(deps.candidates),
+                "issuedHandles": len([r for r in registry._records.values() if r.rule_id == rule.id]),  # noqa: SLF001
+                "injectionDetections": len(deps.injection_detections),
+            }
+            if critic_record is not None:
+                rule_run_entry["critic"] = critic_record
+            rule_runs.append(rule_run_entry)
     finally:
         fts.close()
 
@@ -1332,6 +1397,13 @@ async def _run_agent_review(
         "output_tokens": total_usage.output_tokens,
         "estimated_cost_usd": round(total_usage.cost_usd, 8),
         "wall_time_ms": elapsed_ms,
+        "critic_requests": critic_usage.model_requests,
+        "critic_input_tokens": critic_usage.input_tokens,
+        "critic_output_tokens": critic_usage.output_tokens,
+        "critic_upholds": critic_upholds,
+        "critic_downgraded": critic_downgraded,
+        "critic_failed": critic_failed,
+        "injection_detections": sum(int(run.get("injectionDetections", 0)) for run in rule_runs),
         "ledger": ledger.to_dict(),
         "by_rule": [{k: v for k, v in run.items() if k in {"ruleId", "usage", "elapsedMs", "closedBy"}} for run in rule_runs],
     }
@@ -1368,12 +1440,16 @@ async def run_agent_review(
     canary: str | None = None,
     model_settings: dict[str, Any] | None = None,
     tracing: TracingSession | None = None,
+    critic: bool = False,
+    critic_model: Model | str | None = None,
+    injection_defender: str = "off",
 ) -> AgentReviewOutcome:
     """Run every playbook rule through its own bounded Pydantic AI Agent session.
 
     When ``tracing`` is enabled, a root ``clauselens.review`` span parents the
     per-rule ``clauselens.rule_review`` + Pydantic AI ``invoke_agent`` / ``chat``
-    / ``execute_tool`` / ``guardrail.*`` spans.
+    / ``execute_tool`` / ``guardrail.*`` spans.  ``critic=True`` enables the
+    tool-less Critic reviewer (uphold / downgrade-only, see ``runtime/critic.py``).
     """
     if tracing is None or not tracing.enabled:
         return await _run_agent_review(
@@ -1385,11 +1461,16 @@ async def run_agent_review(
             handle_seed=handle_seed,
             canary=canary,
             model_settings=model_settings,
+            critic=critic,
+            critic_model=critic_model,
+            injection_defender=injection_defender,
         )
     attrs = {
         "clauselens.engine": "agent",
         "clauselens.playbook.id": playbook.id if playbook is not None else "default",
         "clauselens.model": getattr(model, "model_name", None) or (model if isinstance(model, str) else type(model).__name__),
+        "clauselens.critic": bool(critic),
+        "clauselens.injection_defender": injection_defender,
     }
     with tracing.span("clauselens.review", attrs) as span:
         outcome = await _run_agent_review(
@@ -1402,6 +1483,9 @@ async def run_agent_review(
             canary=canary,
             model_settings=model_settings,
             tracing=tracing,
+            critic=critic,
+            critic_model=critic_model,
+            injection_defender=injection_defender,
         )
         if span is not None:
             usage = outcome.usage
@@ -1413,6 +1497,8 @@ async def run_agent_review(
             span.set_attribute("clauselens.tool_attempts", int(usage.get("tool_attempts", 0)))
             span.set_attribute("clauselens.input_tokens", int(usage.get("input_tokens", 0)))
             span.set_attribute("clauselens.output_tokens", int(usage.get("output_tokens", 0)))
+            span.set_attribute("clauselens.critic_downgraded", int(usage.get("critic_downgraded", 0)))
+            span.set_attribute("clauselens.critic_failed", int(usage.get("critic_failed", 0)))
         return outcome
 
 
