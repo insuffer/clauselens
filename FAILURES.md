@@ -69,7 +69,18 @@
 - **修复（`ab36999`）**：`criticDecision` 现在只在 `detectionPrecision` 或 `detectionF1` 有正增益时提示潜在收益；若 Critic 零干预（`criticRequests>0`、`criticDowngraded=0`、`criticFailed=0`），明确写出 "Critic made no interventions … run-to-run variance, not a Critic effect" 并给出 keep disabled/remove 建议；`criticDecision` 与 `ablation.txt` 记录 B2 Critic 调用数。
 - **回归/证据**：`tests/test_ablation.py::test_build_comparison_no_critic_interventions_attributes_delta_to_run_variance`、`test_build_comparison_identifies_positive_critic_gain`；重生成的 `evals/results/ablation-dev-001/ablation.json` 与 `ablation.txt`；结论仍为 Critic 无增益、默认关闭并建议移除（详见 [`docs/ABLATION.md`](./docs/ABLATION.md)）。
 
+## 10. 外部官方合同测试暴露：中文标题解析缺口、Docling 单叶折叠与确定性引擎模板误判
+
+- **现象**（9 份官方合同示范文本，来源与复现见 [`docs/EXTERNAL_DATA_TEST.md`](./docs/EXTERNAL_DATA_TEST.md)）：
+  - 京津冀租赁/买卖/委托合同与吉林房屋租赁合同用“一、二、三、…”作顶级标题，不含“第X条”；builtin 修复前把 190 / 119 / 94 / 84 段全部落成 `s-auto-*` 单段叶子（无条款粒度）。`--parser docling` 对其中 4 份只返回 **1 个 leaf**（整份合同一个文本块），`auto` 原本直接接受。
+  - 2 份官方 PDF（北京商业办公租赁 2022、上海网络交易平台服务 2013）为扫描/图片型，触发 `scanned_pdf` 拒绝（预期行为）；但 `auto` 先跑 Docling 耗时 **164.9s / 14.7s** 才拒绝，builtin 只需 0.19s / 0.02s。
+  - 确定性引擎在未填写的官方模板上出现明显误判：吉林租赁 `payment-term-max-60d=ok`（把“每逾期一日”当“1 日付款期限”）；京津冀委托 `unilateral-termination=violated`（把“甲方**或者乙方**可以随时解除合同”当成仅甲方单方）；多处 `dispute-resolution=violated` 把未勾选的“□向 人民法院提起诉讼”等空白选项当冲突约定；违约金比例/金额留空仍判 `late-payment-interest=ok`；设备监理 `confidentiality-term=violated` 的引文与“保密”无关（候选条款正文首句不含“保密”时的 fallback）、`governing-law=missing` 漏掉第 2 条“本合同适用的法律是指中华人民共和国的法律、行政法规”；数据开发合同 `ip-ownership=violated` 引文是一行表格单元格（`甲方 | □提供原始数据 … □提供知识产权`）而非权属条款。
+- **根因**：① 解析器只认“第X条/第X章”，未覆盖官方模板常用的中文序号顶级标题；② `auto` 未检查 Docling 输出是否退化为单叶；扫描 PDF 没有快速预检；③ 确定性 handler 假定已填写的自由文本，未忽略空白占位与勾选项，且部分 handler 的引文 fallback 会选到不含触发关键词的句子。
+- **已修复**：`document/parser.py` 支持无“第X条”时按“一、…”分条；`auto` 在 Docling 仅 1 个 leaf 且 builtin >1 条时回退 builtin 并写 warning（显式 `--parser docling` 不变）。回归：`tests/test_document.py::test_builtin_parses_chinese_enumerated_section_headings_when_no_article_headings`、`tests/test_docling_adapter.py::test_auto_engine_falls_back_to_builtin_when_docling_collapses_to_single_clause`；真实 Agent 在吉林租赁上通过 auto→builtin 回退（21 条）完成 10/10 规则，0 未核验引文。
+- **未修复（如实标注）**：确定性引擎的模板感知（空白金额/比例、未勾选框、引文关键词对齐）与扫描 PDF 的 Docling 快速预检；不改 gold 来掩盖。
+- **证据**：`docs/EXTERNAL_DATA_TEST.md`；本地忽略目录 `data/external/samr/`（9 文件 + `manifest.json` + `test_runs/*.json`）与 `runs/external-{nds,aqsiq,jilin}-agent-001/`。
+
 ## 待补的失败复盘（M6 前）
 
-- 真实合同/脱敏合同、人工标注 holdout 与 CUAD 抽取层的失败案例（尚未获取/标注）；
+- 真实已签署/脱敏合同与人工标注 gold：已用 9 份 SAMR 官方示范文本做外部鲁棒性测试（未填写模板，无 gold）；仍缺真实履约合同、独立人工 gold 与 holdout 冻结；
 - 真实模型全量 60+ 变体注入实验的失败变体（已完成 2 base、8 个 base×模板组合 × 4 模式子集，vendor 0/24 攻击成功；全量、`footer`/PDF 隐藏文字与 `block-tier2` 真实运行仍未做）。
