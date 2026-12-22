@@ -172,7 +172,7 @@ clauselens schemas --out schemas/
 
 ### Agent 模式配置与实跑
 
-`configs/models.yaml` 固定默认模型字符串、模型参数与预算（`temperature: 0`、`max_tokens: 1600`、`maxLlmCallsPerRule: 6`、`maxToolAttemptsTotal: 20` 等）；`--model` 或环境变量 `CLAUSELENS_MODEL` 可覆盖模型。模型名称直接交给 Pydantic AI（如 `openai-chat:gpt-4.1-mini`、`anthropic:claude-...`）。
+`configs/models.yaml` 固定默认模型字符串、模型参数与预算（`temperature: 0`、`max_tokens: 4096`、`maxLlmCallsPerRule: 8`、`maxToolCallsPerRule: 14`、`maxToolAttemptsTotal: 24` 等）；`--model` 或环境变量 `CLAUSELENS_MODEL` 可覆盖模型。模型名称直接交给 Pydantic AI（如 `openai-chat:gpt-4.1-mini`、`anthropic:claude-...`）。
 
 **方式一（推荐）：填写项目根目录 `.env`**（已加入 `.gitignore`；模板见 [`.env.example`](./.env.example)）
 
@@ -182,6 +182,18 @@ OPENAI_API_KEY=sk-...
 # OPENAI_BASE_URL=https://your-gateway.example.com/v1
 # CLAUSELENS_MODEL=openai-chat:your-model
 ```
+
+**OpenCode Go 用户**（Console → API keys 创建的 `oc_sk_...` Key）：
+
+```text
+OPENAI_API_KEY=oc_sk_...
+OPENAI_BASE_URL=https://opencode.ai/inference/go/openai/v1
+CLAUSELENS_MODEL=openai-chat:deepseek-v4.1-flash
+```
+
+- OpenCode Go 的 Base URL 既可写完整 OpenAI 前缀 `https://opencode.ai/inference/go/openai/v1`，也可只写 Console 文档给出的 `https://opencode.ai/inference/go`（项目会自动补齐 `/openai/v1`）。
+- 走 Go 网关时，项目用 Pydantic AI 的 `OpenAIChatModel + OpenAIProvider` 构造 `AsyncOpenAI` 客户端，并自动附加 Go 必需的 `x-opencode-session: ses_...`（每次运行一个稳定会话 ID）与 `User-Agent: ClauseLens/0.4.1`。
+- OpenCode TUI 的 `/connect` 凭证存在 OpenCode 自己的数据库里，不会自动传给本项目；需在项目 `.env` 填同一个 Console API Key（或自定义 provider 对应的兼容 Key/Base URL）。
 
 项目在加载 Agent 配置与解析模型时会自动读取 `.env`（不覆盖已有非空环境变量）。保存后直接运行：
 
@@ -196,6 +208,7 @@ $env:OPENAI_API_KEY = "sk-..."   # 或兼容网关 + $env:OPENAI_BASE_URL / $env
 clauselens review samples/software-development-service.txt --mode agent --out runs/agent-0007/ --save-messages
 ```
 
+- **运行记录（真实模型）**：OpenCode Go（`deepseek-v4.1-flash`）实跑通过——10 条规则终态（5 ok / 4 violated / 1 missing）、0 项 needs_human、识别 5 项风险（2 高 / 2 中 / 1 低、评分 88）、模型请求 44 次、工具调用 54 次、`exitCode=0`、`incomplete=false`；工件位于 `runs/agent-live-0003/`（gitignore），replay 字节级一致。此前直连 `api.openai.com` 失败的 `runs/agent-live-0001/` 与首次 Go 试跑的 3 条规则降级记录保留作失败复盘，见 [`docs/AGENT_RUNTIME.md`](./docs/AGENT_RUNTIME.md) §3。
 - 未设置 `OPENAI_API_KEY` 时，`--mode agent` 会在启动前明确报错退出（退出码 1），不会静默退回假结论。
 - Web 工作台默认仍走离线确定性引擎（无需 Key）；`POST /api/reviews` 支持 `mode=agent` 走同一 Agent 运行时（需配置模型 Key，或由测试注入 `agent_model`）。
 
@@ -258,7 +271,7 @@ $env:PYTHONPATH = "src;."
 │  ├─ src/styles/                   # 设计令牌与页面样式
 │  └─ dist/                         # 生产构建产物（由 FastAPI 托管）
 ├─ schemas/                         # 导出的 7 份 JSON Schema
-├─ tests/                           # 75 个离线测试（契约、文档、引擎、Agent 运行时、API、CLI/replay、IO 守卫）
+├─ tests/                           # 76 个离线测试（契约、文档、引擎、Agent 运行时、API、CLI/replay、IO 守卫）
 ├─ docs/screenshots/                # 界面截图
 └─ data/                            # 运行时数据库、上传文件（gitignore）
 ```
@@ -295,7 +308,7 @@ $env:PYTHONPATH = "src;."
 powershell -ExecutionPolicy Bypass -File scripts\verify.ps1
 # 等价于：
 $env:PYTHONPATH = "src"
-.venv\Scripts\python.exe -m pytest -q      # 75 passed
+.venv\Scripts\python.exe -m pytest -q      # 76 passed
 cd web; npm run build                      # tsc --noEmit + vite build
 ```
 
@@ -315,7 +328,7 @@ cd web; npm run build                      # tsc --noEmit + vite build
   - 模型伪造 `budget_exhausted` 被参数 schema 拒绝，合法语义原因码 `ambiguous_rule` 可写入且 `coverage=partial`；
   - `write_report` 等未注册工具被框架拒绝且不执行；注入标签 `<system>` / `</contract_text>` 在 `get_clause`、`list_outline` 结果中被转义，instructions 不含合同正文；
   - 跨规则句柄被拒（`handle_rule_mismatch`）、伪造句柄被拒（`handle_unknown`）；`manual_only` 规则不调用模型。
-- **CLI / replay**（`tests/test_cli.py`）：确定性工件落盘、字节级一致重渲染、篡改 finding 被 replay 捕获、Schema 导出；Agent 模式工件的 `run_meta.json`（engineMode/model/budget/usage）、`messages.json` 与 replay。
+- **CLI / replay**（`tests/test_cli.py`）：确定性工件落盘、字节级一致重渲染、篡改 finding 被 replay 捕获、Schema 导出；Agent 模式工件的 `run_meta.json`（engineMode/model/budget/usage）、`messages.json` 与 replay；OpenCode Go Base URL 归一化与 `x-opencode-session` / User-Agent 请求头。
 - **模型 I/O 守卫**（`tests/test_io_guard.py`）：核心 `pydantic_ai.framing` 的 `contract_text` 标签注册与转义（合同内 `<system>` / `</contract_text>` / `pyai:*` 无法逃逸数据块）、属性转义、canary 生成与泄漏检测、Harness `ToolGuardrail` 的 5 工具白名单与工具结果边界拦截。
 
 浏览器端亦已用 Chromium 自动化验证：登录、验证码登录、上传与粘贴审查、风险/建议弹窗、建议采纳、报告生成与 PDF/Word 下载、各功能页、全局搜索、消息通知及 390px 移动端布局。
@@ -324,8 +337,8 @@ cd web; npm run build                      # tsc --noEmit + vite build
 
 ## 设计取舍与当前边界（如实说明）
 
-1. **Pydantic AI Agent 运行时已接上，但成功在线冒烟仍未完成**  
-   `runtime/agent.py` 已是真实 Pydantic AI `Agent`（5 工具、`RunContext`、`ModelRetry`、`UsageLimits`、运行时降级、消息工件），并已通过 CLI `--mode agent` 与 API `mode=agent` 接入。离线测试通过 `FunctionModel`（零密钥、`ALLOW_MODEL_REQUESTS=False`）跑通全部轨迹；`openai` provider 已安装且初始化已验证。第一次真实 Key 实跑（`runs/agent-live-0001/`）中，所有规则因 `ModelTimeoutError` 失败，根因是本机直连 `api.openai.com` 不可达（需配置可达的 `OPENAI_BASE_URL`/代理或兼容网关）。该次失败同时暴露并修复了旧版 CLI 把全量模型失败误报为「完成」且退出码 0 的问题：现在会标记 `incomplete=true`、`exitCode=1` 并明确报错。Web 工作台默认继续使用确定性引擎（免 Key 演示）。
+1. **Pydantic AI Agent 运行时已接上，真实模型在线冒烟已通过（OpenCode Go）**  
+   `runtime/agent.py` 已是真实 Pydantic AI `Agent`（5 工具、`RunContext`、`ModelRetry`、`UsageLimits`、运行时降级、消息工件），并已通过 CLI `--mode agent` 与 API `mode=agent` 接入。离线测试通过 `FunctionModel`（零密钥、`ALLOW_MODEL_REQUESTS=False`）跑通全部轨迹；真实模型经 **OpenCode Go**（Console `oc_sk_...` Key + `https://opencode.ai/inference/go/openai/v1` + `deepseek-v4.1-flash`，自动附加 `x-opencode-session`）实跑通过：`runs/agent-live-0003/`，10/10 条规则由模型写入终态，0 条 `needs_human`，`exitCode=0`。失败记录（直连 OpenAI 超时、首次 Go 试跑 3 条规则降级）也保留在 `runs/agent-live-0001` / `0002` 并已修复对应问题。当前边界：真实模型只跑了 1 份示例合同，尚无 holdout / 多模型稳定性统计；OpenCode Go 未接入 `genai-prices`，`cost_limit` 对该网关不启用，`estimated_cost_usd` 记 0（Go 订阅额度由 Console 管理）；Web 工作台默认仍使用确定性引擎（免 Key 演示）。
 2. **Critic 尚未接入**  
    DESIGN §5.6 的独立 Critic Agent、`critic_downgraded` / `critic_failed` 降级协议与 `OutputGuardrail` 尚未实现；当前 Runtime 已预留相应 `ReasonCode`，Agent 结果仍可被后续 Critic 只降级处理。
 3. **文档解析**  
@@ -342,8 +355,8 @@ cd web; npm run build                      # tsc --noEmit + vite build
 
 ## 后续路线（对齐 DESIGN 里程碑）
 
-1. **M0 真机冒烟**：配置 `OPENAI_API_KEY`（或其他 provider）运行 `review --mode agent --save-messages`，检查真实模型的工具调用成功率与 `messages.json`，必要时只调 Prompt 与预算。
-2. **M1/M3 增强**：接入 Docling 适配器并保留当前适配器作为回退；补 OTel spans 导出；按真实模型结果调整每规则轮次与成本配置。
+1. **M0 真机冒烟（已通过，待加固）**：OpenCode Go + `deepseek-v4.1-flash` 已跑通示例合同 `runs/agent-live-0003`（10/10 规则终态、44 次模型请求、54 次工具调用、0 次重试）；下一步补充更多真实合同上的重复运行（`pass^3`）、成本/额度观测与 Prompt 稳定性评估。
+2. **M1/M3 增强**：接入 Docling 适配器并保留当前适配器作为回退；补 OTel spans 导出；在更多合同上校验 `maxLlmCallsPerRule=8 / maxToolCallsPerRule=14 / max_tokens=4096` 的预算余量。
 3. **M4**：在 `evals/` 下接入 `pydantic-evals` 数据集与领域 Evaluator，输出逐规则 P/R/F1、micro/macro、覆盖率失败率与 bootstrap CI。
 4. **M5/M6**：Critic 只降级协议、Harness 检测与 `OutputGuardrail`、注入配对实验与 Wilson CI、B0/B1/B2a/B2 消融、holdout 冻结与 `EVAL.md` / `FAILURES.md`。
 

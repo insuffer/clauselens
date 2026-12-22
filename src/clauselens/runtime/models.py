@@ -8,9 +8,11 @@ from the provider SDK's standard environment variables.
 from __future__ import annotations
 
 import os
+import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 import yaml
 from pydantic_ai.models import Model, infer_model
@@ -29,7 +31,7 @@ def load_local_env(path: str | Path | None = None, *, override: bool = False) ->
     The file is optional; missing or empty values are ignored. This is a tiny
     parser (no interpolation) intentionally kept free of extra dependencies.
     """
-    env_path = Path(path) if path else DEFAULT_ENV_PATH
+    env_path = Path(path) if path else Path(os.environ.get("CLAUSELENS_ENV_FILE") or DEFAULT_ENV_PATH)
     loaded: dict[str, str] = {}
     if not env_path.exists():
         return loaded
@@ -96,11 +98,74 @@ def load_agent_config(
     )
 
 
+def _normalize_opencode_base_url(base_url: str) -> str:
+    """OpenAI SDK expects the versioned base, e.g. ``/inference/go/openai/v1``.
+
+    Accept both the Console "Base URL" form (``https://opencode.ai/inference/go``)
+    and the full OpenAI-compatible prefix, normalising to the latter.
+    """
+    parts = urlsplit(base_url.strip())
+    path = parts.path.rstrip("/")
+    if parts.netloc.endswith("opencode.ai") and path.startswith("/inference") and not path.endswith("/openai/v1"):
+        path = path + "/openai/v1"
+    return urlunsplit((parts.scheme, parts.netloc, path, parts.query, parts.fragment))
+
+
+def _build_opencode_go_model(spec: str, base_url: str, api_key: str | None) -> Model:
+    """Build an OpenAIChatModel with the headers required by OpenCode Go.
+
+    Go requires a stable ``x-opencode-session`` per conversation and a client
+    User-Agent; one model instance (one review session) shares these default headers.
+    """
+    if not api_key:
+        raise RuntimeError(
+            "OpenCode Go 需要 OPENAI_API_KEY（Console 的 oc_sk_... 个人/服务账号 Key）；请在 .env 中填写。"
+        )
+    model_id = spec.split(":", 1)[1] if ":" in spec else spec
+    if not model_id:
+        raise RuntimeError(f"无法从模型标识 {spec!r} 解析模型名。")
+    try:
+        from openai import AsyncOpenAI
+        from pydantic_ai.models.openai import OpenAIChatModel
+        from pydantic_ai.providers.openai import OpenAIProvider
+    except Exception as exc:  # pragma: no cover - optional dependency guard
+        raise RuntimeError(
+            "使用 OpenCode Go 需要安装 openai 依赖：uv pip install \"pydantic-ai-slim[openai]\"。"
+        ) from exc
+    normalized_base = _normalize_opencode_base_url(base_url)
+    session_id = "ses_" + secrets.token_hex(12)
+    client = AsyncOpenAI(
+        api_key=api_key,
+        base_url=normalized_base,
+        default_headers={
+            "User-Agent": "ClauseLens/0.4.1",
+            "x-opencode-session": session_id,
+        },
+    )
+    provider = OpenAIProvider(openai_client=client)
+    return OpenAIChatModel(model_name=model_id, provider=provider)
+
+
 def resolve_agent_model(spec: Model | str) -> Model:
-    """Resolve a provider:model string through Pydantic AI's registry."""
+    """Resolve a provider:model string through Pydantic AI's registry.
+
+    OpenCode Go endpoints (``https://opencode.ai/inference/go``) are routed through
+    Pydantic AI's own ``OpenAIChatModel`` + ``OpenAIProvider`` with the mandatory
+    ``x-opencode-session`` / User-Agent headers; everything else goes through
+    ``infer_model`` (OpenAI, Anthropic, Google, …).
+    """
     if isinstance(spec, Model):
         return spec
     load_local_env()
+    base_url = (os.environ.get("OPENAI_BASE_URL") or "").strip()
+    if (
+        base_url
+        and isinstance(spec, str)
+        and spec.startswith(("openai-chat:", "openai:"))
+        and "opencode.ai" in urlsplit(base_url).netloc
+        and "/inference" in urlsplit(base_url).path
+    ):
+        return _build_opencode_go_model(spec, base_url, os.environ.get("OPENAI_API_KEY"))
     try:
         return infer_model(spec)
     except Exception as exc:  # pragma: no cover - depends on installed providers / env

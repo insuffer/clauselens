@@ -91,9 +91,9 @@ def test_agent_review_cli_uses_runtime_and_writes_messages(tmp_path: Path, monke
     meta = json.loads((out / "run_meta.json").read_text(encoding="utf-8"))
     assert meta["engineMode"] == "agent"
     assert meta["model"] == "openai-chat:gpt-4.1-mini"
-    assert meta["modelSettings"] == {"temperature": 0, "max_tokens": 1600}
-    assert meta["budget"]["maxLlmCallsPerRule"] == 6
-    assert meta["budget"]["maxToolAttemptsTotal"] == 20
+    assert meta["modelSettings"] == {"temperature": 0, "max_tokens": 4096}
+    assert meta["budget"]["maxLlmCallsPerRule"] == 8
+    assert meta["budget"]["maxToolAttemptsTotal"] == 24
     assert meta["usage"]["model_requests"] == 28
     assert meta["usage"]["tool_successes"] == 18
     assert meta["usage"]["tool_attempts"] == 18
@@ -174,6 +174,31 @@ def test_agent_review_cli_reports_provider_failure_as_failure(tmp_path: Path, mo
     assert "ModelTimeoutError" in findings[0]["explanation"]
 
 
+def test_opencode_go_model_resolution_sets_required_headers(monkeypatch) -> None:
+    from pydantic_ai.models.openai import OpenAIChatModel
+
+    from clauselens.runtime.models import _normalize_opencode_base_url, load_agent_config, resolve_agent_model
+
+    # Console docs give the Go base URL without the OpenAI path; the resolver normalises it.
+    assert _normalize_opencode_base_url("https://opencode.ai/inference/go") == "https://opencode.ai/inference/go/openai/v1"
+    assert _normalize_opencode_base_url("https://opencode.ai/inference/go/openai/v1/") == "https://opencode.ai/inference/go/openai/v1"
+
+    monkeypatch.setenv("OPENAI_API_KEY", "oc_sk_unit_test_placeholder")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://opencode.ai/inference/go")
+    monkeypatch.setenv("CLAUSELENS_MODEL", "openai-chat:deepseek-v4.1-flash")
+    cfg = load_agent_config()
+    assert cfg.model == "openai-chat:deepseek-v4.1-flash"
+    resolved = resolve_agent_model(cfg.model)
+    assert isinstance(resolved, OpenAIChatModel)
+    assert resolved.model_name == "deepseek-v4.1-flash"
+    assert str(resolved.base_url).rstrip("/") == "https://opencode.ai/inference/go/openai/v1"
+    client = resolved.provider.client
+    headers = dict(client.default_headers)
+    assert headers["User-Agent"] == "ClauseLens/0.4.1"
+    assert str(headers["x-opencode-session"]).startswith("ses_")
+    assert len(str(headers["x-opencode-session"])) == 28
+
+
 def test_agent_config_and_provider_resolution(monkeypatch) -> None:
     from clauselens.runtime.models import load_agent_config, resolve_agent_model
 
@@ -181,8 +206,8 @@ def test_agent_config_and_provider_resolution(monkeypatch) -> None:
     monkeypatch.delenv("CLAUSELENS_MODEL", raising=False)
     cfg = load_agent_config()
     assert cfg.model == "openai-chat:gpt-4.1-mini"
-    assert cfg.model_settings == {"temperature": 0, "max_tokens": 1600}
-    assert cfg.budget.max_llm_calls_per_rule == 6 and cfg.budget.max_cost_usd_total == 0.15
+    assert cfg.model_settings == {"temperature": 0, "max_tokens": 4096}
+    assert cfg.budget.max_llm_calls_per_rule == 8 and cfg.budget.max_cost_usd_total == 0.15
     resolved = resolve_agent_model(cfg.model)
     assert type(resolved).__name__ == "OpenAIChatModel"
     # CLI override > env override > config file.

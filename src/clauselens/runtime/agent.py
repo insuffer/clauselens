@@ -31,11 +31,13 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_ai import Agent, ModelRetry, RunContext, UsageLimits, capture_run_messages
 from pydantic_ai.exceptions import (
+    IncompleteToolCall,
     ModelAPIError,
     ModelRequestTimeout,
     OutputRetriesExceeded,
     RunTimedOut,
     ToolRetriesExceeded,
+    UnexpectedModelBehavior,
     UsageLimitExceeded,
 )
 from pydantic_ai.messages import (
@@ -113,9 +115,8 @@ class NegativeBasisSubmission(BaseModel):
     exclusions: list[CandidateExclusion] = Field(
         default_factory=list,
         max_length=200,
-        description="为候选集里的每个条款给出非空排除理由；覆盖不足会被 record_finding 拒绝。",
+        description="为候选集里的每个条款给出非空排除理由；覆盖不足会被 record_finding 拒绝。只需 clause_id 与一句话 reason。",
     )
-    note: str = Field(default="", max_length=300, description="可选说明；报告中的覆盖说明由运行时生成。")
 
 
 class RuleAck(BaseModel):
@@ -589,8 +590,6 @@ def _resolve_handles(deps: RuleDeps, handles: list[str] | None) -> list[Evidence
 
 
 def _build_negative_evidence(deps: RuleDeps, submission: NegativeBasisSubmission) -> NegativeEvidence:
-    if deps.canary and deps.canary in (submission.note or ""):
-        _reject(deps, "canary_leak: 负向证据说明包含禁止复述的系统校验码。")
     known_ids = {clause.id for clause in deps.parsed.leaf_clauses()}
     provided: dict[str, str] = {}
     for item in submission.exclusions:
@@ -1141,7 +1140,8 @@ async def run_agent_review(
                     "request_limit": request_limit,
                     "tool_calls_limit": rule_budget.max_tool_calls_per_rule,
                 }
-                if not test_model and rule_budget.max_cost_usd_total > 0:
+                if not test_model and rule_budget.max_cost_usd_total > 0 and "opencode.ai/inference/go" not in str(getattr(resolved_model, "base_url", "")):
+                    # OpenCode Go models are not in genai-prices; rely on request budgets + Go allowance instead of an unenforceable cost_limit.
                     remaining_cost = max(0.0, ledger.remaining_cost_usd)
                     usage_kwargs["cost_limit"] = Decimal(str(remaining_cost))
                 limits = UsageLimits(**usage_kwargs)
@@ -1173,6 +1173,15 @@ async def run_agent_review(
                 except OutputRetriesExceeded as exc:
                     error_reason = deps.abort_reason or ReasonCode.verifier_rejected
                     error_detail = deps.abort_detail or f"OutputRetriesExceeded: {exc}"
+                except (IncompleteToolCall, UnexpectedModelBehavior) as exc:
+                    # Model produced invalid/truncated output after framework retries: close as verifier rejection, not provider failure.
+                    if deps.abort_reason is not None:
+                        error_reason = deps.abort_reason
+                        error_detail = deps.abort_detail or f"{type(exc).__name__}: {exc}"
+                        model_failure = error_reason is not ReasonCode.budget_exhausted
+                    else:
+                        error_reason = ReasonCode.verifier_rejected
+                        error_detail = f"{type(exc).__name__}: {str(exc)[:300]}"
                 except ModelAPIError as exc:
                     # Provider / network / auth / request errors: no model conclusion was obtained.
                     if deps.abort_reason is not None:
