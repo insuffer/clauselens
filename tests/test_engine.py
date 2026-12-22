@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
+
 from clauselens.document import ParsedContract, parse_contract_bytes, parse_contract_file
 from clauselens.engine import review_contract
 from clauselens.engine.reviewer import convert_to_base
@@ -14,6 +16,26 @@ from clauselens.schemas import CoverageStatus, EvidenceRole, Verdict, validate_f
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = ROOT / "samples" / "software-development-service.txt"
 PB = load_playbook()
+
+
+@pytest.mark.parametrize(
+    ("name", "leaf_count", "risk_count"),
+    [
+        ("vendor-purchase-agreement.txt", 8, 6),
+        ("saas-subscription-agreement.txt", 13, 3),
+    ],
+)
+def test_added_samples_close_all_rules_with_verified_evidence(name: str, leaf_count: int, risk_count: int) -> None:
+    parsed = parse_contract_file(ROOT / "samples" / name)
+    assert parsed.check_coverage()[0]
+    assert len(parsed.leaf_clauses()) == leaf_count
+    outcome = review_contract(parsed, PB)
+    assert len(outcome.findings) == len(PB.rules) == 10
+    assert len(outcome.risks) == risk_count
+    for finding in outcome.findings:
+        for evidence in finding.evidence:
+            start, end = evidence.normalized_span["start"], evidence.normalized_span["end"]
+            assert parsed.canonical_text[start:end] == evidence.normalized_quote
 
 
 def test_sample_review_closes_every_rule() -> None:

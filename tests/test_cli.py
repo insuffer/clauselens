@@ -47,7 +47,7 @@ def test_review_rejects_scanned_pdf_with_exit_code_2(tmp_path: Path) -> None:
     pdf_path = tmp_path / "scan.pdf"
     pdf_path.write_bytes(doc.tobytes())
     doc.close()
-    result = runner.invoke(app, ["review", str(pdf_path), "--out", str(tmp_path / "run")])
+    result = runner.invoke(app, ["review", str(pdf_path), "--out", str(tmp_path / "run"), "--parser", "builtin"])
     assert result.exit_code == 2
     assert "扫描" in result.output or "scanned_pdf" in result.output
 

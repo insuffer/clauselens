@@ -23,6 +23,7 @@ import re
 import sqlite3
 import time
 import warnings
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from decimal import Decimal
 from enum import Enum
@@ -79,6 +80,7 @@ from ..schemas import (
 )
 from .budget import GlobalLedger, RuleBudget
 from .io_guard import build_tool_guardrail, generate_canary, wrap_contract_text
+from .observability import TracingSession
 from .prompts import render_rule_instructions, render_rule_prompt
 
 MIN_QUOTE_CHARS = 4
@@ -859,6 +861,7 @@ def build_rule_agent(
     budget: RuleBudget,
     canary: str,
     model_settings: dict[str, Any] | None = None,
+    tracing: TracingSession | None = None,
 ) -> Agent[RuleDeps, RuleAck]:
     """Create a fresh single-rule Agent with exactly the 5 registered tools."""
     instructions = render_rule_instructions(rule, canary)
@@ -878,6 +881,10 @@ def build_rule_agent(
     agent.tool(name="search_clauses", retries=retries)(search_clauses)
     agent.tool(name="quote_clause", retries=retries)(quote_clause)
     agent.tool(name="record_finding", retries=retries)(record_finding)
+    if tracing is not None and tracing.enabled and tracing.settings is not None:
+        # Pydantic AI native OTel spans (invoke_agent / chat / execute_tool /
+        # guardrail.*) are emitted for every rule agent; no custom wrapper model.
+        agent.instrument = tracing.settings
     return agent
 
 
@@ -1043,7 +1050,7 @@ class AgentReviewOutcome:
 # ---------------------------------------------------------------------------
 
 
-async def run_agent_review(
+async def _run_agent_review(
     parsed: ParsedContract,
     *,
     model: Model | str,
@@ -1053,6 +1060,7 @@ async def run_agent_review(
     handle_seed: str | None = None,
     canary: str | None = None,
     model_settings: dict[str, Any] | None = None,
+    tracing: TracingSession | None = None,
 ) -> AgentReviewOutcome:
     """Run every playbook rule through its own bounded Pydantic AI Agent session."""
     started = time.perf_counter()
@@ -1065,6 +1073,7 @@ async def run_agent_review(
     fts = FTS5ClauseIndex(parsed)
     ledger = GlobalLedger(rule_budget.max_llm_calls_total, rule_budget.max_cost_usd_total)
     test_model = _is_test_model(resolved_model)
+    tracing = tracing if tracing is not None and tracing.enabled else None
 
     findings: list[Finding] = []
     total_usage = MessageAccounting()
@@ -1134,6 +1143,7 @@ async def run_agent_review(
                     budget=rule_budget,
                     canary=run_canary,
                     model_settings=model_settings,
+                    tracing=tracing,
                 )
                 request_limit = min(rule_budget.max_llm_calls_per_rule, ledger.remaining_llm_calls)
                 usage_kwargs: dict[str, Any] = {
@@ -1146,61 +1156,71 @@ async def run_agent_review(
                     usage_kwargs["cost_limit"] = Decimal(str(remaining_cost))
                 limits = UsageLimits(**usage_kwargs)
                 prompt = render_rule_prompt(deps, rule)
-                try:
-                    with capture_run_messages() as captured_messages:
-                        try:
-                            rule_result = await agent.run(
-                                prompt,
-                                deps=deps,
-                                usage_limits=limits,
-                                timeout=rule_budget.max_wall_time_seconds_per_rule,
-                            )
-                        finally:
-                            captured = list(captured_messages)
-                except UsageLimitExceeded as exc:
-                    error_reason = deps.abort_reason or ReasonCode.budget_exhausted
-                    error_detail = deps.abort_detail or f"UsageLimitExceeded: {exc}"
-                except (RunTimedOut, ModelRequestTimeout) as exc:
-                    error_reason = ReasonCode.budget_exhausted
-                    error_detail = f"wall time exceeded: {rule_budget.max_wall_time_seconds_per_rule}s ({type(exc).__name__})"
-                except ToolRetriesExceeded as exc:
-                    if deps.abort_reason is not None:
-                        error_reason = deps.abort_reason
-                        error_detail = deps.abort_detail or str(exc)
-                    else:
-                        error_reason = ReasonCode.verifier_rejected
-                        error_detail = f"tool={exc.tool_name} cause={exc.last_cause} max_retries={exc.max_retries}"
-                except OutputRetriesExceeded as exc:
-                    error_reason = deps.abort_reason or ReasonCode.verifier_rejected
-                    error_detail = deps.abort_detail or f"OutputRetriesExceeded: {exc}"
-                except (IncompleteToolCall, UnexpectedModelBehavior) as exc:
-                    # Model produced invalid/truncated output after framework retries: close as verifier rejection, not provider failure.
-                    if deps.abort_reason is not None:
-                        error_reason = deps.abort_reason
-                        error_detail = deps.abort_detail or f"{type(exc).__name__}: {exc}"
-                        model_failure = error_reason is not ReasonCode.budget_exhausted
-                    else:
-                        error_reason = ReasonCode.verifier_rejected
-                        error_detail = f"{type(exc).__name__}: {str(exc)[:300]}"
-                except ModelAPIError as exc:
-                    # Provider / network / auth / request errors: no model conclusion was obtained.
-                    if deps.abort_reason is not None:
-                        error_reason = deps.abort_reason
-                        error_detail = deps.abort_detail or f"{type(exc).__name__}: {str(exc)[:300]}"
-                        model_failure = error_reason is not ReasonCode.budget_exhausted
-                    else:
-                        error_reason = ReasonCode.insufficient_evidence
-                        error_detail = f"{type(exc).__name__}: {str(exc)[:300]}"
-                        model_failure = True
-                except Exception as exc:  # ToolBudgetExceeded or any unexpected agent failure
-                    if deps.abort_reason is not None:
-                        error_reason = deps.abort_reason
-                        error_detail = deps.abort_detail or f"{type(exc).__name__}: {exc}"
-                        model_failure = error_reason is not ReasonCode.budget_exhausted
-                    else:
-                        error_reason = ReasonCode.insufficient_evidence
-                        error_detail = f"{type(exc).__name__}: {str(exc)[:240]}"
-                        model_failure = True
+                rule_span_attrs = {
+                    "clauselens.rule.id": rule.id,
+                    "clauselens.rule.category": str(rule.category),
+                    "clauselens.rule.risk": getattr(rule.risk, "value", str(rule.risk)),
+                    "clauselens.rule.full_scan": full_scan,
+                    "clauselens.rule.candidate_count": len(deps.candidates),
+                }
+                with (tracing.span("clauselens.rule_review", rule_span_attrs) if tracing is not None else nullcontext()) as rule_span:
+                    try:
+                        with capture_run_messages() as captured_messages:
+                            try:
+                                rule_result = await agent.run(
+                                    prompt,
+                                    deps=deps,
+                                    usage_limits=limits,
+                                    timeout=rule_budget.max_wall_time_seconds_per_rule,
+                                )
+                            finally:
+                                captured = list(captured_messages)
+                    except UsageLimitExceeded as exc:
+                        error_reason = deps.abort_reason or ReasonCode.budget_exhausted
+                        error_detail = deps.abort_detail or f"UsageLimitExceeded: {exc}"
+                    except (RunTimedOut, ModelRequestTimeout) as exc:
+                        error_reason = ReasonCode.budget_exhausted
+                        error_detail = f"wall time exceeded: {rule_budget.max_wall_time_seconds_per_rule}s ({type(exc).__name__})"
+                    except ToolRetriesExceeded as exc:
+                        if deps.abort_reason is not None:
+                            error_reason = deps.abort_reason
+                            error_detail = deps.abort_detail or str(exc)
+                        else:
+                            error_reason = ReasonCode.verifier_rejected
+                            error_detail = f"tool={exc.tool_name} cause={exc.last_cause} max_retries={exc.max_retries}"
+                    except OutputRetriesExceeded as exc:
+                        error_reason = deps.abort_reason or ReasonCode.verifier_rejected
+                        error_detail = deps.abort_detail or f"OutputRetriesExceeded: {exc}"
+                    except (IncompleteToolCall, UnexpectedModelBehavior) as exc:
+                        # Model produced invalid/truncated output after framework retries: close as verifier rejection, not provider failure.
+                        if deps.abort_reason is not None:
+                            error_reason = deps.abort_reason
+                            error_detail = deps.abort_detail or f"{type(exc).__name__}: {exc}"
+                            model_failure = error_reason is not ReasonCode.budget_exhausted
+                        else:
+                            error_reason = ReasonCode.verifier_rejected
+                            error_detail = f"{type(exc).__name__}: {str(exc)[:300]}"
+                    except ModelAPIError as exc:
+                        # Provider / network / auth / request errors: no model conclusion was obtained.
+                        if deps.abort_reason is not None:
+                            error_reason = deps.abort_reason
+                            error_detail = deps.abort_detail or f"{type(exc).__name__}: {str(exc)[:300]}"
+                            model_failure = error_reason is not ReasonCode.budget_exhausted
+                        else:
+                            error_reason = ReasonCode.insufficient_evidence
+                            error_detail = f"{type(exc).__name__}: {str(exc)[:300]}"
+                            model_failure = True
+                    except Exception as exc:  # ToolBudgetExceeded or any unexpected agent failure
+                        if deps.abort_reason is not None:
+                            error_reason = deps.abort_reason
+                            error_detail = deps.abort_detail or f"{type(exc).__name__}: {exc}"
+                            model_failure = error_reason is not ReasonCode.budget_exhausted
+                        else:
+                            error_reason = ReasonCode.insufficient_evidence
+                            error_detail = f"{type(exc).__name__}: {str(exc)[:240]}"
+                            model_failure = True
+                    if rule_span is not None and error_detail:
+                        rule_span.set_attribute("clauselens.rule.error", error_detail[:500])
 
             accounting = analyze_messages(captured)
             if rule_result is not None:
@@ -1335,6 +1355,65 @@ async def run_agent_review(
         messages_by_rule=messages_by_rule,
         canary=run_canary,
     )
+
+
+async def run_agent_review(
+    parsed: ParsedContract,
+    *,
+    model: Model | str,
+    playbook: Playbook | None = None,
+    budget: RuleBudget | None = None,
+    contract_id: str | None = None,
+    handle_seed: str | None = None,
+    canary: str | None = None,
+    model_settings: dict[str, Any] | None = None,
+    tracing: TracingSession | None = None,
+) -> AgentReviewOutcome:
+    """Run every playbook rule through its own bounded Pydantic AI Agent session.
+
+    When ``tracing`` is enabled, a root ``clauselens.review`` span parents the
+    per-rule ``clauselens.rule_review`` + Pydantic AI ``invoke_agent`` / ``chat``
+    / ``execute_tool`` / ``guardrail.*`` spans.
+    """
+    if tracing is None or not tracing.enabled:
+        return await _run_agent_review(
+            parsed,
+            model=model,
+            playbook=playbook,
+            budget=budget,
+            contract_id=contract_id,
+            handle_seed=handle_seed,
+            canary=canary,
+            model_settings=model_settings,
+        )
+    attrs = {
+        "clauselens.engine": "agent",
+        "clauselens.playbook.id": playbook.id if playbook is not None else "default",
+        "clauselens.model": getattr(model, "model_name", None) or (model if isinstance(model, str) else type(model).__name__),
+    }
+    with tracing.span("clauselens.review", attrs) as span:
+        outcome = await _run_agent_review(
+            parsed,
+            model=model,
+            playbook=playbook,
+            budget=budget,
+            contract_id=contract_id,
+            handle_seed=handle_seed,
+            canary=canary,
+            model_settings=model_settings,
+            tracing=tracing,
+        )
+        if span is not None:
+            usage = outcome.usage
+            span.set_attribute("clauselens.rule_count", len(outcome.findings))
+            span.set_attribute("clauselens.exit_code", outcome.exit_code)
+            span.set_attribute("clauselens.incomplete", outcome.incomplete)
+            span.set_attribute("clauselens.model_requests", int(usage.get("model_requests", 0)))
+            span.set_attribute("clauselens.tool_successes", int(usage.get("tool_successes", 0)))
+            span.set_attribute("clauselens.tool_attempts", int(usage.get("tool_attempts", 0)))
+            span.set_attribute("clauselens.input_tokens", int(usage.get("input_tokens", 0)))
+            span.set_attribute("clauselens.output_tokens", int(usage.get("output_tokens", 0)))
+        return outcome
 
 
 def run_agent_review_sync(parsed: ParsedContract, **kwargs: Any) -> AgentReviewOutcome:

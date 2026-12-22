@@ -28,6 +28,7 @@ from .playbook import load_playbook
 from .runtime.agent import run_agent_review
 from .runtime.budget import RuleBudget
 from .runtime.models import load_agent_config, resolve_agent_model
+from .runtime.observability import load_observability_config, start_tracing
 from .schemas import Playbook
 from .seed_data import DEFAULT_SETTINGS
 from .store import ROOT_DIR, Store
@@ -332,7 +333,12 @@ def create_app(
 
         if review_mode == "agent":
             injected_model = request.app.state.agent_model
+            tracing = None
             try:
+                obs_cfg = load_observability_config()
+                if obs_cfg.exporter in {"console", "otlp"}:
+                    # API has no run artifact directory; only remote/console exporters are useful.
+                    tracing = start_tracing(obs_cfg)
                 if injected_model is not None:
                     model_instance = resolve_agent_model(injected_model)
                     budget = request.app.state.agent_budget or RuleBudget()
@@ -349,9 +355,13 @@ def create_app(
                     budget=budget,
                     handle_seed=seed,
                     model_settings=model_settings,
+                    tracing=tracing,
                 )
             except Exception as exc:
                 raise HTTPException(status_code=503, detail=f"Agent 模式不可用：{_sanitize_error(exc)}") from exc
+            finally:
+                if tracing is not None:
+                    tracing.shutdown()
             if agent_outcome.exit_code == 1:
                 first_error = next((run.get("error") for run in agent_outcome.rule_runs if run.get("error")), "model request failed")
                 raise HTTPException(

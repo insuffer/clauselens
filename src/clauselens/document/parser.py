@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import os
 import re
 import unicodedata
 from dataclasses import asdict, dataclass, field
@@ -49,6 +50,8 @@ class TextBlock:
     page: int | None = None
     bbox: list[float] | None = None
     block_id: str | None = None
+    label: str = "text"
+    level: int | None = None
 
 
 @dataclass
@@ -68,6 +71,9 @@ class ClauseNode:
     docling_refs: list[str] = field(default_factory=list)
     block_ids: list[str] = field(default_factory=list)
     bbox_start: list[float] | None = None
+    own_start: int | None = None
+    own_end: int | None = None
+    kind: str = "clause"
 
     @property
     def clause_label(self) -> str:
@@ -97,6 +103,9 @@ class ParsedContract:
     warnings: list[str] = field(default_factory=list)
     char_count: int = 0
     cue_terms: list[str] = field(default_factory=list)
+    parser_engine: str = "builtin"
+    parser_version: str = "0.4.1"
+    docling_artifact: dict[str, Any] | None = field(default=None, repr=False, compare=False)
 
     def leaf_clauses(self) -> list[ClauseNode]:
         return [c for c in self.clauses if c.indexable]
@@ -148,6 +157,8 @@ class ParsedContract:
             "canonicalLength": len(self.canonical_text),
             "sourceFormat": self.source_format,
             "pageCount": self.page_count,
+            "parserEngine": self.parser_engine,
+            "parserVersion": self.parser_version,
             "coverageValid": self.check_coverage()[0],
             "clauses": [c.to_dict() for c in self.clauses],
         }
@@ -560,14 +571,19 @@ def _blocks_to_clauses(blocks: list[TextBlock], has_clause_headings: bool) -> tu
     return "".join(canonical_parts), clauses
 
 
-def parse_contract_bytes(data: bytes, filename: str) -> ParsedContract:
-    """Parse raw bytes into a ``ParsedContract`` with coverage invariant enforced."""
-    if len(data) > MAX_FILE_BYTES:
-        raise DocumentRejected("文件超过 50MB 上限，请压缩或拆分后重新上传。", code="too_large")
-    if not data:
-        raise DocumentRejected("上传的文件为空，无法解析。", code="empty_document")
+PARSER_ENGINES = ("auto", "docling", "builtin")
 
-    digest = hashlib.sha256(data).hexdigest()
+
+def resolve_parser_engine(engine: str | None = None) -> str:
+    """Resolve parser engine from explicit arg or ``CLAUSELENS_PARSER`` (default auto)."""
+    raw = (engine if engine is not None else os.environ.get("CLAUSELENS_PARSER") or "auto").strip().lower()
+    if raw not in PARSER_ENGINES:
+        raise ValueError(f"不支持的解析引擎 {raw!r}，可选值：{', '.join(PARSER_ENGINES)}")
+    return raw
+
+
+def _parse_with_builtin(data: bytes, filename: str, digest: str) -> ParsedContract:
+    """PyMuPDF / python-docx / text decoder fallback parser."""
     blocks, page_count, scanned_pages, warnings, source_format = extract_blocks(data, filename)
 
     needs_scanned_guard = bool(scanned_pages and page_count)
@@ -612,6 +628,8 @@ def parse_contract_bytes(data: bytes, filename: str) -> ParsedContract:
         scanned_pages=scanned_pages,
         warnings=warnings,
         char_count=len(canonical_text),
+        parser_engine="builtin",
+        parser_version="0.4.1",
     )
     ok, errors = parsed.check_coverage()
     if not ok:
@@ -619,8 +637,96 @@ def parse_contract_bytes(data: bytes, filename: str) -> ParsedContract:
     return parsed
 
 
-def parse_contract_file(path: str | Path) -> ParsedContract:
+def build_fallback_docling_artifact(parsed: ParsedContract) -> dict[str, Any]:
+    """Artifact payload when the builtin fallback parser produced the document."""
+    offset_map: list[dict[str, Any]] = []
+    for clause in parsed.clauses:
+        offset_map.append(
+            {
+                "start": clause.start,
+                "end": clause.end,
+                "clauseId": clause.id,
+                "doclingRef": (clause.docling_refs or [None])[0],
+                "page": clause.page_start,
+                "bbox": clause.bbox_start,
+            }
+        )
+    return {
+        "schemaVersion": "1.0.0",
+        "provider": "pymupdf-text-fallback",
+        "parserEngine": "builtin",
+        "parserVersion": parsed.parser_version,
+        "sourceFormat": parsed.source_format,
+        "sourceSha256": parsed.sha256,
+        "pageCount": parsed.page_count,
+        "canonicalText": parsed.canonical_text,
+        "offsetMap": offset_map,
+        "scannedPages": parsed.scanned_pages,
+        "warnings": parsed.warnings,
+        "note": "当前适配器使用 PyMuPDF/python-docx 文本抽取回退；接口与 DoclingDocument 适配层兼容。",
+    }
+
+
+def parse_contract_bytes(
+    data: bytes,
+    filename: str,
+    *,
+    engine: str | None = None,
+) -> ParsedContract:
+    """Parse raw bytes into a ``ParsedContract`` with coverage invariant enforced.
+
+    ``engine``: ``auto`` (default; Docling for PDF/DOCX when installed, falling back
+    to the builtin PyMuPDF/python-docx parser), ``docling`` or ``builtin``.
+    """
+    if len(data) > MAX_FILE_BYTES:
+        raise DocumentRejected("文件超过 50MB 上限，请压缩或拆分后重新上传。", code="too_large")
+    if not data:
+        raise DocumentRejected("上传的文件为空，无法解析。", code="empty_document")
+
+    digest = hashlib.sha256(data).hexdigest()
+    resolved_engine = resolve_parser_engine(engine)
+    suffix = Path(filename).suffix.lower()
+
+    if resolved_engine in {"auto", "docling"} and suffix in {".pdf", ".docx"}:
+        from . import docling_adapter
+
+        available = docling_adapter.docling_available()
+        if resolved_engine == "docling" and not available:
+            raise DocumentRejected(
+                "未安装 Docling，无法使用 --parser docling。请执行 uv pip install \"clauselens[docling]\"。",
+                code="docling_unavailable",
+            )
+        if available:
+            try:
+                return docling_adapter.parse_with_docling(data, filename, sha256=digest)
+            except DocumentRejected as exc:
+                if resolved_engine == "docling":
+                    raise
+                # In auto mode fall through to the builtin parser: Docling can be
+                # stricter on some documents, while the guard still protects us.
+                fallback_reason = f"{exc.code}: {str(exc)[:160]}"
+            except Exception as exc:  # conversion failure / missing model artifacts / ...
+                if resolved_engine == "docling":
+                    if isinstance(exc, docling_adapter.DoclingUnavailable):
+                        raise DocumentRejected(str(exc), code="docling_unavailable") from exc
+                    raise DocumentRejected(
+                        f"Docling 解析失败：{type(exc).__name__}: {str(exc)[:200]}",
+                        code="docling_failed",
+                    ) from exc
+                fallback_reason = f"{type(exc).__name__}: {str(exc)[:160]}"
+            parsed = _parse_with_builtin(data, filename, digest)
+            parsed.warnings.append(f"Docling 解析未采用，已回退内置解析器：{fallback_reason}")
+            return parsed
+
+    return _parse_with_builtin(data, filename, digest)
+
+
+def parse_contract_file(
+    path: str | Path,
+    *,
+    engine: str | None = None,
+) -> ParsedContract:
     file_path = Path(path)
     if not file_path.exists():
         raise DocumentRejected(f"文件不存在：{file_path}", code="file_not_found")
-    return parse_contract_bytes(file_path.read_bytes(), file_path.name)
+    return parse_contract_bytes(file_path.read_bytes(), file_path.name, engine=engine)

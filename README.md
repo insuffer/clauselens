@@ -9,7 +9,7 @@
 - **审阅内核**：`ClauseLens v0.4.1` 的证据契约、10 条原子审查规则、证据句柄、确定性查询族与负向证据、覆盖不变量、可回放工件与离线报告导出。
 - **Agent 运行时（P0 已接上）**：基于 **Pydantic AI V2** 的逐规则有界 `Agent`，挂载且仅挂载 5 个工具（`list_outline` / `get_clause` / `search_clauses` / `quote_clause` / `record_finding`），带 `RunContext` 依赖注入、`ModelRetry` 纠错、`UsageLimits` 预算、运行时降级与 `messages.json` 轨迹；默认搜索为 SQLite FTS5 + jieba BM25，工具文本走 `framing.wrap` + Harness `ToolGuardrail`。
 
-> 设计基线见 [`DESIGN.v0.4.1.md`](./DESIGN.v0.4.1.md)。当前版本包含完整工作台、离线确定性引擎（Web 默认，零密钥可复现）以及已接通的 **Pydantic AI Agent 运行时**（CLI `--mode agent` 与 API `mode=agent`）。Agent 调用的离线轨迹回归全部通过 `FunctionModel` 固化；真实 provider 调用只需配置对应 API Key（本轮环境未提供 Key，实时冒烟待补，见下文）。
+> 设计基线见 [`DESIGN.v0.4.1.md`](./DESIGN.v0.4.1.md)。当前版本包含完整工作台、离线确定性引擎（Web 默认，零密钥可复现）、已接通的 **Pydantic AI Agent 运行时**（CLI `--mode agent` 与 API `mode=agent`），以及 **Docling 文档解析适配器 + OpenTelemetry 追踪**（M1/M3 增强）。Agent 调用的离线轨迹回归全部通过 `FunctionModel` 固化；真实 provider 已通过 **OpenCode Go** 在 3 份示例合同上完成在线冒烟，见 [`docs/AGENT_RUNTIME.md`](./docs/AGENT_RUNTIME.md) §3。
 
 ---
 
@@ -52,7 +52,9 @@
 | 负向证据与覆盖 | 高风险 / `requireFullScanForMissing` 规则执行全量条款扫描；每个命中候选给出排除理由；查询族最少 3 个 |
 | 规则覆盖不变量 | 每条规则有且只有一个终态 finding，数量恒等于启用规则数 |
 | 文档解析守卫 | 扫描页 / 图片页 PDF、加密 PDF、空文档、旧版 `.doc` 被明确拒绝，不静默产出 `missing` |
+| 文档解析引擎 | `auto`（默认）：PDF / DOCX 优先走 **Docling**（`DoclingDocument` → 薄适配器，`docling.json` 保存原始 Docling 文档 + `offsetMap` + bbox；OCR 关闭），Docling 不可用或失败时明确记录 warning 并回退 PyMuPDF/python-docx；`--parser builtin` / `CLAUSELENS_PARSER=builtin` 可强制回退 |
 | 条款树覆盖 | 叶子节点 `span` 连续平铺 `canonicalText`，无空洞、无重叠（测试强制） |
+| 可观测性 | Pydantic AI 原生 OpenTelemetry spans（`invoke_agent` / `chat` / `execute_tool` / harness `guardrail.*`）+ 自定义 `clauselens.review` / `clauselens.rule_review` / `clauselens.parse`；CLI 每次运行写出 `spans.json`，默认不记内容（`include_content=False`），远程 OTLP 仅显式开启并打印隐私警告 |
 | 回放契约 | `clauselens replay` 不调用模型，只校验工件 schema / 证据偏移 / 规则完整性，并重渲染报告；字节级一致时 `byteIdentical=true`，否则输出结构化差异 |
 | 报告渲染 | 纯函数渲染：Jinja 风格 HTML、ReportLab PDF（内置中文 CID 字体，无外部字体文件依赖）、python-docx Word；包含证据句柄与负向证据说明 |
 | 模型 I/O 控制原语 | `runtime/io_guard.py` 注册 `pydantic_ai.framing.contract_text` 标签并转义不可信合同文本；封装 Harness `ToolGuardrail` 做 5 工具白名单与工具结果 canary / 长度拦截；canary 生成与工件泄漏断言 |
@@ -74,7 +76,8 @@
 | 预算与重试 | 逐规则预算 `maxLlmCallsPerRule / maxToolCallsPerRule / maxToolAttemptsTotal / maxRetryFeedbackTotal / toolRetriesPerTool / maxWallTimeSecondsPerRule` + 全局 `maxLlmCallsTotal / maxCostUsdTotal`；`UsageLimits(request_limit, tool_calls_limit[, cost_limit])` 与工具内守卫配合，分别计数成功调用、工具尝试、`ModelRetry` 反馈与 provider retries |
 | 运行时降级 | `ToolRetriesExceeded` → `needs_human(verifier_rejected)`；请求 / 工具尝试 / 重试反馈 / 墙钟超时 / 全局账本耗尽 → `needs_human(budget_exhausted)` 且 `exitCode=3`、`incomplete=true`；模型输出 `RuleAck` 但未成功写入 finding → Runtime 生成 `needs_human(insufficient_evidence)`；**provider / 网络 / 鉴权 / 请求超时（`ModelAPIError`）→ `needs_human(insufficient_evidence)`、`incomplete=true`、`exitCode=1`，CLI 明确报「Agent 审查失败」**，API 返回 502 且不落库；最终 findings 数恒等于规则数 |
 | 不可信文本隔离 | 候选索引、`get_clause`、`search_clauses`、`quote_clause` 的合同内容全部经 `framing.wrap(CONTRACT_TAG, ...)` 包裹，正文或标题里的伪造 `</contract_text>` / `<system>` 被转义；指令区只含可信 Playbook 字段与 canary，不含合同正文；Harness `ToolGuardrail` 在工具结果边界拦截 canary 泄漏与超长返回 |
-| 工件与消息 | Agent 模式写出的 `findings.json / clause_tree.json / docling.json / report_context.json / report.html / render_manifest.json / run_meta.json` 与确定性模式同构；`run_meta.json` 记录 `engineMode=agent`、模型与参数、预算、usage（`model_requests / tool_successes / tool_attempts / model_retry_feedbacks / provider_retries / input_tokens / output_tokens / estimated_cost_usd / wall_time_ms`）；`--save-messages` 写出 Pydantic AI `ModelMessagesTypeAdapter` 序列化的 `messages.json` |
+| 工件与消息 | Agent 模式写出的 `findings.json / clause_tree.json / docling.json / report_context.json / report.html / render_manifest.json / run_meta.json` 与确定性模式同构；`run_meta.json` 记录 `engineMode=agent`、模型与参数、预算、usage（`model_requests / tool_successes / tool_attempts / model_retry_feedbacks / provider_retries / input_tokens / output_tokens / estimated_cost_usd / wall_time_ms`）以及 `parser`（解析引擎/版本/页数/warnings）与 `tracing`（exporter/spanCount/spansFile/includeContent）；`--save-messages` 写出 Pydantic AI `ModelMessagesTypeAdapter` 序列化的 `messages.json`；默认另写 `spans.json`（`CLAUSELENS_OTEL_EXPORTER=none` 可关闭） |
+| 真实模型预算余量 | 3 份合同（8 / 13 / 15 个叶子条款）各跑 1 次：模型请求 43–44 次（预算 80）、单规则峰值 5–6 次请求（预算 8）、峰值 7–9 次工具调用（`tool_calls_limit=14`、`maxToolAttemptsTotal=24`）、重试反馈 0、运行时降级 0；预算仍由 `configs/models.yaml` 控制 |
 | 离线轨迹固化 | `evals/fixtures/agent_trajectories.py` 的 `scripted_sample_agent_model()` 用 `FunctionModel` 驱动 10 条规则得到与确定性引擎一致的结论（2 高 / 2 中 / 1 低，评分 88），并固化“引文被拒 → 重试成功 / 重试耗尽”“预算耗尽”“伪造原因码被拒”等轨迹；测试全程 `ALLOW_MODEL_REQUESTS=False` |
 
 ### 4. 默认审查清单（`playbooks/vendor-purchase-cn.yaml`）
@@ -94,7 +97,7 @@
 | R09 | `dispute-resolution` | 低 | 语义断言 | 仲裁机构具体明确，无或裁或审冲突 |
 | R10 | `governing-law` | 低 | 语义断言 | 明确适用中华人民共和国法律 |
 
-示例合同 [`samples/software-development-service.txt`](./samples/software-development-service.txt) 上：共 10 条规则闭合，识别 20 项预置风险条款的展示用示例合同（`ct_0318`）与引擎实测示例（5 项风险：2 高、2 中、1 低，评分 88）均开箱可复现。
+示例合同目录 `samples/` 包含 3 份合成合同：[`software-development-service.txt`](./samples/software-development-service.txt)（15 个叶子条款，5 项风险 / 评分 88）、[`vendor-purchase-agreement.txt`](./samples/vendor-purchase-agreement.txt)（8 个叶子条款，6 项风险 / 评分 82）与 [`saas-subscription-agreement.txt`](./samples/saas-subscription-agreement.txt)（13 个叶子条款，3 项风险 / 评分 88）。预置风险条款的展示用示例合同（`ct_0318`，20 项风险）与引擎实测示例均可开箱复现。
 
 ---
 
@@ -131,6 +134,14 @@ $env:PYTHONPATH = "src"
 .venv\Scripts\python.exe -m clauselens serve --host 127.0.0.1 --port 8000
 ```
 
+**可选：启用 Docling 文档解析**（PDF / DOCX 版面、表格与标题层级；依赖较重，含 PyTorch）：
+
+```powershell
+uv pip install --python .venv\Scripts\python.exe -e ".[docling]"
+# PDF 首次解析会加载 Docling 版面/表格模型（CPU 约 30–60 秒），同进程后续解析约 2 秒；首次下载模型需能访问 Hugging Face，可设 $env:HF_ENDPOINT = "https://hf-mirror.com"；
+# 未安装或解析失败时 auto 模式自动回退内置 PyMuPDF/python-docx 解析器，并在 run_meta.json 记录 warning。
+```
+
 开发模式（Vite 热更新，端口 5173，API 代理到 8000）：
 
 ```powershell
@@ -160,6 +171,13 @@ clauselens review samples/software-development-service.txt --out runs/0007/
 
 # Pydantic AI Agent 审查（真实模型，需对应 provider 环境变量；模型可在 configs/models.yaml 修改）
 clauselens review samples/software-development-service.txt --mode agent --out runs/agent-0007/ --save-messages
+
+# 解析引擎：auto（默认，Docling 优先并回退内置）/ docling / builtin
+clauselens review samples/vendor-purchase-agreement.txt --parser builtin --out runs/0008/
+
+# 关闭追踪（默认本地写 spans.json）或显式上报 OTLP/HTTP（会打印隐私警告，span 可能含 prompt/工具结果/合同片段）
+$env:CLAUSELENS_OTEL_EXPORTER = "none"
+$env:CLAUSELENS_OTEL_EXPORTER = "otlp"; $env:CLAUSELENS_OTEL_ENDPOINT = "http://127.0.0.1:4318/v1/traces"
 
 # 不调用模型，只校验工件并重渲染报告（两种模式的工件都适用）
 clauselens replay runs/0007/ --out runs/0007/report/
@@ -208,7 +226,8 @@ $env:OPENAI_API_KEY = "sk-..."   # 或兼容网关 + $env:OPENAI_BASE_URL / $env
 clauselens review samples/software-development-service.txt --mode agent --out runs/agent-0007/ --save-messages
 ```
 
-- **运行记录（真实模型）**：OpenCode Go（`deepseek-v4.1-flash`）实跑通过——10 条规则终态（5 ok / 4 violated / 1 missing）、0 项 needs_human、识别 5 项风险（2 高 / 2 中 / 1 低、评分 88）、模型请求 44 次、工具调用 54 次、`exitCode=0`、`incomplete=false`；工件位于 `runs/agent-live-0003/`（gitignore），replay 字节级一致。此前直连 `api.openai.com` 失败的 `runs/agent-live-0001/` 与首次 Go 试跑的 3 条规则降级记录保留作失败复盘，见 [`docs/AGENT_RUNTIME.md`](./docs/AGENT_RUNTIME.md) §3。
+- **运行记录（真实模型）**：OpenCode Go（`deepseek-v4.1-flash`）在 3 份示例合同上实跑通过——`software-development-service`（15 个叶子条款，`runs/agent-live-0003`，5 项风险，44 次请求 / 54 次工具调用）、`vendor-purchase-agreement`（8 个叶子条款，`runs/agent-live-0004-vendor`，5 项风险，43 次请求 / 43 次工具调用）、`saas-subscription-agreement`（13 个叶子条款，`runs/agent-live-0005-saas`，3 项风险，43 次请求 / 49 次工具调用）；均为 10/10 规则模型终态、0 次重试、`exitCode=0`、`replay` 字节级一致，预算余量见 [`docs/AGENT_RUNTIME.md`](./docs/AGENT_RUNTIME.md) §3。此前直连 `api.openai.com` 失败的 `runs/agent-live-0001/` 与首次 Go 试跑的 3 条规则降级记录保留作失败复盘。
+- **解析与追踪**：`--parser auto` 对 PDF / DOCX 优先使用 Docling（`runs/parser-pdf-docling-0001/` 为 Docling PDF 确定性审查 + replay 记录）；CLI 每次运行写 `spans.json`（Pydantic AI 原生 spans；默认 `include_content=False`）；`CLAUSELENS_OTEL_EXPORTER=none` 可关闭。
 - 未设置 `OPENAI_API_KEY` 时，`--mode agent` 会在启动前明确报错退出（退出码 1），不会静默退回假结论。
 - Web 工作台默认仍走离线确定性引擎（无需 Key）；`POST /api/reviews` 支持 `mode=agent` 走同一 Agent 运行时（需配置模型 Key，或由测试注入 `agent_model`）。
 
@@ -217,12 +236,13 @@ clauselens review samples/software-development-service.txt --mode agent --out ru
 ```text
 runs/0007/
 ├─ findings.json          # 最终 Finding（含证据句柄、负向证据、coverage）
-├─ clause_tree.json       # 条款树与覆盖不变量结果
-├─ docling.json           # 解析产物（当前离线适配器为 PyMuPDF/python-docx 回退）
+├─ clause_tree.json       # 条款树与覆盖不变量结果（parserEngine/parserVersion）
+├─ docling.json           # Docling 产物（provider=docling：DoclingDocument + offsetMap + bbox + canonicalText）；回退时 provider=pymupdf-text-fallback
 ├─ report.html            # 离线可读报告
 ├─ report_context.json    # 渲染上下文（保证 replay 字节级一致）
 ├─ render_manifest.json   # 模板 / 数据 / HTML 哈希
-├─ run_meta.json          # 版本、引擎模式、模型/参数、预算、usage、退出状态
+├─ run_meta.json          # 版本、引擎模式、模型/参数、预算、usage、parser 与 tracing 元数据、退出状态
+├─ spans.json             # OTel spans 导出（memory 默认；exporter=none 时不生成；含 Pydantic AI / guardrail spans）
 └─ messages.json          # 仅 --save-messages：Pydantic AI 消息历史（按规则分组）
 ```
 
@@ -244,17 +264,18 @@ $env:PYTHONPATH = "src;."
 ├─ DESIGN.v0.4.1.md                 # 产品与工程设计基线
 ├─ configs/models.yaml              # Agent 模型标识、模型参数与预算配置
 ├─ playbooks/vendor-purchase-cn.yaml# 10 条原子审查规则
-├─ samples/                         # 示例合同
+├─ samples/                         # 3 份合成示例合同（软件开发 / 采购 / SaaS 订阅）
 ├─ src/clauselens/
 │  ├─ schemas.py                    # Finding / 证据 / Playbook / 运行工件模型与不变量
 │  ├─ playbook/                     # Playbook 加载、校验、缓存与 SHA-256
-│  ├─ document/                     # PDF/DOCX/TXT 解析、条款树、覆盖不变量、解析守卫
+│  ├─ document/                     # 文档层：Docling 薄适配器 + PyMuPDF/python-docx/TXT 回退、条款树、覆盖不变量、解析守卫
 │  ├─ engine/                       # 确定性规则引擎（10 条规则处理器）与元数据抽取
 │  ├─ runtime/
 │  │  ├─ agent.py                   # Pydantic AI 单规则 Agent：5 工具、证据注册表、预算、降级
 │  │  ├─ prompts.py                 # 可信 instructions 与 framing 包裹的候选索引 prompt
 │  │  ├─ budget.py                  # RuleBudget + GlobalLedger
-│  │  ├─ models.py                  # configs/models.yaml 读取 + Pydantic AI infer_model
+│  │  ├─ models.py                  # configs/models.yaml 读取 + Pydantic AI infer_model / OpenCode Go 网关
+│  │  ├─ observability.py           # OpenTelemetry：Pydantic AI InstrumentationSettings + 本地 spans.json / OTLP
 │  │  └─ io_guard.py                # framing.contract_text + Harness ToolGuardrail + canary
 │  ├─ reports.py                    # HTML / PDF / DOCX 报告与合同导出
 │  ├─ store.py                      # SQLite 持久化 + 种子数据
@@ -271,7 +292,7 @@ $env:PYTHONPATH = "src;."
 │  ├─ src/styles/                   # 设计令牌与页面样式
 │  └─ dist/                         # 生产构建产物（由 FastAPI 托管）
 ├─ schemas/                         # 导出的 7 份 JSON Schema
-├─ tests/                           # 76 个离线测试（契约、文档、引擎、Agent 运行时、API、CLI/replay、IO 守卫）
+├─ tests/                           # 92 个离线测试 + 1 个可选 live Docling PDF 测试（契约、文档/Docling、引擎、Agent 运行时、可观测性、API、CLI/replay、IO 守卫）
 ├─ docs/screenshots/                # 界面截图
 └─ data/                            # 运行时数据库、上传文件（gitignore）
 ```
@@ -308,14 +329,17 @@ $env:PYTHONPATH = "src;."
 powershell -ExecutionPolicy Bypass -File scripts\verify.ps1
 # 等价于：
 $env:PYTHONPATH = "src"
-.venv\Scripts\python.exe -m pytest -q      # 76 passed
+.venv\Scripts\python.exe -m pytest -q      # 92 passed, 1 skipped（live PDF 可选）
 cd web; npm run build                      # tsc --noEmit + vite build
 ```
+
+> 可选 live Docling PDF 集成测试（需要本机已缓存 Docling 版面/表格模型，首次约 50 秒）：`$env:CLAUSELENS_TEST_DOCLING_PDF="1"; .venv\Scripts\python.exe -m pytest tests/test_docling_adapter.py::test_live_docling_pdf_roundtrip_with_models -q`。
 
 测试覆盖：
 
 - **契约**（`tests/test_contracts.py`）：`missing` / `prohibition-ok` / 缺失型 `violated` 的负向证据强制约束、Runtime reasonCode 防伪造、数值换算与 verdict 由代码计算、claim 长度、句柄模式、Playbook 校验、JSON Schema 导出。
-- **文档层**（`tests/test_document.py`）：TXT / DOCX / 文本型 PDF 解析、覆盖率平铺不变量、扫描 PDF 拒绝、加密 PDF 拒绝、空文档 / 不支持格式拒绝、全角归一化。
+- **文档层**（`tests/test_document.py`）：TXT / DOCX / 文本型 PDF 解析、覆盖率平铺不变量、扫描 PDF 拒绝、加密 PDF 拒绝、空文档 / 不支持格式拒绝、全角归一化（快速内置解析器路径）。
+- **Docling 适配器**（`tests/test_docling_adapter.py`）：fake `DoclingDocument` 映射（中文标题正则修正、英文 Article、表格行展开、列表 group、furniture 剥离、orphan 段落保全、BOTTOMLEFT/TOPLEFT bbox 归一化、`offsetMap`、DOCX 不伪造页码、覆盖不变量）；扫描/空/非法 Docling 文档拒绝；`auto/docling/builtin` 调度、Docling 失败回退 warning 与显式错误码；真实 Docling DOCX round-trip（安装 optional extra 时运行）与 opt-in live PDF 测试。
 - **引擎**（`tests/test_engine.py`）：示例合同 10 条规则全部闭合、证据偏移与 canonicalText 一致、prohibition-ok 全量扫描负向证据、缺失路径、数值换算（月→天）、风险计数与建议。
 - **API**（`tests/test_api.py`）：认证、演示数据、建议采纳、上传与粘贴审查、扫描件拒绝、报告/合同下载、规则启停、设置、通知、搜索。
 - **Agent 运行时**（`tests/test_agent_runtime.py`，23 项）：
@@ -328,7 +352,8 @@ cd web; npm run build                      # tsc --noEmit + vite build
   - 模型伪造 `budget_exhausted` 被参数 schema 拒绝，合法语义原因码 `ambiguous_rule` 可写入且 `coverage=partial`；
   - `write_report` 等未注册工具被框架拒绝且不执行；注入标签 `<system>` / `</contract_text>` 在 `get_clause`、`list_outline` 结果中被转义，instructions 不含合同正文；
   - 跨规则句柄被拒（`handle_rule_mismatch`）、伪造句柄被拒（`handle_unknown`）；`manual_only` 规则不调用模型。
-- **CLI / replay**（`tests/test_cli.py`）：确定性工件落盘、字节级一致重渲染、篡改 finding 被 replay 捕获、Schema 导出；Agent 模式工件的 `run_meta.json`（engineMode/model/budget/usage）、`messages.json` 与 replay；OpenCode Go Base URL 归一化与 `x-opencode-session` / User-Agent 请求头。
+- **CLI / replay**（`tests/test_cli.py`）：确定性工件落盘、字节级一致重渲染、篡改 finding 被 replay 捕获、Schema 导出；Agent 模式工件的 `run_meta.json`（engineMode/model/budget/usage/parser/tracing）、`messages.json` 与 replay；OpenCode Go Base URL 归一化与 `x-opencode-session` / User-Agent 请求头。
+- **可观测性**（`tests/test_observability.py`）：环境变量配置矩阵（memory/console/otlp/none、OTLP endpoint 推断、include_content）；默认禁用内容采集；完整 Agent 运行导出 `invoke_agent` / `chat` / `execute_tool` / `clauselens.rule_review` 层级与 token/usage 属性；Harness `guardrail blocked tool result` 决策 span 且不泄漏 canary 内容；OTLP 显式开启时输出隐私警告并通过 OTLP exporter 转发；CLI 写 `spans.json` + `run_meta.tracing`，`exporter=none` 时不写。
 - **模型 I/O 守卫**（`tests/test_io_guard.py`）：核心 `pydantic_ai.framing` 的 `contract_text` 标签注册与转义（合同内 `<system>` / `</contract_text>` / `pyai:*` 无法逃逸数据块）、属性转义、canary 生成与泄漏检测、Harness `ToolGuardrail` 的 5 工具白名单与工具结果边界拦截。
 
 浏览器端亦已用 Chromium 自动化验证：登录、验证码登录、上传与粘贴审查、风险/建议弹窗、建议采纳、报告生成与 PDF/Word 下载、各功能页、全局搜索、消息通知及 390px 移动端布局。
@@ -337,26 +362,27 @@ cd web; npm run build                      # tsc --noEmit + vite build
 
 ## 设计取舍与当前边界（如实说明）
 
-1. **Pydantic AI Agent 运行时已接上，真实模型在线冒烟已通过（OpenCode Go）**  
-   `runtime/agent.py` 已是真实 Pydantic AI `Agent`（5 工具、`RunContext`、`ModelRetry`、`UsageLimits`、运行时降级、消息工件），并已通过 CLI `--mode agent` 与 API `mode=agent` 接入。离线测试通过 `FunctionModel`（零密钥、`ALLOW_MODEL_REQUESTS=False`）跑通全部轨迹；真实模型经 **OpenCode Go**（Console `oc_sk_...` Key + `https://opencode.ai/inference/go/openai/v1` + `deepseek-v4.1-flash`，自动附加 `x-opencode-session`）实跑通过：`runs/agent-live-0003/`，10/10 条规则由模型写入终态，0 条 `needs_human`，`exitCode=0`。失败记录（直连 OpenAI 超时、首次 Go 试跑 3 条规则降级）也保留在 `runs/agent-live-0001` / `0002` 并已修复对应问题。当前边界：真实模型只跑了 1 份示例合同，尚无 holdout / 多模型稳定性统计；OpenCode Go 未接入 `genai-prices`，`cost_limit` 对该网关不启用，`estimated_cost_usd` 记 0（Go 订阅额度由 Console 管理）；Web 工作台默认仍使用确定性引擎（免 Key 演示）。
+1. **Pydantic AI Agent 运行时已接上，真实模型在 3 份示例合同上跑通（OpenCode Go）**  
+   `runtime/agent.py` 已是真实 Pydantic AI `Agent`（5 工具、`RunContext`、`ModelRetry`、`UsageLimits`、运行时降级、消息工件），并已通过 CLI `--mode agent` 与 API `mode=agent` 接入。离线测试通过 `FunctionModel`（零密钥、`ALLOW_MODEL_REQUESTS=False`）跑通全部轨迹；真实模型经 **OpenCode Go**（Console `oc_sk_...` Key + `https://opencode.ai/inference/go/openai/v1` + `deepseek-v4.1-flash`，自动附加 `x-opencode-session`）在 3 份合同上实跑通过：`runs/agent-live-0003/`（15 个叶子条款）、`runs/agent-live-0004-vendor/`（8 个）、`runs/agent-live-0005-saas/`（13 个），每份 10/10 条规则由模型写入终态、0 条 `needs_human`、`exitCode=0`，模型请求 43–44 次/份，单规则峰值 5–6 次请求（预算 8）、7–9 次工具调用（上限 14）、0 次重试。失败记录（直连 OpenAI 超时、首次 Go 试跑 3 条规则降级）也保留在 `runs/agent-live-0001` / `0002` 并已修复对应问题。当前边界：每份合同只跑 1 次、单一模型，尚无 holdout / `pass^3` / 多模型稳定性统计，新示例上模型结论与确定性引擎可能不同；OpenCode Go 未接入 `genai-prices`，`cost_limit` 对该网关不启用，`estimated_cost_usd` 记 0（Go 订阅额度由 Console 管理）；Web 工作台默认仍使用确定性引擎（免 Key 演示）。
 2. **Critic 尚未接入**  
    DESIGN §5.6 的独立 Critic Agent、`critic_downgraded` / `critic_failed` 降级协议与 `OutputGuardrail` 尚未实现；当前 Runtime 已预留相应 `ReasonCode`，Agent 结果仍可被后续 Critic 只降级处理。
-3. **文档解析**  
-   当前采用 PyMuPDF / python-docx / 文本解码的薄适配器，已实现 canonicalText、条款树、provenance（页码 / 归一化 bbox / 块 ID）与覆盖不变量。`docling.json` 目前是该适配器输出；后续可按 DESIGN §5.1 替换为 Docling `DoclingDocument`，业务层不需要改动。
+3. **文档解析**
+   - `--parser auto`（默认）对 PDF / DOCX 优先调用 **Docling**：`docling.json` 保存 `DoclingDocument` 原始 JSON、`offsetMap`（canonical 偏移 → Docling ref / 页码 / 归一化 bbox）与适配后的 `canonicalText`；适配器修正中文「第X条/第X章」标题层级、展开表格行、排除 furniture、保全 orphan 段落，强制叶子覆盖不变量。Docling 不可用、失败或产物被拒时回退 PyMuPDF/python-docx，并在 `run_meta.parser.warnings` 记录原因；TXT/MD 始终走内置解析。
+   - 边界：v1 关闭 OCR，扫描件仍拒绝；Docling 首次解析 PDF 需加载版面/表格模型（本机 CPU 约 30–60 秒，同进程后续约 2 秒），Web 首次上传 PDF 会等待该耗时；如果 Docling 把整份合同合并为单个文本块，适配器产出单个兜底叶节点（不丢文本但条款粒度变粗）；`toc` 索引排除与跨页表格单元格级证据尚未实现。
 4. **演示数据的特殊处理**  
    `ct_0318`（软件开发与技术服务合同）的 20 条风险条款与 12 条修改建议是按 UI 设计稿预置的策展数据，用于还原工作台与详情页的数字（72 分、4 高 / 7 中 / 9 低、类型分布 8 / 5 / 4 / 3）；新上传/粘贴的合同会真实经过解析、10 条规则引擎/Agent 运行时与证据核验生成结果。
 5. **暂未覆盖的 DESIGN 里程碑**
-   - 真实模型在线实跑冒烟（需 API Key）、Critic 与 Harness 检测增强（`PromptInjectionDefender` / `OutputGuardrail`）（M5）；
-   - Docling 标题层级实测、跨页表格单元格级证据、DOCX 重建块视图高亮；
+   - Critic 与 Harness 检测增强（`PromptInjectionDefender` / `OutputGuardrail` 输出边界）（M5）；
+   - 跨页表格单元格级证据、DOCX 重建块视图高亮、`toc` 专项处理；
    - `pydantic-evals` 的 B0 / B1 / B2a / B2 消融、CUAD 抽取层、holdout 最终评测与注入配对实验（M4 / M5 / M6）；
-   - 报告中的原文页图 bbox 高亮层（当前报告包含条款原文、证据句柄、偏移与页码文本）。
+   - 报告中的原文页图 bbox 高亮层（当前报告包含条款原文、证据句柄、偏移与页码文本）；3 份合同各 1 次的 `pass^3` 稳定性重复与多模型对比。
 
 ---
 
 ## 后续路线（对齐 DESIGN 里程碑）
 
-1. **M0 真机冒烟（已通过，待加固）**：OpenCode Go + `deepseek-v4.1-flash` 已跑通示例合同 `runs/agent-live-0003`（10/10 规则终态、44 次模型请求、54 次工具调用、0 次重试）；下一步补充更多真实合同上的重复运行（`pass^3`）、成本/额度观测与 Prompt 稳定性评估。
-2. **M1/M3 增强**：接入 Docling 适配器并保留当前适配器作为回退；补 OTel spans 导出；在更多合同上校验 `maxLlmCallsPerRule=8 / maxToolCallsPerRule=14 / max_tokens=4096` 的预算余量。
+1. **M0 真机冒烟（进行中）**：OpenCode Go + `deepseek-v4.1-flash` 已在 3 份合成合同上跑通（`runs/agent-live-0003/0004/0005`，每份 43–44 次请求、0 次重试、10/10 规则模型终态），预算余量清晰；下一步做 `pass^3` 重复、成本/额度观测、真实（脱敏）合同与 Prompt 稳定性评估。
+2. **M1/M3 增强（本轮已完成）**：Docling 适配器 + 内置解析器回退（`docling_adapter.py`，`docling.json` 含 `DoclingDocument` / `offsetMap` / bbox）、OTel spans 导出（Pydantic AI 原生 + harness guardrail spans，`spans.json` + 可选 OTLP）、3 份合同上的预算余量验证；Docling PDF 确定性审查记录在 `runs/parser-pdf-docling-0001/`。剩余可选项：跨页表格单元格证据、TOC 处理、DOCX 重建块视图。
 3. **M4**：在 `evals/` 下接入 `pydantic-evals` 数据集与领域 Evaluator，输出逐规则 P/R/F1、micro/macro、覆盖率失败率与 bootstrap CI。
 4. **M5/M6**：Critic 只降级协议、Harness 检测与 `OutputGuardrail`、注入配对实验与 Wilson CI、B0/B1/B2a/B2 消融、holdout 冻结与 `EVAL.md` / `FAILURES.md`。
 

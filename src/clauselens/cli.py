@@ -18,10 +18,11 @@ from typing import Annotated, Any
 import typer
 
 from . import __version__, reports
-from .document import DocumentRejected, parse_contract_file
+from .document import DocumentRejected, build_fallback_docling_artifact, parse_contract_file
 from .engine.metadata import extract_contract_metadata
 from .engine.reviewer import ReviewOutcome, review_contract
 from .playbook import load_playbook
+from .runtime.observability import start_tracing
 from .schemas import (
     ARTIFACT_SCHEMA_VERSION,
     EvidenceRole,
@@ -173,6 +174,7 @@ def _write_run_artifacts(
     exit_code: int,
     incomplete: bool,
     messages_payload: dict[str, Any] | None = None,
+    tracing_meta: dict[str, Any] | None = None,
 ) -> None:
     metadata = extract_contract_metadata(parsed.canonical_text, filename=parsed.filename)
     out.mkdir(parents=True, exist_ok=True)
@@ -182,20 +184,18 @@ def _write_run_artifacts(
     }
     _write_json(out / "findings.json", findings_payload)
     _write_json(out / "clause_tree.json", parsed.to_tree_json())
-    _write_json(
-        out / "docling.json",
-        {
-            "schemaVersion": ARTIFACT_SCHEMA_VERSION,
-            "provider": "pymupdf-text-fallback",
-            "sourceFormat": parsed.source_format,
-            "sourceSha256": parsed.sha256,
-            "pageCount": parsed.page_count,
-            "canonicalText": parsed.canonical_text,
-            "scannedPages": parsed.scanned_pages,
-            "warnings": parsed.warnings,
-            "note": "当前适配器使用 PyMuPDF/python-docx 文本抽取回退；接口与 DoclingDocument 适配层兼容。",
-        },
-    )
+    docling_payload = parsed.docling_artifact or build_fallback_docling_artifact(parsed)
+    docling_payload["schemaVersion"] = ARTIFACT_SCHEMA_VERSION
+    _write_json(out / "docling.json", docling_payload)
+    parser_meta = {
+        "engine": parsed.parser_engine,
+        "version": parsed.parser_version,
+        "sourceFormat": parsed.source_format,
+        "pageCount": parsed.page_count,
+        "clauseCount": len(parsed.clauses),
+        "leafCount": len(parsed.leaf_clauses()),
+        "warnings": parsed.warnings,
+    }
     context = _contract_context(parsed, outcome, metadata, run_id)
     _write_json(out / "report_context.json", {"schemaVersion": ARTIFACT_SCHEMA_VERSION, "contract": context})
 
@@ -240,7 +240,10 @@ def _write_run_artifacts(
         rule_count=len(book.rules),
         finding_count=len(outcome.findings),
         elapsed_ms=outcome.elapsed_ms,
-        packages={"python": platform.python_version(), "clauselens": __version__},
+        packages={"python": platform.python_version(), "clauselens": __version__}
+        | ({"docling": str(parsed.parser_version)} if parsed.parser_engine == "docling" else {}),
+        parser=parser_meta,
+        tracing=dict(tracing_meta or {}),
     )
     _write_json(out / "run_meta.json", meta.model_dump(mode="json", by_alias=True))
     if messages_payload is not None:
@@ -254,6 +257,7 @@ def review(
     out: Annotated[Path, typer.Option("--out", "-o", help="运行工件输出目录")] = Path("runs/latest"),
     save_messages: Annotated[bool, typer.Option("--save-messages", help="保存 Pydantic AI 消息历史（messages.json）")] = False,
     mode: Annotated[str, typer.Option("--mode", help="审查内核：deterministic（离线规则引擎，默认）或 agent（Pydantic AI 单规则 Agent）")] = "deterministic",
+    parser: Annotated[str | None, typer.Option("--parser", help="解析引擎：auto（默认，Docling 优先并回退内置）/ docling / builtin")] = None,
     model: Annotated[str | None, typer.Option("--model", help="agent 模式的模型标识，如 openai:gpt-4.1-mini；默认读 configs/models.yaml / CLAUSELENS_MODEL")] = None,
     models_config: Annotated[Path | None, typer.Option("--models-config", help="模型与预算配置文件路径")] = None,
 ) -> None:
@@ -271,16 +275,35 @@ def review(
         typer.secho(f"Playbook 加载失败：{exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1)
 
+    run_id = out.name if out.name not in {"", ".", "latest"} else f"run-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+    tracing = start_tracing()
     try:
-        parsed = parse_contract_file(contract)
+        with tracing.span("clauselens.parse", {"clauselens.parse.filename": Path(contract).name}) as parse_span:
+            parsed = parse_contract_file(contract, engine=parser)
+            if parse_span is not None:
+                parse_span.set_attribute("clauselens.parser.engine", parsed.parser_engine)
+                parse_span.set_attribute("clauselens.parser.version", str(parsed.parser_version))
+                parse_span.set_attribute("clauselens.document.format", parsed.source_format)
+                parse_span.set_attribute("clauselens.document.chars", len(parsed.canonical_text))
+                parse_span.set_attribute("clauselens.document.clauses", len(parsed.clauses))
+                if parsed.page_count is not None:
+                    parse_span.set_attribute("clauselens.document.pages", parsed.page_count)
+                if parsed.warnings:
+                    parse_span.set_attribute("clauselens.document.warnings", " | ".join(parsed.warnings)[:1000])
     except DocumentRejected as exc:
+        tracing.shutdown()
         typer.secho(f"[exit 2] 文档被拒绝（{exc.code}）：{exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2)
     except Exception as exc:  # pragma: no cover
+        tracing.shutdown()
         typer.secho(f"文档解析失败：{exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2)
 
-    run_id = out.name if out.name not in {"", ".", "latest"} else f"run-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+    def _store_tracing() -> dict[str, Any]:
+        spans_payload = tracing.write_spans(out / "spans.json")
+        meta = tracing.meta("spans.json" if spans_payload is not None else None)
+        tracing.shutdown()
+        return meta
 
     if mode == "agent":
         from .runtime.agent import run_agent_review_sync
@@ -290,15 +313,21 @@ def review(
             agent_cfg = load_agent_config(models_config, model_override=model)
             resolved_model = resolve_agent_model(agent_cfg.model)
         except Exception as exc:
+            tracing.shutdown()
             typer.secho(f"Agent 模型初始化失败：{exc}", fg=typer.colors.RED, err=True)
             raise typer.Exit(code=1)
-        outcome = run_agent_review_sync(
-            parsed,
-            model=resolved_model,
-            playbook=book,
-            budget=agent_cfg.budget,
-            model_settings=agent_cfg.model_settings,
-        )
+        try:
+            outcome = run_agent_review_sync(
+                parsed,
+                model=resolved_model,
+                playbook=book,
+                budget=agent_cfg.budget,
+                model_settings=agent_cfg.model_settings,
+                tracing=tracing,
+            )
+        except Exception:
+            tracing.shutdown()
+            raise
         messages_payload = (
             {
                 "schemaVersion": ARTIFACT_SCHEMA_VERSION,
@@ -309,6 +338,7 @@ def review(
             if save_messages
             else None
         )
+        tracing_meta = _store_tracing()
         _write_run_artifacts(
             out=out,
             parsed=parsed,
@@ -322,6 +352,7 @@ def review(
             exit_code=outcome.exit_code,
             incomplete=outcome.incomplete,
             messages_payload=messages_payload,
+            tracing_meta=tracing_meta,
         )
         runtime_closed = sum(1 for run in outcome.rule_runs if run.get("closedBy") == "runtime")
         model_errors = int(outcome.usage.get("model_error_rules", 0))
@@ -357,11 +388,25 @@ def review(
         typer.echo(f"报告：{(out / 'report.html').resolve()}")
         if save_messages:
             typer.echo(f"消息历史：{(out / 'messages.json').resolve()}")
+        if tracing_meta.get("spansFile"):
+            typer.echo(f"执行轨迹：{(out / tracing_meta['spansFile']).resolve()}")
         if outcome.exit_code != 0:
             raise typer.Exit(code=outcome.exit_code)
         return
 
-    outcome = review_contract(parsed, book)
+    try:
+        with tracing.span(
+            "clauselens.review",
+            {"clauselens.engine": "deterministic", "clauselens.playbook.id": book.id},
+        ) as review_span:
+            outcome = review_contract(parsed, book)
+            if review_span is not None:
+                review_span.set_attribute("clauselens.rule_count", len(outcome.findings))
+                review_span.set_attribute("clauselens.risk_count", len(outcome.risks))
+                review_span.set_attribute("clauselens.risk_score", outcome.risk_score)
+    except Exception:
+        tracing.shutdown()
+        raise
     exit_code = 0
     incomplete = any(f.verdict is Verdict.needs_human for f in outcome.findings)
     if incomplete:
@@ -371,6 +416,7 @@ def review(
         if save_messages
         else None
     )
+    tracing_meta = _store_tracing()
     _write_run_artifacts(
         out=out,
         parsed=parsed,
@@ -384,10 +430,13 @@ def review(
         exit_code=exit_code,
         incomplete=incomplete,
         messages_payload=deterministic_messages,
+        tracing_meta=tracing_meta,
     )
     typer.echo(f"审查完成：{len(outcome.findings)} 条规则全部闭合，识别 {len(outcome.risks)} 项风险条款（评分 {outcome.risk_score}）。")
     typer.echo(f"工件目录：{out.resolve()}")
     typer.echo(f"报告：{(out / 'report.html').resolve()}")
+    if tracing_meta.get("spansFile"):
+        typer.echo(f"执行轨迹：{(out / tracing_meta['spansFile']).resolve()}")
     if exit_code == 3:
         raise typer.Exit(code=3)
 

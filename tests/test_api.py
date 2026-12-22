@@ -159,7 +159,8 @@ def test_paste_text_review(client: TestClient, auth: dict[str, str]) -> None:
     assert payment["riskLevel"] == "high" and "90" in payment["description"]
 
 
-def test_scanned_pdf_and_invalid_inputs_are_rejected(client: TestClient, auth: dict[str, str]) -> None:
+def test_scanned_pdf_and_invalid_inputs_are_rejected(client: TestClient, auth: dict[str, str], monkeypatch) -> None:
+    monkeypatch.setenv("CLAUSELENS_PARSER", "builtin")
     files = {"file": ("扫描件.pdf", _blank_pdf(), "application/pdf")}
     res = client.post("/api/reviews", headers=auth, files=files)
     assert res.status_code == 400

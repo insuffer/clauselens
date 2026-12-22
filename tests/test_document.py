@@ -56,7 +56,7 @@ def test_docx_parse_has_no_fabricated_pages() -> None:
     doc.add_paragraph("双方应对合作中知悉的商业秘密承担保密义务。")
     buffer = io.BytesIO()
     doc.save(buffer)
-    parsed = parse_contract_bytes(buffer.getvalue(), "技术服务合同.docx")
+    parsed = parse_contract_bytes(buffer.getvalue(), "技术服务合同.docx", engine="builtin")
     assert parsed.source_format == "docx"
     assert parsed.page_count is None
     assert all(c.page_start is None for c in parsed.clauses)
@@ -82,8 +82,9 @@ def test_text_pdf_parse_records_page_provenance() -> None:
     page.insert_textbox(pymupdf.Rect(50, 50, 545, 790), text, fontsize=11)
     data = doc.tobytes()
     doc.close()
-    parsed = parse_contract_bytes(data, "agreement.pdf")
+    parsed = parse_contract_bytes(data, "agreement.pdf", engine="builtin")
     assert parsed.source_format == "pdf"
+    assert parsed.parser_engine == "builtin"
     assert parsed.page_count == 1
     assert parsed.scanned_pages == []
     assert parsed.check_coverage()[0]
@@ -99,7 +100,7 @@ def test_blank_pdf_is_rejected_as_scanned() -> None:
     data = doc.tobytes()
     doc.close()
     with pytest.raises(DocumentRejected) as info:
-        parse_contract_bytes(data, "scan.pdf")
+        parse_contract_bytes(data, "scan.pdf", engine="builtin")
     assert info.value.code == "scanned_pdf"
     assert info.value.pages == [1]
 
@@ -111,7 +112,7 @@ def test_encrypted_pdf_is_rejected() -> None:
     data = doc.tobytes(encryption=pymupdf.PDF_ENCRYPT_AES_256, owner_pw="owner-secret", user_pw="user-secret")
     doc.close()
     with pytest.raises(DocumentRejected) as info:
-        parse_contract_bytes(data, "encrypted.pdf")
+        parse_contract_bytes(data, "encrypted.pdf", engine="builtin")
     assert info.value.code == "encrypted"
 
 

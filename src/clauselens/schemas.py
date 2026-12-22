@@ -451,6 +451,8 @@ class RunMeta(ArtifactBase):
     finding_count: int = 0
     elapsed_ms: int = 0
     packages: dict[str, str] = Field(default_factory=dict)
+    parser: dict[str, Any] = Field(default_factory=dict)
+    tracing: dict[str, Any] = Field(default_factory=dict)
 
 
 class RenderManifest(ArtifactBase):

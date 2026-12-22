@@ -112,6 +112,16 @@
       },
       "title": "Packages",
       "type": "object"
+    },
+    "parser": {
+      "additionalProperties": true,
+      "title": "Parser",
+      "type": "object"
+    },
+    "tracing": {
+      "additionalProperties": true,
+      "title": "Tracing",
+      "type": "object"
     }
   },
   "required": [
