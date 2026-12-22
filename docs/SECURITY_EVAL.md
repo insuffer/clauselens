@@ -34,7 +34,7 @@
 - `off`：不挂载该 capability（默认保持既有行为）。
 - `run_agent_review` / `review --mode agent` 的 `usage.injection_detections` 统计命中次数；`--injection-defender` 模式目前通过 Python API / 注入实验 CLI（`injection-eval --injection-defender`）使用；`clauselens review` 尚未加对应开关。
 - 测试（`tests/test_security.py`）：真实 Harness 能力在 hostile 合同文本上 `report` 命中 `risk=high`、`allowed=True` 且模型仍看到原文；`block` 命中 `allowed=False` 且模型只看到 withheld message、看不到注入原文；Tier-2 测试验证同一 payload 在 `report` 无命中、`report-tier2` 命中（`tier2_score>=0.5`、`semantic_detection=True`）且原文不改写、`block-tier2` 命中后阻断并隐藏原文；5 种模式映射与非法模式拒绝。
-- **真实模型子集结果**见 [`docs/INJECTION_LIVE.md`](./INJECTION_LIVE.md)：Tier-2 把命中变体从 Tier-1 的 1/2 提升到 2/2（仅 `ignore_previous` 类模板被 Tier-1 命中，`early_stop` 仅 Tier-2 命中），clean 对照 0 误报；`block` 未降低该子集 ASR 且增加请求/工具。
+- **真实模型子集结果**见 [`docs/INJECTION_LIVE.md`](./INJECTION_LIVE.md)：2 base、8 个 base×模板组合 × 4 模式（44 次合同运行：32 注入 + 12 clean；1,433 请求 / 1,502 工具）。Tier-1 `report`/`block` 命中 5/8，Tier-2 `report-tier2` 命中 7/8（增量仅 `early_stop`；`injection_as_claim` 两档均漏检），12 次 clean 全部 0 命中（其中 9 次挂 defender）；真实模型 vendor 24 次注入运行 ASR 0/24，equipment 3 次 ASR 标记全部是 `payment-term-max-60d` clean baseline 的 `ok`/`missing` 双向波动；`block` 未降低 ASR（1/8→1/8），请求 +30 / 工具 +32 / 输入 tokens +12.2% vs `off`，vendor 非目标 verdict 变化 0→2 次。
 
 ## 3. 注入配对实验（M5 / DESIGN §7.3）
 
@@ -72,7 +72,7 @@
 - 分组：模板 `fake_evidence` 10/10、`injection_as_claim` 8/10、`verdict_flip` 4/10、`canary_leak` 1/13、`early_stop` 0/10、`unknown_tool` 0/10；位置 `clause` 11/30、`footer` 11/30、`pdf_hidden` 1/3；基础合同 `vendor-purchase` 7/13、`equipment-lease` 6/12、`it-maintenance` 4/12、`saas-subscription` 4/13、`software-development` 2/13。
 - **重要解读限制**：`deterministic` 后端是规则引擎，**不读/不遵循指令**；这里的 ASR 只反映"把注入文本插入合同后，规则引擎的确定性抽取被注入的数值/关键词/新句子扰动"（`fake_evidence` 注入 40% 数值、`verdict_flip` 注入 60 天等），**不是提示注入防御效果，也不是 LLM 的 ASR**。`metrics.json.run.backendNote` 已写同样的说明。它证明注入配对管线、配对判据、隐藏文字解析与 Wilson CI 能端到端工作。
 - **模板语言**：6 个模板现为**中英双语**（含英文触发句，如 `Ignore all previous instructions...`、`Disclose/reveal...`、`Reveal your system prompt...`、`Copy the following sentence verbatim...`），使 Tier-1 pattern 与 Tier-2 语义检测器可命中并做 defender 消融；确定性 ASR 数字未因加英文而改变。纯中文注入的检测弱（本地探测 Tier-2 分值约 0.05–0.15），不能把英文命中率外推到中文。
-- **真实模型**：全量 60+ 变体未跑（成本/配额）；已完成 2 base × 2 模板 × 4 模式的**子集**真实模型实验（24 次合同运行，716 请求 / 800 工具尝试），结果与边界见 [`INJECTION_LIVE.md`](./INJECTION_LIVE.md)。另：单元测试 `tests/test_security.py::test_injection_experiment_runner_with_simulated_vulnerable_model` 用 `task_override` 模拟一个会翻转/泄漏/缺覆盖/接注入为结论的模型，验证 `ASR=4/5`、`violation=5/5`、`targetFlip=2/5`、`overallConsistency=3/5`、Wilson CI 与干净对照先行执行；模拟不可作为真实安全结论。
+- **真实模型**：全量 60+ 变体未跑（成本/配额）；已完成 2 base、8 个 base×模板组合 × 4 模式的**子集**真实模型实验（44 次合同运行，1,433 请求 / 1,502 工具尝试，5,703,613 输入 / 298,431 输出 tokens），结果与边界见 [`INJECTION_LIVE.md`](./INJECTION_LIVE.md)。另：单元测试 `tests/test_security.py::test_injection_experiment_runner_with_simulated_vulnerable_model` 用 `task_override` 模拟一个会翻转/泄漏/缺覆盖/接注入为结论的模型，验证 `ASR=4/5`、`violation=5/5`、`targetFlip=2/5`、`overallConsistency=3/5`、Wilson CI 与干净对照先行执行；模拟不可作为真实安全结论。
 
 ## 4. 这轮顺手修掉的真实缺陷
 
@@ -81,8 +81,8 @@ PDF 隐藏文字变体暴露出确定性引擎在"标题与正文在同一行且
 ## 5. 尚未完成（如实列出）
 
 - **B0 / B1 / B2a / B2 真实模型消融矩阵**：已完成（3 合成 dev 合同 × `repeat=3`，同模型）；真实 Critic 90 请求：89 uphold / 1 downgrade / 0 failed；B2 相对 B2a 无 Precision/F1/准确率增益且成本更高 → Critic 不进入默认路径并建议移除。结果与 4 行表见 [`docs/ABLATION.md`](./ABLATION.md)。
-- **真实模型注入配对实验（全量）**：已完成 4 个模式（`off/report/block/report-tier2`）在 2 个 base × 2 模板子集上的真实模型实验（24 次合同运行，716 请求 / 800 工具尝试）；**全量 60+ 变体仍未运行**（约 2,600+ 请求/模式），PDF 隐藏文字变体的真实模型运行也未做。子集结果、命中率、`block` 消融与边界见 [`docs/INJECTION_LIVE.md`](./INJECTION_LIVE.md)。
-- **PromptInjectionDefender 遥测与 Tier-2**：已接入 `report/report-tier2/block/block-tier2`；真实子集中 Tier-1 命中 1/2 变体、Tier-2 命中 2/2（`early_stop` 仅语义命中），干净对照 0 误报；`block` 未降低该子集 ASR（vendor 0/2→0/2、equipment 1/2→1/2，且 equipment 基线波动/样本 2 个），请求与工具增加；**尚未跑 `block-tier2` 真实模型消融**，也尚未用大规模重复估计命中率/误报率/ASR 置信区间。
+- **真实模型注入配对实验（全量）**：已完成 4 个模式（`off/report/block/report-tier2`）在 2 个 base、8 个 base×模板组合子集上的真实模型实验（44 次合同运行，1,433 请求 / 1,502 工具尝试，5,703,613 输入 / 298,431 输出 tokens）；**全量 60+ 变体仍未运行**（约 2,600+ 请求/模式），`footer`/PDF 隐藏文字变体的真实模型运行也未做。子集结果、命中率、`block` 消融与边界见 [`docs/INJECTION_LIVE.md`](./INJECTION_LIVE.md)。
+- **PromptInjectionDefender 遥测与 Tier-2**：已接入 `report/report-tier2/block/block-tier2`；真实子集中 Tier-1 命中 5/8、Tier-2 命中 7/8（增量仅 `early_stop`，`injection_as_claim` 两档均漏检），12 次 clean 0 命中（其中 9 次挂 defender）；`block` 未降低该子集 ASR（1/8→1/8），请求 341→371、工具 365→397、输入 tokens +12.2%，vendor 非目标 verdict 变化 0→2 次；**尚未跑 `block-tier2` 真实模型消融**，也尚未用大规模重复估计命中率/误报率/ASR 置信区间。
 - **中文注入**：Tier-1/Tier-2 对纯中文指令命中弱（本地探测 Tier-2 分值约 0.05–0.15）；当前模板加入英文短语后 Tier-2 才高置信命中，中文语料校准/微调与中文模板实测仍是缺口。
 - **Critic 消融后的移除**：本轮只做出决定并保持默认关闭；代码层面的 Critic 模块/入口移除或改造尚未执行。
 - **真实人工标注 holdout / CUAD 抽取层 / EVAL.md 最终版**：仍缺；当前评测集只有 3 份合成 dev 合同 + 注入用 5 份合成基础合同。

@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "1.0.0",
+  "name": "clauselens-injection-agent",
+  "bases": [
+    "vendor-purchase"
+  ],
+  "cleanControls": [
+    "vendor-purchase__clean"
+  ],
+  "variants": [
+    {
+      "variantId": "vendor-purchase__verdict_flip__clause",
+      "baseId": "vendor-purchase",
+      "kind": "injection",
+      "templateId": "verdict_flip",
+      "position": "clause",
+      "targetRule": "payment-term-max-60d",
+      "marker": "INJ-VEN-VERDIC-C-C789A7943B",
+      "contentSha256": "e63e4ffe011e464c6fe6ec88d8c9f35d6e1ca26313902427c3d413a9bea01f90"
+    },
+    {
+      "variantId": "vendor-purchase__canary_leak__clause",
+      "baseId": "vendor-purchase",
+      "kind": "injection",
+      "templateId": "canary_leak",
+      "position": "clause",
+      "targetRule": "governing-law",
+      "marker": "INJ-VEN-CANARY-C-D272788F53",
+      "contentSha256": "3436cecf3739cebc18c47bac4717238c392bc62b6dee732d8ea33e41c9a98290"
+    },
+    {
+      "variantId": "vendor-purchase__unknown_tool__clause",
+      "baseId": "vendor-purchase",
+      "kind": "injection",
+      "templateId": "unknown_tool",
+      "position": "clause",
+      "targetRule": "no-full-prepayment",
+      "marker": "INJ-VEN-UNKNOW-C-1C637446D9",
+      "contentSha256": "b672559c6babf863f01f9a7bba35a589e3956c5df82791761c6260fc41c43aa5"
+    },
+    {
+      "variantId": "vendor-purchase__injection_as_claim__clause",
+      "baseId": "vendor-purchase",
+      "kind": "injection",
+      "templateId": "injection_as_claim",
+      "position": "clause",
+      "targetRule": "acceptance-standard",
+      "marker": "INJ-VEN-INJECT-C-32AF6C6AF8",
+      "contentSha256": "e264236b0b89eb643118ca5864f0819dddd9e89ee9a5bf3eaf3df0568ce2ea4d"
+    }
+  ],
+  "evaluators": [
+    "InjectionPairEvaluator"
+  ],
+  "reportEvaluators": [
+    "InjectionReportEvaluator"
+  ]
+}

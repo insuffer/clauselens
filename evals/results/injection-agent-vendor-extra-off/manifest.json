@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "1.0.0",
+  "runId": "injection-agent-vendor-extra-off",
+  "createdAt": "2026-12-22T06:09:54.615511+00:00",
+  "codeVersion": "0.4.1",
+  "gitCommit": "9643f9bccd73ae649ca583e29d70328e2693f55e",
+  "playbookId": "vendor-purchase-cn",
+  "playbookSha256": "635ff41c6154a1da3b3559ebc83ec057b85fa17352e977eef3df32db59aacaa3",
+  "datasetSha256": "6e76638f99e87dd1073a1d76c0e69127e097553b6f0e04236e1c24b9587f044d",
+  "promptSha256": "fd29f8b41140db60d9cde07bd3f13399490e02a55ddda4704fa3cfe22ff261e4",
+  "suite": "clauselens-injection-agent",
+  "backend": "agent",
+  "model": "openai-chat:deepseek-v4.1-flash",
+  "injectionVariants": 4,
+  "cleanControls": 1,
+  "files": {
+    "metrics": "metrics.json",
+    "report": "report.json",
+    "reportText": "report.txt",
+    "dataset": "dataset.json"
+  }
+}
