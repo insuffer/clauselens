@@ -159,3 +159,4 @@
   （12 份完整路径见 `data/external/samr-more/agent-results-summary.json` 的 `contracts[].path`；`deterministic-preflight.json` 由本地预检脚本生成，未提交。）
 - **边界**：官方未填写模板，不是已签署合同；无独立人工 gold；Agent 只跑单次/单模型、未做 `pass^3`；`shanghai-property-service-2023.docx` 37 叶耗时 373s 是最慢样本；长合同预算截断 6 条规则，不能把这些行当成完整审查结论；所有外部原始文件与 `runs/` 工件均未提交（`data/`、`runs/` 已 gitignore）。
 - 后续：把表格行/长合同分节检索纳入解析器与 Agent 工具层；用更大预算或上下文压缩复跑 3 份长合同；补中文人工 gold 后将本批合同冻结为外部 holdout。
+- **本地工作台导入**：`scripts/import_external_contracts.py` 可把这 23 份外部合同导入本地 `data/hengqi.db`（`HQ-2026-0008`~`0030`，source=`SAMR 外部测试 · Agent/确定性`），其中 12 份写入 Agent 实测 findings（预算截断/证据不足规则作为 `verdict=needs_human` 风险项显示，共 7 条），其余 11 份写入确定性结果；导入任务/报告而不产生批量通知，重复运行只替换 `SAMR 外部测试%` 合同。这是**本地演示库操作**：外部原文、上传副本、DB 与 runs 工件都不入库，克隆仓库仍只含 7 份 CCL-DRR 种子合同。

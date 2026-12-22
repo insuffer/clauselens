@@ -322,7 +322,7 @@ $env:PYTHONPATH = "src;."
 │  ├─ fixtures/agent_trajectories.py# FunctionModel 轨迹：sample-10 规则、重试/预算/注入脚本
 │  ├─ results/                      # eval / injection-eval 输出（metrics/report/dataset/manifest）
 │  └─ README.md                     # M4 指标口径、gold 约定、运行方式与边界
-├─ scripts/                         # start.ps1 / dev.ps1 / verify.ps1 / build_ccl_drr_seed.py / fetch_more_contracts.py / run_contract_review_batch.py / analyze_agent_batch.py / run_offline_agent_fixture.py / fetch_external_contracts.py / fetch_online_datasets.py / online_dataset_benchmark.py
+├─ scripts/                         # start.ps1 / dev.ps1 / verify.ps1 / build_ccl_drr_seed.py / fetch_more_contracts.py / run_contract_review_batch.py / analyze_agent_batch.py / import_external_contracts.py / run_offline_agent_fixture.py / fetch_external_contracts.py / fetch_online_datasets.py / online_dataset_benchmark.py
 ├─ web/                             # React 19 + TypeScript + Vite 前端
 │  ├─ src/pages/                    # 登录、工作台、详情、合同、任务、模板、规则、报告、设置、帮助
 │  ├─ src/components/               # AppShell、ReviewModal、Charts、Modal 等

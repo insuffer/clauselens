@@ -717,6 +717,8 @@ class Store:
         source: str = "上传合同",
         status: str = "completed",
         playbook: Playbook | None = None,
+        summary_override: str | None = None,
+        notify: bool = True,
     ) -> dict[str, Any]:
         """Persist an upload/pasted review and its report record."""
         now = _now_iso()
@@ -728,7 +730,7 @@ class Store:
             code = f"HQ-{year}-{next_seq:04d}"
             min_sort = conn.execute("SELECT COALESCE(MIN(sort_order), 1) AS m FROM contracts").fetchone()["m"]
             sort_order = min_sort - 1
-            summary = self._compose_review_summary(outcome)
+            summary = summary_override or self._compose_review_summary(outcome)
             playbook_sha = playbook.sha256() if playbook else outcome.playbook_sha256
             conn.execute(
                 """INSERT INTO contracts (id, code, title, type, task_type, risk_level, risk_score, status, counterparty,
@@ -784,10 +786,11 @@ class Store:
                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (report_id, new_contract_id, f"{metadata['title']} · 审查报告", code, metadata["type"], outcome.risk_level, outcome.risk_score, now, "刚刚", "已生成", "pending" if outcome.risk_level == "high" else "confirmed", min_rep_sort - 1),
             )
-            conn.execute(
-                "INSERT INTO notifications (id, title, body, tone, created_label, read, link) VALUES (?,?,?,?,?,?,?)",
-                (f"ntf_{uuid.uuid4().hex[:8]}", "AI 审查已完成", f"{metadata['title']} 已完成审查，共识别 {len(outcome.risks)} 项风险条款。", "high" if outcome.risk_level == "high" else "success", "刚刚", 0, f"/tasks/{new_contract_id}"),
-            )
+            if notify:
+                conn.execute(
+                    "INSERT INTO notifications (id, title, body, tone, created_label, read, link) VALUES (?,?,?,?,?,?,?)",
+                    (f"ntf_{uuid.uuid4().hex[:8]}", "AI 审查已完成", f"{metadata['title']} 已完成审查，共识别 {len(outcome.risks)} 项风险条款。", "high" if outcome.risk_level == "high" else "success", "刚刚", 0, f"/tasks/{new_contract_id}"),
+                )
         detail = self.get_contract(new_contract_id)
         assert detail is not None
         return detail

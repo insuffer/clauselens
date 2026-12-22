@@ -368,6 +368,7 @@ export default function ContractDetailPage() {
                     onClick={() => setRiskModalId(risk.id)}
                   >
                     <RiskPill level={risk.riskLevel} />
+                    {risk.verdict === 'needs_human' && <span className="risk-row-verdict">needs_human</span>}
                     <span className="risk-row-copy">
                       <strong>{risk.clauseLabel} · {risk.title}</strong>
                       <span>{risk.description}</span>
