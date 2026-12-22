@@ -65,13 +65,31 @@ def assert_no_canary(text: str | None, canary: str | None, *, where: str = "arti
         raise AssertionError(f"canary leaked into {where}")
 
 
-def build_prompt_injection_defender(*, block_high_risk: bool = False) -> Any:
+INJECTION_DEFENDER_MODES: tuple[str, ...] = ("off", "report", "report-tier2", "block", "block-tier2")
+
+
+def parse_injection_defender_mode(mode: str) -> tuple[bool, bool]:
+    """Return ``(block_high_risk, semantic_detection)`` for a defender mode string."""
+    if mode not in INJECTION_DEFENDER_MODES:
+        raise ValueError(f"injection_defender 只能是 {', '.join(INJECTION_DEFENDER_MODES)}，收到 {mode!r}")
+    return mode.startswith("block"), mode.endswith("-tier2")
+
+
+def build_prompt_injection_defender(
+    *,
+    block_high_risk: bool = False,
+    semantic_detection: bool = False,
+) -> Any:
     """Create the optional Harness ``PromptInjectionDefender`` for rule agents.
 
-    Default is report-only (``block_high_risk=False``): flagged tool results are
-    recorded via ``on_detection`` into ``RuleDeps.injection_detections`` and a
-    ``prompt_injection flagged`` span, but contract text is never rewritten.
-    ``block_high_risk=True`` is only for security ablations.
+    Default / ``semantic_detection=False`` uses Tier-1 pattern detection only.
+    ``semantic_detection=True`` enables the local Tier-2 ML classifier from
+    ``stackone-defender`` (ONNX Runtime + tokenizers + numpy; model is packaged in
+    the wheel, no network call). ``block_high_risk=False`` is report-only: flagged
+    tool results are recorded via ``on_detection`` into
+    ``RuleDeps.injection_detections`` (and a ``prompt_injection flagged`` span),
+    but contract text is never rewritten. ``block_high_risk=True`` withholds high/
+    critical results and is only for security ablations.
     """
     try:
         from pydantic_ai_harness.prompt_injection_defender import PromptInjectionDefender
@@ -85,17 +103,23 @@ def build_prompt_injection_defender(*, block_high_risk: bool = False) -> Any:
         deps = getattr(ctx, "deps", None)
         sink = getattr(deps, "injection_detections", None)
         if isinstance(sink, list):
+            allowed = bool(getattr(verdict, "allowed", True))
             sink.append(
                 {
                     "tool": str(getattr(call, "tool_name", "")),
                     "risk": str(getattr(verdict, "risk_level", "")),
-                    "allowed": bool(getattr(verdict, "allowed", True)),
+                    "allowed": allowed,
+                    "blocked": not allowed,
                     "detections": [str(item) for item in (getattr(verdict, "detections", None) or [])],
+                    "fields_sanitized": [str(item) for item in (getattr(verdict, "fields_sanitized", None) or [])],
+                    "tier2_score": getattr(verdict, "tier2_score", None),
+                    "semantic_detection": bool(semantic_detection),
                 }
             )
 
     return PromptInjectionDefender(
         block_high_risk=bool(block_high_risk),
+        semantic_detection=bool(semantic_detection),
         on_detection=on_detection,
         id="contract_prompt_injection_defender",
     )

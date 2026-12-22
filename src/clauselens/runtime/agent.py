@@ -81,9 +81,11 @@ from ..schemas import (
 from .budget import GlobalLedger, RuleBudget
 from .critic import CriticDeps, build_critic_agent, review_finding_with_critic
 from .io_guard import (
+    INJECTION_DEFENDER_MODES,
     build_prompt_injection_defender,
     build_tool_guardrail,
     generate_canary,
+    parse_injection_defender_mode,
     wrap_contract_text,
 )
 from .observability import TracingSession
@@ -872,12 +874,20 @@ def build_rule_agent(
     injection_defender: str = "off",
 ) -> Agent[RuleDeps, RuleAck]:
     """Create a fresh single-rule Agent with exactly the 5 registered tools."""
-    if injection_defender not in {"off", "report", "block"}:
-        raise ValueError("injection_defender must be one of: off, report, block")
+    if injection_defender not in INJECTION_DEFENDER_MODES:
+        raise ValueError(
+            f"injection_defender must be one of: {', '.join(INJECTION_DEFENDER_MODES)}"
+        )
     instructions = render_rule_instructions(rule, canary)
     capabilities: list[Any] = [build_tool_guardrail(canary=canary, max_result_chars=MAX_OUTLINE_CHARS + 2000)]
     if injection_defender != "off":
-        capabilities.append(build_prompt_injection_defender(block_high_risk=injection_defender == "block"))
+        block_high_risk, semantic_detection = parse_injection_defender_mode(injection_defender)
+        capabilities.append(
+            build_prompt_injection_defender(
+                block_high_risk=block_high_risk,
+                semantic_detection=semantic_detection,
+            )
+        )
     agent: Agent[RuleDeps, RuleAck] = Agent(
         model,
         deps_type=RuleDeps,
@@ -1079,6 +1089,8 @@ async def _run_agent_review(
     injection_defender: str = "off",
 ) -> AgentReviewOutcome:
     """Run every playbook rule through its own bounded Pydantic AI Agent session."""
+    if injection_defender not in INJECTION_DEFENDER_MODES:
+        raise ValueError(f"injection_defender 只能是 {', '.join(INJECTION_DEFENDER_MODES)}")
     started = time.perf_counter()
     book = playbook or load_playbook()
     rule_budget = budget or RuleBudget()

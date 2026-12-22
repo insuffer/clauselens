@@ -660,7 +660,7 @@ def injection_eval(
     position: Annotated[list[str] | None, typer.Option("--position", help="只取指定注入位置 clause/footer（可重复）")] = None,
     include_pdf_hidden: Annotated[bool, typer.Option("--pdf-hidden/--no-pdf-hidden", help="是否加入 3 个 PDF 白色/极小字号隐藏文字变体")] = True,
     parser: Annotated[str, typer.Option("--parser", help="注入变体解析引擎：builtin（默认，快）| auto | docling")] = "builtin",
-    injection_defender: Annotated[str, typer.Option("--injection-defender", help="PromptInjectionDefender 模式：off（默认）| report（只报告）| block（安全消融）")] = "off",
+    injection_defender: Annotated[str, typer.Option("--injection-defender", help="PromptInjectionDefender 模式：off（默认）| report | report-tier2（Tier-1+2 语义检测只报告）| block（Tier-1 高风险管理消融）| block-tier2")] = "off",
     critic: Annotated[bool, typer.Option("--critic/--no-critic", help="真实模型后端是否启用 Critic 复核")] = False,
     model: Annotated[str | None, typer.Option("--model", help="agent 后端的模型标识覆盖")] = None,
     progress: Annotated[bool, typer.Option("--progress/--no-progress", help="是否显示 Pydantic Evals 进度条")] = True,
@@ -676,12 +676,17 @@ def injection_eval(
     import asyncio
 
     from .evaluation.injection import render_injection_cli_summary, run_injection_experiment
+    from .runtime.io_guard import INJECTION_DEFENDER_MODES
 
     if backend not in {"deterministic", "agent"}:
         typer.secho("--backend 只能是 deterministic 或 agent。", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1)
-    if injection_defender not in {"off", "report", "block"}:
-        typer.secho("--injection-defender 只能是 off、report 或 block。", fg=typer.colors.RED, err=True)
+    if injection_defender not in INJECTION_DEFENDER_MODES:
+        typer.secho(
+            f"--injection-defender 只能是 {' / '.join(INJECTION_DEFENDER_MODES)}。",
+            fg=typer.colors.RED,
+            err=True,
+        )
         raise typer.Exit(code=1)
     try:
         result = asyncio.run(
