@@ -277,6 +277,20 @@ def test_template_keyword_aligned_quotes_for_confidentiality_ip_governing_law_an
     assert "交验" in acc_quote and "本表适用于" not in acc_quote
 
 
+def test_ip_clause_without_ownership_terms_is_missing_not_violated() -> None:
+    text = (
+        "数据合作合同\n"
+        "第1条 知识产权\n"
+        "任何产品或服务涉及第三方知识产权或商业秘密的，不得侵害；一方侵权的应承担赔偿责任。\n"
+    )
+    parsed = parse_contract_bytes(text.encode("utf-8"), "ip-incidental.txt", engine="builtin")
+    finding = next(f for f in review_contract(parsed, PB).findings if f.rule_id == "ip-ownership")
+    assert finding.verdict is Verdict.missing
+    assert finding.evidence == [] and finding.negative_evidence is not None
+    assert finding.negative_evidence.excluded
+    assert finding.coverage.candidate_count == len(finding.negative_evidence.excluded)
+
+
 def test_outcome_shape_has_unique_finding_per_rule_and_suggestions() -> None:
     parsed = parse_contract_file(SAMPLE)
     outcome = review_contract(parsed, PB)

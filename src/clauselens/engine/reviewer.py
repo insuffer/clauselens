@@ -774,8 +774,12 @@ def _check_ip_ownership(rule: Rule, parsed: ParsedContract) -> HandlerResult:
                     ),
                     candidates,
                 )
-    if ip_clauses:
-        clause = ip_clauses[0]
+    ownership_clauses = [
+        c for c in ip_clauses
+        if re.search(r"归|归属|所有|享有|保留|许可|转让|版权|权属", c.body_text)
+    ]
+    if ownership_clauses:
+        clause = ownership_clauses[0]
         quote = None
         for sentence in _sentences(clause.body_text):
             if not re.search(r"知识产权|著作权|版权|归属|许可|开发成果|交付成果", sentence):

@@ -14,10 +14,11 @@ evals/
 
 - `cases/` 与 `gold/` 按 `case_id` 一一对应；`clauselens eval` 会校验：split 一致、无重复、合同文件存在、gold 标签覆盖 Playbook 中除 `exclusions` 外的全部规则。
 - 当前 dev 用例：`synthetic-saas-subscription`（13 叶子条款）、`synthetic-software-development`（15）、`synthetic-vendor-purchase`（8）。`sourceType` 全部为 `synthetic`；报告的 `bySourceType` 会分开统计，当前 `real` 分组为空。
-- **Gold 标注约定（合成开发集）**：
-  - `violated`：合同存在相关条款但内容违反规则，或缺少规则要求的必备要素；
-  - `missing`：合同没有可支持该规则的约定（数值型规则没有可换算的约定值也记 `missing`）；
+- **Gold 标注约定（合成开发集 + 外部模板通用口径）**：
+  - `violated`：合同存在针对该事项的相关条款但内容违反规则，或缺少规则要求的必备要素（例如约定了逾期违约金但金额/比例留空、有保密义务但未约定期限、争议解决选项为未填写/未勾选空白）；
+  - `missing`：合同没有可支持该规则的约定——完全没有针对该事项的约定（仅无关提及、定义或纯勾选模板选项不算相关约定）；数值型规则没有可换算的约定值也记 `missing`；
   - `ok`：满足规则（禁止性规则为未发现反例，必须带负向证据）；
+  - 模板中 `□` 选项未勾选（或无 `√/☑` 标记）不视为已约定；`□` 选项行的存在本身不构成“同时约定仲裁与诉讼”；
   - 无法裁决的条目写入 `exclusions: [{rule_id, reason}]`，对应 `(合同, 规则)` 不进任何分母，但 `excludedItems` 会在 `metrics.json` 中报告。当前 dev 集无排除项。
   - 这些标签由项目按 Playbook 定义编写，**不是独立法律标注，也不是 holdout**。
 

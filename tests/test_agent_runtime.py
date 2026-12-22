@@ -943,6 +943,17 @@ async def test_duplicate_handles_are_rejected_and_finding_schema_forbids_duplica
         Finding.model_validate(data)
 
 
+def test_rule_instructions_include_uniform_verdict_policy() -> None:
+    from clauselens.runtime.prompts import render_rule_instructions
+
+    rule = next(r for r in PB.rules if r.id == "late-payment-interest")
+    instructions = render_rule_instructions(rule, "CANARY")
+    assert "## 判定口径（统一避免歧义）" in instructions
+    assert "violated：合同中存在针对本规则事项的条款" in instructions
+    assert "missing：合同中完全没有针对本规则事项的约定" in instructions
+    assert "禁止性规则只写 violated" in instructions
+
+
 @pytest.mark.asyncio
 async def test_manual_only_rule_is_finalized_without_model_call() -> None:
     parsed = parse_contract_file(SAMPLE)
