@@ -59,7 +59,7 @@
 
 | 合同 | missing / ok / violated（修复前 → 修复后） | 关键变化 |
 | --- | --- | --- |
-| `nds-data-development-2025.docx` | 5 / 2 / 3 → **5 / 3 / 2** | 保密期限识别“直至信息公开” → ok；`ip-ownership` 引文改为第9条知识产权句，不再是表格勾选行 |
+| `nds-data-development-2025.docx` | 5 / 2 / 3 → **6 / 3 / 1** | 保密期限识别“直至信息公开” → ok；仅有非侵权/商业秘密提及、无归属或实施许可约定 → `ip-ownership` **missing**（附负向证据）；引文对齐第9条知识产权句，不再是表格勾选行 |
 | `aqsiq-equipment-supervision-2010.docx` | 7 / 2 / 1 → **4 / 3 / 3** | 适用法律第2条 → ok；`ip-ownership` 发现第17条版权归监理人 → violated；保密引文对齐第27条；争议解决指向空白《专用条件》 → violated（claim/quote 对齐） |
 | `jilin-house-lease.docx` | 4 / 4 / 2 → **5 / 2 / 3** | 付款期限不再把“每逾期一日”读成 1 日 → missing；空白逾期违约金 → violated；验收引文改为交验/交付条款 |
 | `jingjinji-commission-2024.docx` | 6 / 2 / 2 → **6 / 2 / 2** | 双方均可随时解除 → `unilateral-termination` ok；空白逾期违约金 → violated；争议解决未勾选模板 → violated（不再误引说明文字） |
@@ -74,15 +74,26 @@
 - **引文关键词对齐**：保密条款先筛 `保密|商业秘密|机密` 并优先取含“商业秘密/保密义务”的条款和句子（设备监理引文从错位的第14条改为第27条）；知识产权条款过滤纯 `□` 勾选行并支持“版权归监理人、委托人仅有权使用”表述；验收条款优先正文中的验收/交验/检验句，避开附件表格使用说明；争议解决引文包含“争议/解决方式/第 种方式/专用条件”等关键词。
 - **误匹配修正**：付款期限跳过“每逾期一日…支付违约金”等违约罚则；`unilateral-termination` 识别“甲方或者乙方”“双方”“任何一方”等对等解除表述；`governing-law` 支持“适用的法律是指中华人民共和国的法律”（`的` 字间隔）并在候选词中补充“适用的法律”。
 
-### 3.2 仍未解决 / 需要政策与 gold 决定的分歧
+### 3.2 统一裁决口径（解决 missing / violated / ok 歧义）
 
-确定性引擎与 Agent 在以下三处仍有 verdict 分歧（修复后无 gold，不能判定谁“准确”）：
+原先 3 处分歧来自**没有写明“有条款但不满足/留空”算 violated 还是 missing、空白金额算不算 ok**，不是数据能自动回答的。现在统一为以下项目口径并同时落到三处：
 
-| 合同 | 规则 | 确定性 | Agent | 说明 |
+- **`violated`**：合同中存在针对该事项的条款，但内容不符合要求，或缺少规则要求的必备要素（期限、金额/比例、机构名称留空或仍是空白模板占位符）。
+- **`missing`**：合同中完全没有针对该事项的约定；仅无关提及、定义、纯勾选模板选项或泛泛声明（如仅“不得侵害知识产权”）不构成相关约定。
+- **`ok`**：条款满足检查内容并附支持引文；数值边界规则最终 verdict 仍由运行时按 numeric 计算。
+- 禁止性规则只写 `violated` / `ok`，不写 `missing`。
+
+落地位置：`evals/README.md` 的 Gold 标注约定、`runtime/prompts.py` 每条规则 instructions 的「判定口径（统一避免歧义）」段（Agent 真实复跑见 §4）、`engine/reviewer.py` 的 `ip-ownership`（无归属/许可约定 → `missing`，其余模板感知见 §3.1）。
+
+按该口径回看 3 处原分歧：
+
+| 合同 | 规则 | 合同事实 | 统一口径下的 verdict | 说明 |
 | --- | --- | --- | --- | --- |
-| `aqsiq-equipment-supervision-2010` | `confidentiality-term` | violated（有保密义务但无期限，引文第27条） | missing | 规则语义：有保密条款但缺期限算 violated 还是 missing，需在 Playbook/gold 明确 |
-| `nds-data-development-2025` | `ip-ownership` | violated（有知识产权条款但未约定归甲方） | missing | 同上：存在相关条款但无归属安排的类型约定 |
-| `jilin-house-lease` | `late-payment-interest` | violated（有逾期违约金公式但金额/倍数为空） | ok（提示签署前填实） | 空白公式是否视为“已约定计算方式”，需政策决定 |
+| `aqsiq-equipment-supervision-2010` | `confidentiality-term` | 第27条有保密义务但无期限 | **violated** | 有相关条款但缺必备要素；确定性引擎已是 violated，Agent 首轮判 missing，更新 instructions 后的复跑（`runs/external-aqsiq-agent-002`）判 violated，已对齐 |
+| `nds-data-development-2025` | `ip-ownership` | 第9条仅不侵权/商业秘密提及，无归属/许可约定 | **missing** | 不是“有权属条款但写错”，而是完全没有归属约定；确定性已由 violated 改为 missing（附负向证据），与 Agent 首轮一致（无需复跑） |
+| `jilin-house-lease` | `late-payment-interest` | 第十二条有按日/倍数公式但金额与倍数为空 | **violated** | 有相关条款但缺少必备金额/比例；确定性与统一口径一致，Agent 首轮判 ok，更新 instructions 后的复跑（`runs/external-jilin-agent-002`）判 violated，已对齐 |
+
+> 该口径解决的是**判定类型歧义**（3/3 已对齐，见 §4 复跑验证）；它不替代独立人工 gold，不能据此给出“准确率”。
 
 ## 4. 真实模型 Agent 测试（OpenCode Go `deepseek-v4.1-flash`）
 
@@ -96,23 +107,38 @@
 
 > `nds` 与 `aqsiq` 并行执行（墙钟约 4.2 分钟），`jilin` 单独执行（151.3s）；均无 Critic（默认关闭）。总计 160 次模型请求、212 次工具尝试、897,848 输入 / 53,017 输出 tokens。
 
+**按统一口径复跑（更新 instructions 后，2 份；`--mode agent --save-messages`）**：
+
+| 合同 | Verdict（missing / ok / violated） | 模型请求 | 工具尝试/成功 | 重试反馈 | 输入/输出 tokens | 耗时 | 未核验引文 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `aqsiq-equipment-supervision-2010.docx`（`runs/external-aqsiq-agent-002`） | 4 / 2 / 4 | 61 | 87 / 85 | 2 | 370,984 / 25,647 | 353.7s | 0 |
+| `jilin-house-lease.docx`（`runs/external-jilin-agent-002`，auto→builtin 21 条） | 5 / 2 / 3 | 46 | 65 / 65 | 0 | 248,050 / 16,181 | 187.8s | 0 |
+
+- **`aqsiq` 复跑验证**：`confidentiality-term` 由首轮 `missing` 变为 **`violated`**（与口径、确定性一致）；但 `no-full-prepayment` 由首轮 `ok` 变为 `violated`，claim 称“第10条无条件要求委托人预付**全部**监理费用”，实际引文是“委托人应当预付监理人监理费用并按《协议书》附件 B 的约定支付。”——原文没有“全部/全额/100%”，确定性按禁止性规则判 `ok`。这是模型对“预付”的过度解读或运行波动，不是口径歧义；无 gold 不能断言谁对，记为 1 处新分歧（aqsiq 9/10 一致）。
+- **`jilin` 复跑验证**：`late-payment-interest` 由首轮 `ok` 变为 **`violated`**（有公式但金额/倍数为空，与口径、确定性一致），10/10 规则全部与确定性一致；`acceptance-standard` 引文 2 条、`dispute-resolution` 引文 3 条，证据核验 0 未核验。
+- **`nds`**：首轮即判 `ip-ownership=missing`，在确定性改为 missing 后 **10/10** 一致，无需复跑。
+- **复跑结果汇总**：3 处原口径分歧 **3/3 已对齐**；最新运行一致性（无 gold，仅分歧观察）`nds` **10/10**、`aqsiq-002` **9/10**、`jilin-002` **10/10**（合计 29/30）；2 次复跑合计 107 次请求、152 次工具尝试、619,034 输入 / 41,828 输出 tokens，均 10/10 规则闭合、`exitCode=0`、0 未核验引文。
+- 工件：`runs/external-{nds,aqsiq,jilin}-agent-001/` 与 `runs/external-{aqsiq,jilin}-agent-002/`（含 `run_meta.json` / `findings.json` / `messages.json` / `spans.json` / `report.html`，`runs/` gitignore）。
+
+**首轮（口径更新前）各合同要点**（工件 `runs/external-{nds,aqsiq,jilin}-agent-001/`，`runs/` gitignore）：
+
 - **`nds-data-development-2025`**：`confidentiality-term=ok`（第 10 条引用“无论本合同是否成立…直至相关信息经合法渠道成为公开信息”）；`ip-ownership=missing`（第9条仅不侵权义务，无归属约定）；`dispute-resolution=violated`（第十三条选项/机构空白）；`acceptance-standard=missing`、`governing-law=missing`、`payment-term-max-60d=missing`、`late-payment-interest=missing`、`liability-cap-min=missing`、`unilateral-termination=ok`、`no-full-prepayment=ok`。
 - **`aqsiq-equipment-supervision-2010`**：`governing-law=ok`（第二条“本合同适用的法律是指中华人民共和国的法律、行政法规”）；`ip-ownership=violated`（第十七条“监理人对于由其编制的所有文件拥有版权，委托人仅有权为本项目使用”）；`confidentiality-term=missing`（第二十七条有保密义务、无期限，专用条件空白）；`dispute-resolution=violated`（第四十五条指向空白专用条件）；`liability-cap-min=missing`；`payment-term-max-60d=missing`、`late-payment-interest=missing`、`acceptance-standard=missing`、`unilateral-termination=ok`、`no-full-prepayment=ok`。
 - **`jilin-house-lease`**：`payment-term-max-60d=missing`（第五条租金支付时间等空白）；`late-payment-interest=ok`（第十二条有按日/按租金倍数计付公式，但金额与倍数空白，claim 提示签署前填实）；`acceptance-standard=violated`（仅交验签字视为交付，无客观指标/默认验收期限）；`dispute-resolution=violated`（第十六条选择栏空白，仲裁机构未填且并列两种方式）；`confidentiality-term/ip-ownership/governing-law/liability-cap-min=missing`；`unilateral-termination=ok`、`no-full-prepayment=ok`。
-- **修复后 确定性 vs Agent 一致性（无 gold，仅观察分歧）**：`nds` **9/10**、`aqsiq` **9/10**、`jilin` **9/10**（修复前分别为 8/10、6/10、9/10）；仅剩上表 3 处分歧。三合同请求 47–58 次/份（全局上限 80），单规则最长 55.7s（规则墙钟上限 90s）。
-- 工件：`runs/external-nds-agent-001/`、`runs/external-aqsiq-agent-001/`、`runs/external-jilin-agent-001/`（含 `run_meta.json` / `findings.json` / `messages.json` / `spans.json` / `report.html`，`runs/` gitignore）。
+- 首轮请求 47–58 次/份（全局上限 80），单规则最长 55.7s（规则墙钟上限 90s）；首轮与修复后确定性的差异即 §3.2 表中原 3 处分歧。
 
 ## 5. 本轮修复/新增
 
 - `document/parser.py`：中文序号顶级标题分条；`auto` 对 Docling 单叶折叠回退 builtin；`auto` 扫描 PDF 快速预检；`ClauseNode.body_text` 保留与标题同行的正文。
-- `engine/reviewer.py`：模板感知 helpers（`_has_blank_amount`、`_has_blank_dispute_slot`、`_strip_unchecked_option_lines`）、各 handler 的空白/勾选/关键词引文对齐修复，以及候选词扩充（`版权`、`适用的法律`）。
+- `engine/reviewer.py`：模板感知 helpers（`_has_blank_amount`、`_has_blank_dispute_slot`、`_strip_unchecked_option_lines`）、各 handler 的空白/勾选/关键词引文对齐修复、候选词扩充（`版权`、`适用的法律`）、`ip-ownership` 无归属/许可约定改判 `missing`。
+- `runtime/prompts.py`：单规则 instructions 增加「判定口径（统一避免歧义）」；`evals/README.md` Gold 标注约定同步明确空白/未勾选/无关提及的归类和模板 `□` 规则。
 - `scripts/fetch_external_contracts.py`：外部官方合同抓取脚本（pinned commit、manifest、本地忽略目录）。
-- 测试：`tests/test_document.py`（+2）、`tests/test_docling_adapter.py`（+2）、`tests/test_engine.py`（+3）；全套 **132 passed, 1 skipped**；deterministic dev eval 保持 29/30、P 92.9% / R 100% / F1 96.3% 不变。
+- 测试：`tests/test_document.py`（+2）、`tests/test_docling_adapter.py`（+2）、`tests/test_engine.py`（+4）、`tests/test_agent_runtime.py`（+1 判定口径提示词）；全套 **134 passed, 1 skipped**；deterministic dev eval 保持 29/30、P 92.9% / R 100% / F1 96.3% 不变。
 - 未改动 `evals/` 的 gold 或已发布评测数字；外部原始文件/运行结果不入库。
 
 ## 6. 待办/边界
 
-- **没有独立 gold、没有真实已填写合同**：以上是未填写的官方模板；不能给出准确率、P/R/F1 或“Agent 更准”的结论。要得到准确率需要：① 找公开的已签署合同（如政府采购合同公告附件）或脱敏履约合同；② 由独立标注者按统一指南标注 10 条规则（建议先 3–6 份 / 30–60 项），冻结为外部 holdout 后再跑 `clauselens eval`。
-- **需政策决定的语义分歧**：上表 3 处分歧（有保密义务无期限=violated/missing；有 IP 条款无归属=violated/missing；空白违约金公式=violated/ok）应在 Playbook 与 gold 约定层面统一，而不是继续堆启发式。
-- **解析边界**：显式 `--parser docling` 对折叠合同仍保留单叶（`auto` 才回退）；DOCX 表格单元格文本部分丢失；扫描 PDF 无 OCR（直接拒绝，但不再慢等 Docling）。
-- **Agent 样本**：3 份合同、单模型、单次运行；`aqsiq` 有 1 次 `ModelRetry`；Go 无 `genai-prices`，成本以请求/token 计。
+- **独立 gold 与已填写真实合同仍缺**：判定类型歧义已通过统一口径解决，但准确率/P/R/F1 仍需要真实已填写合同（如政府采购合同公告附件）或脱敏履约合同，并由独立标注者按 `evals/README.md` 口径标注 3–6 份 / 30–60 项后冻结为外部 holdout；不能拿项目自标注冒充独立 gold。
+- **解析边界**：显式 `--parser docling` 对折叠合同仍保留单叶（`auto` 才回退）；DOCX 表格单元格文本部分丢失；扫描 PDF 无 OCR（直接拒绝，现已快速拒绝不再慢等 Docling）。
+- **Agent 样本**：3 份官方模板（另有按统一口径的 2 份复跑，见 §4）、单模型、单次/双次运行；`aqsiq` 首轮有 1 次 `ModelRetry`；Go 无 `genai-prices`，成本以请求/token 计。
+- **确定性启发式边界**：模板感知基于规则/正则，不是通用法律推理；更多样式的空白写法、跨行占位、实际勾选符号（如手写 √）仍需用新数据回归。

@@ -329,7 +329,7 @@ $env:PYTHONPATH = "src;."
 │  ├─ src/styles/                   # 设计令牌与页面样式
 │  └─ dist/                         # 生产构建产物（由 FastAPI 托管）
 ├─ schemas/                         # 导出的 7 份 JSON Schema
-├─ tests/                           # 132 个离线测试 + 1 个可选 live Docling PDF 测试（契约、文档/Docling、引擎、Agent 运行时、可观测性、评测、消融、Critic/安全、API、CLI/replay、IO 守卫）
+├─ tests/                           # 134 个离线测试 + 1 个可选 live Docling PDF 测试（契约、文档/Docling、引擎、Agent 运行时、可观测性、评测、消融、Critic/安全、API、CLI/replay、IO 守卫）
 ├─ configs/prompts/b0_long_context.md # B0 长上下文基线可信 instructions
 ├─ docs/ABLATION.md                 # B0/B1/B2a/B2 真实模型消融结果、CI 重叠与 Critic 去留
 ├─ docs/INJECTION_LIVE.md           # 真实模型子集注入实验：defender 命中率、block 消融、Tier-2 语义检测
@@ -371,7 +371,7 @@ $env:PYTHONPATH = "src;."
 powershell -ExecutionPolicy Bypass -File scripts\verify.ps1
 # 等价于：
 $env:PYTHONPATH = "src"
-.venv\Scripts\python.exe -m pytest -q      # 132 passed, 1 skipped（live PDF 可选）
+.venv\Scripts\python.exe -m pytest -q      # 134 passed, 1 skipped（live PDF 可选）
 cd web; npm run build                      # tsc --noEmit + vite build
 ```
 
@@ -382,9 +382,9 @@ cd web; npm run build                      # tsc --noEmit + vite build
 - **契约**（`tests/test_contracts.py`）：`missing` / `prohibition-ok` / 缺失型 `violated` 的负向证据强制约束、Runtime reasonCode 防伪造、数值换算与 verdict 由代码计算、claim 长度、句柄模式、Playbook 校验、JSON Schema 导出。
 - **文档层**（`tests/test_document.py`）：TXT / DOCX / 文本型 PDF 解析、覆盖率平铺不变量、扫描 PDF 拒绝、加密 PDF 拒绝、空文档 / 不支持格式拒绝、全角归一化；无“第X条”时按“一、二、三、…”顶级标题分条（有第X条时正文“一、”枚举不拆条）；`ClauseNode.body_text` 在标题与正文同一行时保留正文首行（快速内置解析器路径）。
 - **Docling 适配器**（`tests/test_docling_adapter.py`）：fake `DoclingDocument` 映射（中文标题正则修正、英文 Article、表格行展开、列表 group、furniture 剥离、orphan 段落保全、BOTTOMLEFT/TOPLEFT bbox 归一化、`offsetMap`、DOCX 不伪造页码、覆盖不变量）；扫描/空/非法 Docling 文档拒绝；`auto/docling/builtin` 调度、Docling 失败回退 warning 与显式错误码；`auto` 在 Docling 只产出单叶且 builtin 可拆出多条款时回退 builtin（显式 `docling` 不改变）；`auto` 扫描 PDF 快速预检（不调用 Docling 直接 `scanned_pdf`）且文本 PDF 仍走 Docling；真实 Docling DOCX round-trip（安装 optional extra 时运行）与 opt-in live PDF 测试。
-- **引擎**（`tests/test_engine.py`）：示例合同 10 条规则全部闭合、证据偏移与 canonicalText 一致、prohibition-ok 全量扫描负向证据、缺失路径、数值换算（月→天）、风险计数与建议；模板感知（空白逾期金额/比例不再判 ok、未勾选 `□` 争议选项不算冲突、双方对等解除不算甲方单方、“每逾期一日”罚则不当付款期限、保密/知识产权/验收/适用法律引文关键词对齐）。
+- **引擎**（`tests/test_engine.py`）：示例合同 10 条规则全部闭合、证据偏移与 canonicalText 一致、prohibition-ok 全量扫描负向证据、缺失路径、数值换算（月→天）、风险计数与建议；模板感知（空白逾期金额/比例不再判 ok、未勾选 `□` 争议选项不算冲突、双方对等解除不算甲方单方、“每逾期一日”罚则不当付款期限、保密/知识产权/验收/适用法律引文关键词对齐）；仅有非侵权知识产权提及而无权属/许可约定时 `ip-ownership` 判 `missing`（附负向证据），不误判 `violated`。
 - **API**（`tests/test_api.py`）：认证、演示数据、建议采纳、上传与粘贴审查、扫描件拒绝、报告/合同下载、规则启停、设置、通知、搜索。
-- **Agent 运行时**（`tests/test_agent_runtime.py`，24 项）：
+- **Agent 运行时**（`tests/test_agent_runtime.py`，25 项）：
   - `scripted_sample_agent_model()` 通过真实 Pydantic AI 单规则 Agent 关闭全部 10 条规则，结论与确定性引擎一致；Agent 只看到 5 个白名单工具；
   - 引文首次未命中 → `ModelRetry` → 重试成功；`ToolRetriesExceeded` → `needs_human(verifier_rejected)`；
   - 工具尝试预算、重试反馈预算、请求预算、全局账本与墙钟超时 → `needs_human(budget_exhausted)` + `exitCode=3`；模型只输出 `RuleAck` 不写 finding → Runtime 补齐 `needs_human(insufficient_evidence)`；
@@ -420,7 +420,7 @@ cd web; npm run build                      # tsc --noEmit + vite build
 5. **暂未覆盖的 DESIGN 里程碑**
    - 真实模型**全量**注入配对实验（60+ 变体 × 多模式；已完成 2 base、8 个 base×模板组合 × 4 模式的子集，共 44 次合同运行，见 [`docs/INJECTION_LIVE.md`](./docs/INJECTION_LIVE.md)）与 `block-tier2` 真实模型消融、`footer`/PDF 隐藏文字真实模型变体；
    - 跨页表格单元格级证据、DOCX 重建块视图高亮、`toc` 专项处理；
-   - B0 / B1 / B2a / B2 真实消融已完成（dev 3 合成合同，见 [`docs/ABLATION.md`](./docs/ABLATION.md)）；已用 9 份 SAMR 官方合同示范文本做外部解析/确定性/Agent 测试（[`docs/EXTERNAL_DATA_TEST.md`](./docs/EXTERNAL_DATA_TEST.md)）：修复中文序号标题解析、Docling 单叶折叠回退、`body_text` 同行标题正文截断、扫描 PDF 的 auto 快速预检（164.9s/14.7s → 0.36s/0.02s）与确定性模板感知（空白金额/比例、未勾选框、对等解除、引文关键词对齐），Agent 真实运行 3 份合同；仍缺真实已填写合同、独立人工 gold、holdout 最终评测（M4 / M6）与 3 处语义政策约定；
+   - B0 / B1 / B2a / B2 真实消融已完成（dev 3 合成合同，见 [`docs/ABLATION.md`](./docs/ABLATION.md)）；已用 9 份 SAMR 官方合同示范文本做外部解析/确定性/Agent 测试（[`docs/EXTERNAL_DATA_TEST.md`](./docs/EXTERNAL_DATA_TEST.md)）：修复中文序号标题解析、Docling 单叶折叠回退、`body_text` 同行标题正文截断、扫描 PDF 的 auto 快速预检（164.9s/14.7s → 0.36s/0.02s）与确定性模板感知（空白金额/比例、未勾选框、对等解除、引文关键词对齐），并统一 `violated/missing/ok` 判定口径（写入 Agent instructions 与 Gold 约定）；Agent 真实运行 3 份合同；仍缺真实已填写合同、独立人工 gold 与 holdout 最终评测（M4 / M6）；
    - 报告中的原文页图 bbox 高亮层（当前报告包含条款原文、证据句柄、偏移与页码文本）；真实模型 `pass^3`、多模型对比与成本/额度统计。
 6. **评测（M4）**  
    已接入 `pydantic-evals` 并有完整 dev 结果目录（`evals/results/`）：dev 集为 3 份合成合同 / 30 个评分项（`synthetic` only，无 `real` 分组），gold 由项目按 Playbook 规则编写，**没有独立人工标注、真实合同、CUAD 抽取层或 holdout**；合同级 cluster bootstrap 的合同数 n=3，CI 只用于管线自检。三项结果：
