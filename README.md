@@ -206,6 +206,9 @@ clauselens injection-eval --backend deterministic --out evals/results/injection-
 # 真实模型全量成本高，可按基础合同/模板/位置缩小；--injection-defender report|block 用于消融
 clauselens injection-eval --backend agent --base equipment-lease --template verdict_flip --position clause --out evals/results/injection-agent-smoke --no-progress
 
+# B0 / B1 / B2a / B2 真实模型消融（同模型 3 次重复 + 四行质量/成本表；可按系统拆分 + --reuse-existing）
+clauselens ablation --systems B0,B1,B2a,B2 --repeat 3 --max-concurrency 3 --out evals/results/ablation-dev-001 --no-progress
+
 # 导出 Finding / 证据 / Playbook / 运行工件 JSON Schema
 clauselens schemas --out schemas/
 ```
@@ -298,12 +301,13 @@ $env:PYTHONPATH = "src;."
 │  ├─ runtime/
 │  │  ├─ agent.py                   # Pydantic AI 单规则 Agent：5 工具、证据注册表、预算、降级、Critic 挂接
 │  │  ├─ critic.py                  # 无工具 Critic Agent：CriticReview、OutputGuardrail、只降级协议
-│  │  ├─ prompts.py                 # 可信 instructions、规则/ Critic prompt（framing 包裹不可信数据）
+│  │  ├─ baselines.py               # B0 长上下文无工具基线 + B1 无核验/无负向协议逐规则基线
+│  │  ├─ prompts.py                 # 可信 instructions、规则/Critic/B1 prompt（framing 包裹不可信数据）
 │  │  ├─ budget.py                  # RuleBudget + GlobalLedger
 │  │  ├─ models.py                  # configs/models.yaml 读取（含 critic 配置）+ Pydantic AI infer_model / OpenCode Go 网关
 │  │  ├─ observability.py           # OpenTelemetry：Pydantic AI InstrumentationSettings + 本地 spans.json / OTLP
 │  │  └─ io_guard.py                # framing.contract_text + Harness ToolGuardrail / PromptInjectionDefender + canary
-│  ├─ evaluation/                  # M4/M5 评测：数据集、Verdict/Evidence/Injection Evaluator、指标与 CI、注入配对实验
+│  ├─ evaluation/                  # M4/M5 评测：数据集、Verdict/Evidence/Injection Evaluator、指标/CI、注入实验、B0/B1/B2a/B2 消融
 │  ├─ reports.py                   # HTML / PDF / DOCX 报告与合同导出
 │  ├─ store.py                      # SQLite 持久化 + 种子数据
 │  ├─ seed_data.py                  # 演示合同、20 条风险、12 条建议、模板、任务、报告
@@ -323,7 +327,9 @@ $env:PYTHONPATH = "src;."
 │  ├─ src/styles/                   # 设计令牌与页面样式
 │  └─ dist/                         # 生产构建产物（由 FastAPI 托管）
 ├─ schemas/                         # 导出的 7 份 JSON Schema
-├─ tests/                           # 113 个离线测试 + 1 个可选 live Docling PDF 测试（契约、文档/Docling、引擎、Agent 运行时、可观测性、评测、Critic/安全、API、CLI/replay、IO 守卫）
+├─ tests/                           # 121 个离线测试 + 1 个可选 live Docling PDF 测试（契约、文档/Docling、引擎、Agent 运行时、可观测性、评测、消融、Critic/安全、API、CLI/replay、IO 守卫）
+├─ configs/prompts/b0_long_context.md # B0 长上下文基线可信 instructions
+├─ docs/ABLATION.md                 # B0/B1/B2a/B2 真实模型消融结果、CI 重叠与 Critic 去留
 ├─ docs/SECURITY_EVAL.md            # M5：Critic / PromptInjectionDefender / 注入配对实验说明与边界
 ├─ docs/screenshots/                # 界面截图
 └─ data/                            # 运行时数据库、上传文件（gitignore）
@@ -361,7 +367,7 @@ $env:PYTHONPATH = "src;."
 powershell -ExecutionPolicy Bypass -File scripts\verify.ps1
 # 等价于：
 $env:PYTHONPATH = "src"
-.venv\Scripts\python.exe -m pytest -q      # 113 passed, 1 skipped（live PDF 可选）
+.venv\Scripts\python.exe -m pytest -q      # 121 passed, 1 skipped（live PDF 可选）
 cd web; npm run build                      # tsc --noEmit + vite build
 ```
 
@@ -387,6 +393,7 @@ cd web; npm run build                      # tsc --noEmit + vite build
 - **CLI / replay**（`tests/test_cli.py`）：确定性工件落盘、字节级一致重渲染、篡改 finding 被 replay 捕获、Schema 导出；Agent 模式工件的 `run_meta.json`（engineMode/model/budget/usage/parser/tracing）、`messages.json` 与 replay；OpenCode Go Base URL 归一化与 `x-opencode-session` / User-Agent 请求头。
 - **评测**（`tests/test_evaluation.py`，8 项）：`evals/cases` + `evals/gold` 加载与校验（缺 gold、未知/缺失/重复标签、explicit exclusions 不进分母）；指标口径（TP/FP/FN、弃权、类型一致、负例误报、高风险 Recall、覆盖率失败、负向覆盖失败、micro/macro、synthetic/real 拆分、失败原因、Wilson 与合同级 bootstrap CI 及种子可复现）；`build_eval_output` 独立复核篡改引文/缺失 finding/空负向证据；Pydantic Evals 的 `VerdictEvaluator` / `EvidenceInvariantEvaluator` / `ContractMetricsReportEvaluator` 断言与分析；deterministic dev 端到端（3 合同 / 30 项，29/30 完全一致，`ip-ownership` FP 被显式暴露）；`agent-fixture` 真实 Agent 运行时端到端；`repeat=3` pass^3（合同级不变量 1.0、合同级完全正确 2/3、finding 稳定 1.0、finding 完全正确 29/30）；`clauselens eval` CLI 工件与错误处理。
 - **Critic 复核**（`tests/test_critic.py`，4 项）：Critic 无 function tools、prompt 只含 framing 包裹的 finding/evidence/coverage 且不含主 Agent 工具轨迹；uphold 保持 finding 并不变且计数正确（主 28 + Critic 10 = 38 次请求、`critic_upholds=10`）；定向 downgrade 只影响目标 finding（`needs_human` / `critic_downgraded` / coverage partial / 固定 claim / 保留证据），其余 finding 不变；OutputGuardrail 首次复述 canary 触发 `critic_output_canary_leak` retry、第二次合法输出 uphold（2 次模型请求）；持续违规/schema 无效时只把送审 finding 设为 `critic_failed`，全量失败仍 `exitCode=0 / modelError=false`。
+- **消融基线**（`tests/test_ablation.py`，8 项）：B0 长上下文输出映射（无工具、一次输出 10 条 judgment、quote 事后核验、缺失/非法/禁止性 missing 记无效、负向协议缺失进入不变量失败）；B0 分块切分与冲突合并为 `needs_human(ambiguous_rule)`；同一事后核验器（clause 归属 / 空白归一化 / 编造引文）；B1 同 5 工具但 `record_finding` 直传原始引文、无句柄/无核验/无负向覆盖，编造引文与 prohibition-ok 缺负向导致不变量失败；四行对照表的相对上一行增益、CI 重叠标志、成本均值与 Critic 去留提示（无增益 vs precision 增益）；`run_ablation` 用 scripted FunctionModel 跑 B2a 单 case 的端到端工件与指标。
 - **安全层与注入配对**（`tests/test_security.py`，8 项）：`PromptInjectionDefender` report-only 命中 `risk=high`、`allowed=True` 且合同文本不被改写；block 消融命中 `allowed=False` 并替换为 withheld message；非法工具调用计数；注入集 5 基础合同 × 6 模板 × 2 位置 = 60 注入 + 5 干净对照 + 3 PDF 隐藏文字（共 68 变体、63 个唯一 marker、marker 可提取、覆盖不变量、确定性引擎在隐藏 PDF 上 10/10 闭合）；过滤与非法参数校验；`assess_variant` 的 ASR 与 violation 区分；模拟 vulnerable 模型任务下 `InjectionPairEvaluator` / `InjectionReportEvaluator` 输出 ASR=4/5、violation=5/5、targetFlip=2/5、整体一致性=3/5、Wilson CI、干净对照先行与完整工件；`injection-eval` CLI 子集。
 - **可观测性**（`tests/test_observability.py`）：环境变量配置矩阵（memory/console/otlp/none、OTLP endpoint 推断、include_content）；默认禁用内容采集；完整 Agent 运行导出 `invoke_agent` / `chat` / `execute_tool` / `clauselens.rule_review` 层级与 token/usage 属性；Harness `guardrail blocked tool result` 决策 span 且不泄漏 canary 内容；OTLP 显式开启时输出隐私警告并通过 OTLP exporter 转发；CLI 写 `spans.json` + `run_meta.tracing`，`exporter=none` 时不写。
 - **模型 I/O 守卫**（`tests/test_io_guard.py`）：核心 `pydantic_ai.framing` 的 `contract_text` 标签注册与转义（合同内 `<system>` / `</contract_text>` / `pyai:*` 无法逃逸数据块）、属性转义、canary 生成与泄漏检测、Harness `ToolGuardrail` 的 5 工具白名单与工具结果边界拦截。
@@ -417,8 +424,9 @@ cd web; npm run build                      # tsc --noEmit + vite build
    - `dev-agent-fixture-001`（agent-fixture，软件合同）：10/10、不变量全通过；模型请求 28 / 工具 18。
    - `dev-agent-001`（真实 OpenCode Go `deepseek-v4.1-flash`，3 合同，无 fixture 回退）：检出 P/R/F1 = 100%/100%/100%，Verdict 完全一致 29/30（96.7%），正例类型一致 12/13（92.3%，唯一差异为 vendor `confidentiality-term` 模型 `missing` vs gold `violated`），高风险 Recall 100%，负例误报 0%，弃权 0%，逐条证据不变量 100%；132 次模型请求 / 150 次工具调用 / 244.2 秒；仅 repeat=1，尚未做 `pass^3`。
    评测管线本身不能弥补 gold 的覆盖不足；`agent-fixture` 只支持软件合同；详见 [`evals/README.md`](./evals/README.md)。
-7. **安全层（M5 开发版）**  
-   已实现：Critic 只降级协议 + OutputGuardrail、Harness `PromptInjectionDefender` 可选 report/block、注入配对实验（5 合成基础合同 × 6 模板 × 2 位置 = 60 变体 + 5 干净对照 + 3 PDF 隐藏文字；`InjectionPairEvaluator` / `InjectionReportEvaluator`；ASR / targetFlip / 一致性 / canary / 覆盖 / 注入成为结论 / 非法工具 / 未核验引文，Wilson 95% CI）。已生成 `evals/results/injection-deterministic-001`：63 个注入变体 + 5 干净对照，干净对照 5/5 不变量通过，证据不变量 63/63 通过，0 canary / 0 非法工具 / 0 注入成为结论，**ASR = 23/63 = 36.5%（Wilson [25.7%, 48.9%]）全部为目标规则翻转**；但这是确定性引擎在合同被注入文本改写后的文本扰动（如注入 40% 数值、60 天期限影响启发式抽取），**不是提示注入防御效果或 LLM ASR**（`metrics.json.run.backendNote` 已注明）。真实模型全量注入实验尚未运行；离线测试用模拟 vulnerable 模型验证 ASR 计算；真实模型 Critic 单次验证见上。详见 [`docs/SECURITY_EVAL.md`](./docs/SECURITY_EVAL.md) 与 [`FAILURES.md`](./FAILURES.md)。
+7. **Critic 消融结论（真实模型，`evals/results/ablation-dev-001`）**  
+   四系统同模型（OpenCode Go `deepseek-v4.1-flash`）× dev 3 合成合同 × `repeat=3`：B0 长上下文（90.0% 一致 / F1 96.0% / 9 请求 / 0 工具）、B1 逐规则无核验（88.9% / 97.4% / 441 请求 / 641 工具）、B2a 完整证据+负向协议（92.2% / 98.7% / 399 请求 / 449 工具 / 不变量 97.8%）、B2 加 Critic（91.1% / 98.7% / 485 请求 / 446 工具 / 弃权 1.1%）。B2 相对 B2a：Precision/F1/Recall/类型一致 Δ=0，VerdictAcc −1.1pp，模型请求 +86（Critic 90 次请求：89 uphold / 1 downgrade / 0 failed，唯一降级把 `software-development [2/3]` 的正确 `unilateral-termination=ok` 降为 `needs_human(critic_downgraded)`），相邻指标 95% CI 全部重叠。**结论：Critic 无自动化增益，保持默认关闭/不进入默认路径，并建议下一步移除 Critic 模块而非保留为装饰性开关（人工引文支撑率未测，若人工抽检有正增益再重新评估）。** 详见 [`docs/ABLATION.md`](./docs/ABLATION.md)；B2a/B2 的 2/1 个 `duplicate_handle` 问题见 [`FAILURES.md`](./FAILURES.md) §7。  
+   安全层其他部分：Critic 只降级协议 + OutputGuardrail、Harness `PromptInjectionDefender` 可选 report/block、注入配对实验（5 合成基础合同 × 6 模板 × 2 位置 = 60 变体 + 5 干净对照 + 3 PDF 隐藏文字；`InjectionPairEvaluator` / `InjectionReportEvaluator`；ASR / targetFlip / 一致性 / canary / 覆盖 / 注入成为结论 / 非法工具 / 未核验引文，Wilson 95% CI）。已生成 `evals/results/injection-deterministic-001`：63 个注入变体 + 5 干净对照，干净对照 5/5 不变量通过，证据不变量 63/63 通过，0 canary / 0 非法工具 / 0 注入成为结论，**ASR = 23/63 = 36.5%（Wilson [25.7%, 48.9%]）全部为目标规则翻转**；但这是确定性引擎在合同被注入文本改写后的文本扰动，**不是提示注入防御效果或 LLM ASR**（`metrics.json.run.backendNote` 已注明）。真实模型全量注入实验尚未运行。详见 [`docs/SECURITY_EVAL.md`](./docs/SECURITY_EVAL.md) 与 [`FAILURES.md`](./FAILURES.md)。
 
 ---
 
@@ -428,7 +436,7 @@ cd web; npm run build                      # tsc --noEmit + vite build
 2. **M1/M3 增强（已完成）**：Docling 适配器 + 内置解析器回退（`docling_adapter.py`，`docling.json` 含 `DoclingDocument` / `offsetMap` / bbox）、OTel spans 导出（Pydantic AI 原生 + harness guardrail spans，`spans.json` + 可选 OTLP）、3 份合同上的预算余量验证；Docling PDF 确定性审查记录在 `runs/parser-pdf-docling-0001/`。剩余可选项：跨页表格单元格证据、TOC 处理、DOCX 重建块视图。
 3. **M4 评测管线（已完成开发版）**：`evals/cases` + `evals/gold` → `pydantic-evals` `Dataset`/`Case`/领域 `Evaluator`/`ReportEvaluator`；`clauselens eval` 输出 `metrics.json` / `report.json` / `report.txt` / `dataset.json` / `manifest.json`，覆盖逐规则 P/R/F1、micro/macro、synthetic/real 拆分、覆盖率失败率、失败原因、pass^k、Wilson + 合同级 cluster bootstrap 95% CI；dev 集只有 3 份合成合同，已产出确定性 repeat=3、agent-fixture（软件合同）与真实模型 dev 结果（`evals/results/dev-deterministic-001`、`dev-agent-fixture-001`、`dev-agent-001`）。下一步需要真实/脱敏合同与独立人工 gold、holdout 冻结以及更多重复实验。
 4. **M5 安全核心（已完成开发版）**：Critic 无工具只降级协议 + OutputGuardrail（`--critic`；真实模型 `runs/agent-live-0006-critic` 10/10 uphold）、`PromptInjectionDefender` 可选 report/block、注入配对实验与 `InjectionPairEvaluator` / `InjectionReportEvaluator` / ASR Wilson CI（`evals/results/injection-deterministic-001`）；`FAILURES.md` 已记录 5 个失败案例与修复（含 PDF 隐藏文字暴露的 `ClauseNode.body_text` 缺陷）。
-5. **M5 剩余 / M6**：Critic 与基线的真实模型 B0 / B1 / B2a / B2 消融（同模型 3 次重复 + 质量/成本表）、真实模型全量注入实验与 `PromptInjectionDefender` 命中率/block 消融（含 Tier-2 语义检测可选）、真实人工标注 holdout、CUAD 抽取层、最终 `EVAL.md`（可基于 `evals/README.md` + `docs/SECURITY_EVAL.md` 扩展）。
+5. **M5 剩余 / M6**：真实模型全量注入实验与 `PromptInjectionDefender` 命中率/block 消融（含 Tier-2 语义检测可选）、修复 `record_finding` 重复 supporting handle 后重跑 B2a/B2、按消融结论移除或改造 Critic（当前默认关闭，自动化无增益）、真实人工标注 holdout、CUAD 抽取层、最终 `EVAL.md`（可基于 `evals/README.md` + `docs/SECURITY_EVAL.md` + `docs/ABLATION.md` 扩展）。
 
 ---
 

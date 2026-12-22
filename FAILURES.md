@@ -37,6 +37,20 @@
 - **处理**：把 gold 约定写进 `evals/gold/dev/*.yaml` 与 `evals/README.md`；用 `typeConsistencyRate` 与 `verdictAccuracy` 单独暴露类型不一致（检测 P/R/F1 不因类型一致而虚高）；不把 `needs_human` 算正确；暂不改 Playbook/Prompt（需要先与 B2a/B2 消融和多次重复实验一起判断）。
 - **回归**：`tests/test_evaluation.py::test_metric_formulas_micro_macro_abstention_and_splits`、`tests/test_evaluation.py::test_run_evaluation_deterministic_writes_artifacts_and_expected_metrics`；后续用 `--repeat 3` 统计类型稳定率。
 
+## 6. B0 长上下文基线首次运行 1/9 次 `OutputTokenLimitExceeded`
+
+- **现象**：`ablation-dev-001` 的 B0 首次运行（`max_tokens=4096`）中，`synthetic-saas-subscription [1/3]` 输出 `OutputTokenLimitExceeded: Model token limit (4096) exceeded before any response was generated`；该 run 无输出 → 10 条规则全部缺失/弃权，B0 统计为 8 次请求 / 9 次运行。
+- **根因**：B0 在一次响应里输出全部 10 条 judgment（含 claim/引文），加上 provider 的推理 token，4096 上限不足；B1/B2a/B2 是逐规则调用，每条输出短，4096 足够。
+- **修复**：在 `runtime/baselines.py::run_b0_review` 中为 B0 设置 `max_tokens=max(配置, 8192)`（同一模型、temperature=0、同一 Playbook/预算策略，只放宽单次输出上限）；重跑 B0：9/9 成功、9 次请求、无 runtime error（`evals/results/ablation-dev-001/systems/b0/` 为最新结果）。第一次失败记录保留在本复盘。
+- **回归**：`tests/test_ablation.py::test_b0_*`（judgment 映射/无效/缺失/分块合并）；真实运行以 `systems/b0/metrics.json` 与 `usage.modelRequests=9` 核对。
+
+## 7. 真实模型消融暴露：`record_finding` 未拒绝重复 supporting handle
+
+- **现象**：B2a/B2 的 3 次重复真实运行中，独立核验器报告 3 个 `duplicate_handle`（B2a：`synthetic-software-development [2/3]` 的 `dispute-resolution`、`ip-ownership [3/3]`；B2：`synthetic-software-development [1/3]` 的 `late-payment-interest`），导致 `unverifiedEvidence=2`（B2a）/`1`（B2），`verifiedQuoteRate` 分别降到 97.5% / 98.7%，逐条不变量通过率 97.8% / 98.9%（而非构造承诺的 100%）。
+- **根因**：`record_finding` 校验每个 handle 已由当前规则签发且属于当前规则，但没有检查 `supporting_handles` 列表内是否重复同一个 handle；Finding 模型也不禁止重复 `EvidenceRef.handle`。独立核验器 `verify_evidence_refs` 将重复 handle 记为未核验。
+- **状态**：**未修复**（本轮消融期间保持运行时一致，避免不同系统用不同代码；重复句柄指向的引文本身已验证有效）。修复方向：`record_finding` 对 `supporting_handles` 去重或在检测到重复时 `ModelRetry("duplicate_handle: …")`，并在 `Finding` / schema 层禁止重复 handle；修复后需重跑 B2a/B2 并更新 `evals/results/ablation-dev-001`。
+- **影响/回归**：已在 `docs/ABLATION.md` 的表格与解读中标明 B2a/B2 的 verifiedQuoteRate/不变量不是 100% 的真实原因，避免将其误读为 Critic 对引文核验的增益（B2 vs B2a 的 verifiedQuoteRate +1.2pp 仅来自重复句柄数量变化）。现有独立核验逻辑见 `src/clauselens/evaluation/models.py::verify_evidence_refs`，测试见 `tests/test_evaluation.py::test_build_eval_output_independently_checks_evidence_and_negative_coverage`。
+
 ## 待补的失败复盘（M6 前）
 
 - B0/B1/B2a/B2 真实模型消融中的失败案例（尚未运行）；

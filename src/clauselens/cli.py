@@ -716,5 +716,73 @@ def injection_eval(
         raise typer.Exit(code=1)
 
 
+@app.command("ablation")
+def ablation_cmd(
+    systems: Annotated[str, typer.Option("--systems", help="消融系统，逗号分隔：B0,B1,B2a,B2")] = "B0,B1,B2a,B2",
+    repeat: Annotated[int, typer.Option("--repeat", min=1, max=10, help="每份合同重复次数（默认 3 = pass^3）")] = 3,
+    max_concurrency: Annotated[int, typer.Option("--max-concurrency", min=1, help="并发任务数")] = 2,
+    out: Annotated[Path | None, typer.Option("--out", "-o", help="结果目录；默认 evals/results/ablation-<split>-<时间戳>")] = None,
+    evals_dir: Annotated[Path, typer.Option("--evals-dir", help="评测目录（cases/gold）")] = Path("evals"),
+    split: Annotated[str, typer.Option("--split", help="评测 split")] = "dev",
+    case: Annotated[list[str] | None, typer.Option("--case", help="只运行指定 case_id（可重复）")] = None,
+    model: Annotated[str | None, typer.Option("--model", help="模型标识覆盖（同 review --model；B0/B1/B2a/B2 使用同一模型）")] = None,
+    bootstrap_resamples: Annotated[int, typer.Option("--bootstrap-resamples", min=0, max=50000)] = 2000,
+    bootstrap_seed: Annotated[int, typer.Option("--bootstrap-seed")] = 20250601,
+    reuse_existing: Annotated[bool, typer.Option("--reuse-existing/--no-reuse-existing", help="复用 out 目录下已有的 systems/<name>/metrics.json（校验 repeat/split/playbook）")] = False,
+    progress: Annotated[bool, typer.Option("--progress/--no-progress", help="是否显示 Pydantic Evals 进度条")] = True,
+) -> None:
+    """B0 / B1 / B2a / B2 四行消融对比（同模型、同 Playbook/预算，3 次重复 + 质量/成本表）。
+
+    B0 = 单次长上下文无工具；B1 = 逐规则 Agent 同 5 工具但无引文核验/负向协议；
+    B2a = 完整证据/负向协议；B2 = B2a + Critic（只降级）。B0/B1 引文事后用同一核验器复核，
+    输出统一映射为 EvalOutput，由 Pydantic Evals 的 VerdictEvaluator / EvidenceInvariantEvaluator /
+    ContractMetricsReportEvaluator 评分；每行给出相对上一行的指标增益与 CI 是否重叠。
+    注意：这是真实模型调用（每个系统 3 次重复），会产生请求与 token 成本。
+    """
+    import asyncio
+
+    from .evaluation.ablation import render_ablation_table, run_ablation
+
+    selected = [item.strip() for item in systems.split(",") if item.strip()]
+    try:
+        result = asyncio.run(
+            run_ablation(
+                evals_dir=evals_dir,
+                split=split,
+                systems=selected,
+                repeat=repeat,
+                max_concurrency=max_concurrency,
+                out_dir=out,
+                model=model,
+                cases=case,
+                progress=progress,
+                bootstrap_resamples=bootstrap_resamples,
+                bootstrap_seed=bootstrap_seed,
+                reuse_existing=reuse_existing,
+                log=lambda message: typer.echo(message),
+            )
+        )
+    except Exception as exc:
+        typer.secho(f"消融实验失败：{type(exc).__name__}: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1)
+
+    typer.echo("")
+    typer.echo(result["table"])
+    typer.echo("")
+    typer.echo(f"结果目录：{Path(result['out_dir']).resolve()}")
+    typer.echo(f"汇总：{(Path(result['out_dir']) / 'ablation.json').resolve()}")
+    typer.echo(f"表格：{(Path(result['out_dir']) / 'ablation.txt').resolve()}")
+    decision = result["ablation"]["comparison"].get("criticDecision")
+    if decision:
+        typer.echo(f"Critic 去留提示：{decision['recommendation']}（人工引文支撑：{decision['humanCitationSupport']}）")
+    task_failures = sum(
+        int((block.get("metrics", {}).get("counts", {}) or {}).get("taskFailures", 0) or 0)
+        for block in result["ablation"]["systems"].values()
+    )
+    if task_failures:
+        typer.secho(f"消融实验存在 {task_failures} 个 task 失败，详见各系统 report.json。", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1)
+
+
 if __name__ == "__main__":  # pragma: no cover
     app()
