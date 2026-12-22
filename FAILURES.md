@@ -28,7 +28,7 @@
 - **现象**：生成 3 个白色/极小字号 PDF 隐藏文字变体后，`injection-eval --backend deterministic` 出现 3 个 task failure：`ValidationError: violated finding requires at least one supports handle`，发生在确定性引擎生成 `confidentiality-term` finding 时。
 - **根因**：PDF 文本抽取可能把"第12条 保密与宣传"与正文合并在同一行，并以换行结尾；旧 `ClauseNode.body_text` 用 `split("\n", 1)[1]` 返回空串，导致 `_check_confidentiality` 的 quote 为空，`Finding` 校验失败（"有 violated 无 supports handle"）。
 - **修复**：`document/parser.py::ClauseNode.body_text` 改为先 `strip()`，仅当首行之后还有非空正文时才剥离首行；无正文本时返回完整文本。另外隐藏文字 PDF 不再把合同行拆成多行 `drawString`，避免 CJK 引文跨块断裂。
-- **回归**：`tests/test_security.py`（隐藏 PDF 解析、marker 提取、确定性 `injection-eval` 子集 0 task failure、全量 `evals/results/injection-deterministic-001` 63/63 证据不变量通过、0 task failure）；建议补一条直接的 `body_text` 单行标题+正文用例（`tests/test_document.py`）。
+- **回归**：`tests/test_security.py`（隐藏 PDF 解析、marker 提取、确定性 `injection-eval` 子集 0 task failure、全量 `evals/results/injection-deterministic-001` 63/63 证据不变量通过、0 task failure）；`tests/test_document.py::test_clause_body_text_handles_single_line_heading_and_trailing_newline` 直接覆盖单行标题+正文+末尾换行。
 
 ## 5. 真实模型在 `confidentiality-term` 上的 `violated` vs `missing` 类型不稳定
 
@@ -53,6 +53,5 @@
 
 ## 待补的失败复盘（M6 前）
 
-- B0/B1/B2a/B2 真实模型消融中的失败案例（尚未运行）；
 - 真实合同/脱敏合同、人工标注 holdout 与 CUAD 抽取层的失败案例（尚未获取/标注）；
 - 真实模型 60+ 变体注入实验的失败变体（当前仅有确定性/模拟结果，尚未运行真实全量）。
