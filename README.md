@@ -330,7 +330,7 @@ $env:PYTHONPATH = "src;."
 │  ├─ src/styles/                   # 设计令牌与页面样式
 │  └─ dist/                         # 生产构建产物（由 FastAPI 托管）
 ├─ schemas/                         # 导出的 7 份 JSON Schema
-├─ tests/                           # 140 个离线测试 + 1 个可选 live Docling PDF 测试（契约、文档/Docling、引擎、CCL-DRR 种子/迁移、Agent 运行时、可观测性、评测、消融、Critic/安全、API、CLI/replay、IO 守卫）
+├─ tests/                           # 142 个离线测试 + 1 个可选 live Docling PDF 测试（契约、文档/Docling、引擎、CCL-DRR 种子/迁移、Agent 运行时、可观测性、评测、消融、Critic/安全、API、报告导出、CLI/replay、IO 守卫）
 ├─ configs/prompts/b0_long_context.md # B0 长上下文基线可信 instructions
 ├─ docs/ABLATION.md                 # B0/B1/B2a/B2 真实模型消融结果、CI 重叠与 Critic 去留
 ├─ docs/INJECTION_LIVE.md           # 真实模型子集注入实验：defender 命中率、block 消融、Tier-2 语义检测
@@ -375,7 +375,7 @@ $env:PYTHONPATH = "src;."
 powershell -ExecutionPolicy Bypass -File scripts\verify.ps1
 # 等价于：
 $env:PYTHONPATH = "src"
-.venv\Scripts\python.exe -m pytest -q      # 140 passed, 1 skipped（live PDF 可选）
+.venv\Scripts\python.exe -m pytest -q      # 142 passed, 1 skipped（live PDF 可选）
 cd web; npm run build                      # tsc --noEmit + vite build
 ```
 

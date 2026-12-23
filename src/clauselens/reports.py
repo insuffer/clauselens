@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import html
 import io
+import os
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from docx import Document
@@ -22,6 +24,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 DISCLAIMER = (
@@ -31,7 +34,7 @@ DISCLAIMER = (
 )
 
 LEVEL_LABEL = {"high": "高风险", "medium": "中风险", "low": "低风险"}
-LEVEL_COLOR = {"high": "#e25563", "medium": "#c98a2e", "low": "#1e9b78"}
+LEVEL_COLOR = {"high": "#a61e30", "medium": "#7a4e06", "low": "#0d604a"}
 LEVEL_BG = {"high": "#fdecee", "medium": "#fff4df", "low": "#e8f7f2"}
 
 
@@ -282,25 +285,98 @@ def render_report_html(contract: dict[str, Any]) -> str:
 # PDF report (ReportLab, CID Chinese font, zero external font files)
 # ---------------------------------------------------------------------------
 
-_PDF_FONT = "STSong-Light"
+_PDF_FALLBACK_FONT = "STSong-Light"
+_PDF_FONT_CACHE: tuple[str, str] | None = None
+
+
+def _register_pdf_fonts() -> tuple[str, str]:
+    """Register a readable embedded CJK TrueType family when available.
+
+    The built-in ``STSong-Light`` CID font is not embedded and often renders as
+    very thin, pale strokes in PDF viewers. Prefer a local Microsoft YaHei /
+    Noto / WenQuanYi font (embedded subset) for strong, consistent contrast;
+    fall back to the CID font when no local font exists.
+    """
+    global _PDF_FONT_CACHE
+    if _PDF_FONT_CACHE is not None:
+        return _PDF_FONT_CACHE
+    candidates: list[tuple[Path, Path, int]] = []
+    env_normal = os.environ.get("CLAUSELENS_PDF_FONT", "").strip()
+    if env_normal:
+        env_bold = os.environ.get("CLAUSELENS_PDF_BOLD_FONT", "").strip()
+        candidates.append((Path(env_normal), Path(env_bold) if env_bold else Path(env_normal), 0))
+    win_fonts = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
+    candidates.extend(
+        [
+            (win_fonts / "msyh.ttc", win_fonts / "msyhbd.ttc", 0),
+            (win_fonts / "Deng.ttf", win_fonts / "Dengb.ttf", 0),
+            (win_fonts / "simhei.ttf", win_fonts / "simhei.ttf", 0),
+            (
+                Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"),
+                Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"),
+                2,
+            ),
+            (
+                Path("/usr/share/fonts/truetype/wqy/wqy-microhei.ttc"),
+                Path("/usr/share/fonts/truetype/wqy/wqy-microhei.ttc"),
+                0,
+            ),
+            (
+                Path("/System/Library/Fonts/PingFang.ttc"),
+                Path("/System/Library/Fonts/PingFang.ttc"),
+                0,
+            ),
+        ]
+    )
+    for normal_path, bold_path, subfont in candidates:
+        if not normal_path.is_file():
+            continue
+        try:
+            pdfmetrics.registerFont(TTFont("ClauseLensSans", str(normal_path), subfontIndex=subfont))
+            if bold_path.is_file():
+                pdfmetrics.registerFont(TTFont("ClauseLensSans-Bold", str(bold_path), subfontIndex=subfont))
+                bold_name = "ClauseLensSans-Bold"
+            else:
+                bold_name = "ClauseLensSans"
+            pdfmetrics.registerFontFamily(
+                "ClauseLensSans",
+                normal="ClauseLensSans",
+                bold=bold_name,
+                italic="ClauseLensSans",
+                boldItalic=bold_name,
+            )
+            _PDF_FONT_CACHE = ("ClauseLensSans", bold_name)
+            return _PDF_FONT_CACHE
+        except Exception:
+            continue
+    try:
+        pdfmetrics.registerFont(UnicodeCIDFont(_PDF_FALLBACK_FONT))
+    except Exception:
+        pass
+    pdfmetrics.registerFontFamily(
+        _PDF_FALLBACK_FONT,
+        normal=_PDF_FALLBACK_FONT,
+        bold=_PDF_FALLBACK_FONT,
+        italic=_PDF_FALLBACK_FONT,
+        boldItalic=_PDF_FALLBACK_FONT,
+    )
+    _PDF_FONT_CACHE = (_PDF_FALLBACK_FONT, _PDF_FALLBACK_FONT)
+    return _PDF_FONT_CACHE
 
 
 def _pdf_styles() -> dict[str, ParagraphStyle]:
-    try:
-        pdfmetrics.registerFont(UnicodeCIDFont(_PDF_FONT))
-    except Exception:
-        pass
+    normal_font, bold_font = _register_pdf_fonts()
     base = getSampleStyleSheet()
     styles = {
-        "title": ParagraphStyle("CnTitle", parent=base["Title"], fontName=_PDF_FONT, fontSize=20, leading=28, textColor=colors.HexColor("#102a43"), alignment=TA_LEFT, spaceAfter=4),
-        "sub": ParagraphStyle("CnSub", parent=base["Normal"], fontName=_PDF_FONT, fontSize=9, leading=14, textColor=colors.HexColor("#60758d"), spaceAfter=10),
-        "h2": ParagraphStyle("CnH2", parent=base["Heading2"], fontName=_PDF_FONT, fontSize=13.5, leading=20, textColor=colors.HexColor("#0f5f7d"), spaceBefore=12, spaceAfter=6),
-        "h3": ParagraphStyle("CnH3", parent=base["Heading3"], fontName=_PDF_FONT, fontSize=11, leading=17, textColor=colors.HexColor("#102a43"), spaceBefore=8, spaceAfter=3),
-        "body": ParagraphStyle("CnBody", parent=base["BodyText"], fontName=_PDF_FONT, fontSize=9.6, leading=15.5, textColor=colors.HexColor("#233a52"), spaceAfter=3),
-        "small": ParagraphStyle("CnSmall", parent=base["BodyText"], fontName=_PDF_FONT, fontSize=8.2, leading=13, textColor=colors.HexColor("#60758d"), spaceAfter=2),
-        "quote": ParagraphStyle("CnQuote", parent=base["BodyText"], fontName=_PDF_FONT, fontSize=8.8, leading=14, textColor=colors.HexColor("#1b5b70"), leftIndent=8, backColor=colors.HexColor("#eef8fb"), borderPadding=5, spaceBefore=3, spaceAfter=5),
-        "suggestion": ParagraphStyle("CnSug", parent=base["BodyText"], fontName=_PDF_FONT, fontSize=9.2, leading=14.5, textColor=colors.HexColor("#145c44"), leftIndent=8, backColor=colors.HexColor("#eef9f4"), borderPadding=5, spaceBefore=3, spaceAfter=5),
-        "disclaimer": ParagraphStyle("CnDisc", parent=base["BodyText"], fontName=_PDF_FONT, fontSize=7.8, leading=12.5, textColor=colors.HexColor("#74879c"), spaceBefore=10),
+        "title": ParagraphStyle("CnTitle", parent=base["Title"], fontName=bold_font, fontSize=21, leading=29, textColor=colors.HexColor("#0b2239"), alignment=TA_LEFT, spaceAfter=4),
+        "sub": ParagraphStyle("CnSub", parent=base["Normal"], fontName=normal_font, fontSize=9.2, leading=14.5, textColor=colors.HexColor("#334e68"), spaceAfter=10),
+        "h2": ParagraphStyle("CnH2", parent=base["Heading2"], fontName=bold_font, fontSize=14.2, leading=21, textColor=colors.HexColor("#0a4b66"), spaceBefore=12, spaceAfter=6),
+        "h3": ParagraphStyle("CnH3", parent=base["Heading3"], fontName=normal_font, fontSize=11.3, leading=17.5, textColor=colors.HexColor("#0b2239"), spaceBefore=8, spaceAfter=3),
+        "body": ParagraphStyle("CnBody", parent=base["BodyText"], fontName=normal_font, fontSize=10.2, leading=16.5, textColor=colors.HexColor("#14293d"), spaceAfter=3),
+        "small": ParagraphStyle("CnSmall", parent=base["BodyText"], fontName=normal_font, fontSize=8.8, leading=13.6, textColor=colors.HexColor("#3b536b"), spaceAfter=2),
+        "quote": ParagraphStyle("CnQuote", parent=base["BodyText"], fontName=normal_font, fontSize=9.2, leading=14.5, textColor=colors.HexColor("#0c3a4c"), leftIndent=8, backColor=colors.HexColor("#eef8fb"), borderPadding=5, spaceBefore=3, spaceAfter=5),
+        "suggestion": ParagraphStyle("CnSug", parent=base["BodyText"], fontName=normal_font, fontSize=9.4, leading=15, textColor=colors.HexColor("#0b4330"), leftIndent=8, backColor=colors.HexColor("#eaf7f1"), borderPadding=5, spaceBefore=3, spaceAfter=5),
+        "disclaimer": ParagraphStyle("CnDisc", parent=base["BodyText"], fontName=normal_font, fontSize=8.1, leading=13, textColor=colors.HexColor("#3d5268"), spaceBefore=10),
     }
     return styles
 
@@ -330,14 +406,15 @@ def render_report_pdf(contract: dict[str, Any]) -> bytes:
     ]
     t = Table(summary_data, colWidths=[30 * mm, 28 * mm, 24 * mm, 24 * mm, 24 * mm, 36 * mm])
     t.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f6f9fc")),
-        ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#dbe5f0")),
-        ("INNERGRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#e4ecf5")),
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f7fafc")),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e8eff6")),
+        ("BOX", (0, 0), (-1, -1), 0.7, colors.HexColor("#9fb6ca")),
+        ("INNERGRID", (0, 0), (-1, -1), 0.45, colors.HexColor("#c5d4e2")),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING", (0, 0), (-1, -1), 5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ("TOPPADDING", (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
         ("LEFTPADDING", (0, 0), (-1, -1), 7),
-        ("BACKGROUND", (0, 0), (0, -1), colors.HexColor(lvl_color)),
+        ("BACKGROUND", (0, 1), (0, 1), colors.HexColor(lvl_color)),
     ]))
     story.append(t)
     story.append(Spacer(1, 5))
@@ -355,16 +432,16 @@ def render_report_pdf(contract: dict[str, Any]) -> bytes:
         pair = info[i : i + 2]
         row = []
         for cell in pair:
-            row.append(Paragraph(f"<font color='#60758d'>{_esc(cell['label'])}</font><br/><b>{_esc(cell['value'])}</b>", styles["body"]))
+            row.append(Paragraph(f"<font color='#3b536b'>{_esc(cell['label'])}</font><br/><b><font color='#0b2239'>{_esc(cell['value'])}</font></b>", styles["body"]))
         if len(row) == 1:
             row.append(Paragraph("", styles["body"]))
         rows.append(row)
     info_table = Table(rows, colWidths=[87 * mm, 87 * mm])
     info_table.setStyle(TableStyle([
-        ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#dbe5f0")),
-        ("INNERGRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#e4ecf5")),
-        ("TOPPADDING", (0, 0), (-1, -1), 6),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ("BOX", (0, 0), (-1, -1), 0.7, colors.HexColor("#9fb6ca")),
+        ("INNERGRID", (0, 0), (-1, -1), 0.45, colors.HexColor("#c5d4e2")),
+        ("TOPPADDING", (0, 0), (-1, -1), 7),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
         ("LEFTPADDING", (0, 0), (-1, -1), 8),
     ]))
     story.append(info_table)
@@ -375,16 +452,17 @@ def render_report_pdf(contract: dict[str, Any]) -> bytes:
         story.append(Paragraph("本次审查未识别出需要提示的风险条款。", styles["body"]))
     for idx, risk in enumerate(contract["risks"], 1):
         color = LEVEL_COLOR[risk["riskLevel"]]
+        verdict_note = " · needs_human" if risk.get("verdict") == "needs_human" else ""
         story.append(Spacer(1, 3))
         story.append(Paragraph(
-            f"<font color='{color}'><b>[{LEVEL_LABEL[risk['riskLevel']]}]</b></font> "
+            f"<font color='{color}'><b>[{LEVEL_LABEL[risk['riskLevel']]}{verdict_note}]</b></font> "
             f"<b>{idx}. {_esc(risk['clauseLabel'])} · {_esc(risk['title'])}</b>　"
-            f"<font color='#60758d' size='8'>{_esc(risk['category'])} | {_esc(risk.get('ruleTitle', ''))}</font>",
+            f"<font color='#3b536b' size='8.5'>{_esc(risk['category'])} | {_esc(risk.get('ruleTitle', ''))}</font>",
             styles["h3"],
         ))
         story.append(Paragraph(_esc(risk["description"]), styles["body"]))
-        clause_preview = risk["clauseText"].replace("\n", "<br/>")
-        story.append(Paragraph(f"<font color='#60758d' size='8'>原条款定位</font><br/>{_esc(clause_preview)}", styles["small"]))
+        clause_preview = "<br/>".join(_esc(line) for line in risk["clauseText"].splitlines())
+        story.append(Paragraph(f"<font color='#3b536b' size='8.5'>原条款定位</font><br/>{clause_preview}", styles["small"]))
         for e in risk.get("evidence") or []:
             story.append(Paragraph(
                 f"<b>{_esc(e.get('handle', ''))}</b>　{_esc(e.get('normalizedQuote', ''))}",
@@ -407,7 +485,7 @@ def render_report_pdf(contract: dict[str, Any]) -> bytes:
         story.append(Paragraph("本次审查未生成修改建议。", styles["body"]))
     for s in contract["suggestions"]:
         story.append(Paragraph(
-            f"<b>{_esc(s['itemNo'])}　{_esc(s['title'])}</b>　<font color='{'#1e9b78' if s['adopted'] else '#c98a2e'}'>[{'已采纳' if s['adopted'] else '待处理'}]</font><br/>{_esc(s['content'])}",
+            f"<b>{_esc(s['itemNo'])}　{_esc(s['title'])}</b>　<font color='{'#0d604a' if s['adopted'] else '#7a4e06'}'>[{'已采纳' if s['adopted'] else '待处理'}]</font><br/>{_esc(s['content'])}",
             styles["body"],
         ))
 
@@ -420,9 +498,10 @@ def render_report_pdf(contract: dict[str, Any]) -> bytes:
     story.append(Paragraph(_esc(DISCLAIMER), styles["disclaimer"]))
 
     def footer(canvas, doc_obj):
+        normal_font, _ = _register_pdf_fonts()
         canvas.saveState()
-        canvas.setFont(_PDF_FONT, 7.5)
-        canvas.setFillColor(colors.HexColor("#8a9bb0"))
+        canvas.setFont(normal_font, 8)
+        canvas.setFillColor(colors.HexColor("#3d5268"))
         canvas.drawString(18 * mm, 9 * mm, f"衡契 HENGQI AI · {contract['code']} · 仅供内部审阅参考")
         canvas.drawRightString(A4[0] - 18 * mm, 9 * mm, f"第 {doc_obj.page} 页")
         canvas.restoreState()
