@@ -1,9 +1,11 @@
-"""Minimal tool-governance policy layer for the in-process rule tools (P1).
+"""Tool-governance policy layer for in-process tools and MCP external tools.
 
-Scope, honestly stated: this is a registry + pre-call policy check + audit
-trail for the five in-process tools. It is NOT MCP and does not govern
-external systems; external-tool approval/idempotency/circuit-breaking stay
-planned until an external tool actually exists to govern.
+Scope, honestly stated: registry + pre-call policy check + audit trail.
+In-process rule tools live in ``TOOL_REGISTRY``; MCP external tools live in
+``EXTERNAL_TOOL_REGISTRY`` and are called only through
+``runtime.mcp_client.GovernedMCPClient`` (stdio, default off). Human
+approval channel and per-tenant authorization remain unimplemented, so
+approval-gated tools are denied rather than silently approved.
 
 Policy rules enforced before every tool call:
 - only registered tools may run (unknown names are denied, fail-closed);
@@ -53,6 +55,29 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
 }
 
 
+# MCP external tools. Registration here is the authorization: a tool the
+# server offers but that is not listed here is denied (fail-closed), and a
+# write/high-risk tool stays denied until a real approval channel exists.
+EXTERNAL_TOOL_REGISTRY: dict[str, ToolSpec] = {
+    spec.name: spec
+    for spec in (
+        ToolSpec(
+            "lookup_enterprise",
+            "medium",
+            "read",
+            description="MCP 只读企业信息查询（示例 server 为演示数据；结果按不可信文本处理）",
+        ),
+        ToolSpec(
+            "request_enterprise_report",
+            "high",
+            "write",
+            requires_approval=True,
+            description="MCP 写操作示例：无审批通道，默认拒绝",
+        ),
+    )
+}
+
+
 @dataclass(frozen=True)
 class PolicyDecision:
     allowed: bool
@@ -71,9 +96,14 @@ class PolicyDecision:
         }
 
 
-def check_tool_call(tool_name: str, *, audit: list[dict[str, object]] | None = None) -> PolicyDecision:
+def check_tool_call(
+    tool_name: str,
+    *,
+    audit: list[dict[str, object]] | None = None,
+    registry: dict[str, ToolSpec] | None = None,
+) -> PolicyDecision:
     """Pre-call policy check. Denies unknown and approval-gated tools."""
-    spec = TOOL_REGISTRY.get(tool_name)
+    spec = (TOOL_REGISTRY if registry is None else registry).get(tool_name)
     if spec is None:
         decision = PolicyDecision(False, tool_name, "unregistered_tool")
     elif spec.requires_approval:
@@ -89,10 +119,9 @@ def check_tool_call(tool_name: str, *, audit: list[dict[str, object]] | None = N
 # External-tool guard primitives (process-local, for future external tools)
 # ---------------------------------------------------------------------------
 # Honest scope: idempotency cache and circuit breaker below are in-memory
-# and per-process. They do NOT provide cross-worker consistency and are
-# not wired to any external tool yet (none exists). They exist so the
-# first external tool lands behind tested primitives instead of ad-hoc
-# retries. Tenant authorization and human approval remain unimplemented.
+# and per-process. They do NOT provide cross-worker consistency. They now
+# guard MCP external-tool calls via runtime.mcp_client. Tenant
+# authorization and human approval remain unimplemented.
 
 
 class CircuitOpenError(RuntimeError):

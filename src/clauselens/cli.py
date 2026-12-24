@@ -67,6 +67,41 @@ def serve(
     uvicorn.run("clauselens.api:app", host=host, port=port, reload=reload)
 
 
+@app.command("mcp-tools")
+def mcp_tools() -> None:
+    """列出 MCP server 提供的工具（默认关闭；CLAUSELENS_MCP_ENABLED=1 开启）。"""
+    from .runtime.mcp_client import GovernedMCPClient, MCPDisabledError
+    from .runtime.tool_policy import EXTERNAL_TOOL_REGISTRY
+
+    client = GovernedMCPClient.from_env()
+    try:
+        offered = client.list_tools()
+    except MCPDisabledError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=2) from exc
+    for name in offered:
+        spec = EXTERNAL_TOOL_REGISTRY.get(name)
+        state = "registered" if spec else "UNREGISTERED (calls denied)"
+        if spec and spec.requires_approval:
+            state = "registered, approval-gated (denied, no approval channel)"
+        typer.echo(f"{name}\t{state}")
+
+
+@app.command("mcp-lookup")
+def mcp_lookup(name: Annotated[str, typer.Argument(help="企业名称")]) -> None:
+    """经治理层调用 MCP lookup_enterprise（示例 server 为演示数据）。"""
+    from .runtime.mcp_client import GovernedMCPClient, MCPDisabledError, PolicyDeniedError
+
+    client = GovernedMCPClient.from_env()
+    try:
+        outcome = client.call_tool("lookup_enterprise", {"name": name})
+    except (MCPDisabledError, PolicyDeniedError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(outcome["framed_result"])
+    typer.echo(f"audit: {json.dumps(client.audit, ensure_ascii=False)}", err=True)
+
+
 @app.command("schemas")
 def export_schemas(
     out: Annotated[Path, typer.Option("--out", "-o", help="JSON Schema 输出目录")] = Path("schemas"),

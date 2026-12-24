@@ -36,9 +36,24 @@ findings（多为 FastAPI `Depends` B008、宽泛 except），扩大规则集是
 测试：第二轮基线 168 passed / 2 skipped → **181 passed / 2 skipped**（新增 13 项）。
 ruff 基线（E9+F）干净。
 
+## MCP 外部工具接入（2026-12-24）
+
+| 项 | 内容 | 验证 |
+| --- | --- | --- |
+| MCP 客户端（治理链） | `runtime/mcp_client.py`：官方 `mcp>=2.0,<3` SDK，stdio 传输；**默认关闭**（`CLAUSELENS_MCP_ENABLED=1` 显式开启），`CLAUSELENS_MCP_COMMAND` 为 JSON argv 数组（不经 shell）可指向自己的 MCP server；子进程环境脱敏（不透传 API key）、硬超时 | `tests/test_mcp_governance.py` 真实子进程握手 list_tools/call_tool |
+| 示例 MCP server | `clauselens.mcp_example_server`：只读 `lookup_enterprise` + 写操作示例 `request_enterprise_report`；数据为**本地 fixture 演示数据（结果带 `DEMO_DATA_NOT_REAL_REGISTRATION` 水印），非真实工商数据** | 握手+查询测试；真实企业数据源未接 |
+| 治理链路 | 外部工具注册表 `EXTERNAL_TOOL_REGISTRY`（风险/读写分类）；未注册 fail-closed；写/高风险需审批、无审批通道默认拒绝并给原因；`ToolGuard` 幂等键+熔断；审计只记工具/决策/原因，不记参数与合同文本 | 拦截/审批拒绝/幂等计数/超时熔断测试 |
+| 不可信结果处理 | 工具结果限长 + framing 包裹为不可信数据块；fixture 内置注入载荷验证假闭合标签/`<system>` 被中和 | 注入载荷测试 |
+| CLI 入口 | `clauselens mcp-tools` / `clauselens mcp-lookup <企业名>`；未开启时退出码 2 并明示开启方式 | 本机实跑 |
+
+边界：仅 stdio 本地子进程（非沙箱，仅环境脱敏+超时；只指向可信 server）；
+远程 MCP 鉴权、人工审批 UI、按租户授权未实现；幂等/熔断为进程内状态。
+
+测试：基线 181 passed / 2 skipped → **190 passed / 2 skipped**（新增 9 项 MCP 测试）。
+
 ## 已设计未实现 / 部分
 
-- **工具治理**：进程内注册表+策略拦截+guard 原语；MCP/外部工具注册、按租户授权、人工审批通道未实现——当前没有外部工具，先做是空转。
+- **工具治理**：进程内注册表+策略拦截+guard 原语 + MCP 外部工具治理链已落地（见上节）；按租户授权、人工审批通道、远程 MCP 鉴权未实现。
 - **可观测/运维**：结构化日志+metrics-lite 已落地；集中日志/指标后端、告警、成本金额（无单价接入）未实现。Postgres/任务队列仅评估：单机 SQLite 仍是明确取舍，限流/验证码已落 SQLite 可跨进程；多实例部署或写并发成为瓶颈时再迁移，本轮不迁移。
 - **解析/报告**：跨页重复表头保守合并已落地；复杂表格结构保真、页图 bbox 视觉高亮未实现（坐标数据已在报告中透出）。
 - **评测扩展**：CUAD 层与 pass^k 统计层已落地；真实 CUAD 全量、多模型真实运行未执行（手动预算步骤）；silver holdout 本人标注未完成，正式评测未运行。

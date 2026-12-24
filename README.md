@@ -378,16 +378,18 @@ $env:PYTHONPATH = "src;."
 
 ## 测试与验证
 
-P1 本轮落地（CI、Docker、认证限流、工具治理最小层、`--allow-partial`）与
+P1 落地（CI、Docker、认证限流、工具治理、`--allow-partial`、CUAD/pass^k 评测层、
+可观测）与 MCP 外部工具接入（官方 mcp SDK、stdio、默认关闭、治理链拦截；
+示例 server 为本地演示数据，非真实工商数据）的
 已实现/已设计未实现/规划中三态清单见 [`docs/P1_STATUS.md`](./docs/P1_STATUS.md)。
-Docker 本机未实跑构建，仅静态校验；CI 尚未在 GitHub 上运行（待推送后验证）。
+CI 四 job（backend/tier2-onnx/frontend/docker）已在 GitHub 实跑全绿。
 
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\verify.ps1
 # 等价于：
 $env:PYTHONPATH = "src"
-.venv\Scripts\python.exe -m pytest -q      # 168 passed, 2 skipped（Docling 可选集成）
+.venv\Scripts\python.exe -m pytest -q      # 190 passed, 2 skipped（Docling 可选集成）
 cd web; npm run build                      # tsc --noEmit + vite build
 ```
 
