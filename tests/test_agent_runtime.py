@@ -26,7 +26,6 @@ from clauselens.playbook import load_playbook
 from clauselens.runtime.agent import (
     RuleBudget,
     analyze_messages,
-    build_rule_agent,
     run_agent_review,
 )
 from clauselens.schemas import Playbook, ReasonCode, Verdict

@@ -5,14 +5,12 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
-from typing import Any
 
 import pytest
-from pydantic_ai import Agent
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
-from clauselens.document import parse_contract_bytes, parse_contract_file
+from clauselens.document import parse_contract_bytes
 from clauselens.evaluation.injection import (
     DEFAULT_INJECTION_BASES,
     INJECTION_TEMPLATES,

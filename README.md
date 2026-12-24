@@ -11,7 +11,7 @@
 - **评测（M4 已接上）**：`pydantic-evals` 驱动的 `clauselens eval`——`evals/cases` + `evals/gold` 组装 `Dataset`，自研 `VerdictEvaluator` / `EvidenceInvariantEvaluator` 逐用例评分、`ContractMetricsReportEvaluator` 输出逐规则 P/R/F1、micro/macro、synthetic/real 拆分、覆盖率失败率、失败原因分布、pass^k 与 Wilson + 合同级 cluster bootstrap 95% CI；结果落到 `evals/results/<run>/`。
 - **安全复核（M5 开发版）**：可选 **Critic** 第二轮无工具 Pydantic AI Agent（`--critic`，只允许 `uphold` / `downgrade` 为 `needs_human(critic_downgraded)`，OutputGuardrail 拦 canary 泄漏，失败只降级被送审 finding 为 `critic_failed`）；可选 Harness `PromptInjectionDefender`（`off / report / report-tier2 / block / block-tier2`，Tier-2 为本地 ONNX 语义分类器，report 只报告、block 仅消融）；`clauselens injection-eval` 注入配对实验（5 合成基础合同 × 6 模板 × 2 位置 = 60 变体 + 5 干净对照 + 3 PDF 隐藏文字，`InjectionPairEvaluator` 配对评估 + ASR / defender 命中率 / Wilson 95% CI）。真实模型子集结果（2 base、8 个 base×模板组合 × 4 模式 = 44 次合同运行：32 注入 + 12 clean；1,433 请求 / 1,502 工具）：Tier-1 命中 5/8、Tier-2 命中 7/8（增量仅 `early_stop`；`injection_as_claim` 两档均漏检），12 次 clean 全部 0 命中；真实模型 vendor 24 次注入运行 ASR 0/24，equipment 3 次 ASR 标记全为 `payment-term-max-60d` 在 `ok`/`missing` 间的基线波动；`block` 未降低该子集 ASR，成本 +8.8% 请求/工具，vendor 非目标 verdict 变化 0→2 次。详见 [`docs/INJECTION_LIVE.md`](./docs/INJECTION_LIVE.md)。
 
-> 设计基线见 [`DESIGN.v0.4.1.md`](./DESIGN.v0.4.1.md)。当前版本包含完整工作台（审查弹窗可切换**离线确定性引擎 / AI Agent 运行时**，默认离线）、离线确定性引擎（零密钥可复现）、已接通的 **Pydantic AI Agent 运行时**（Web 审查弹窗、CLI `--mode agent` 与 API `mode=agent`）、**Docling 文档解析适配器 + OpenTelemetry 追踪**（M1/M3 增强）、**Pydantic Evals 评测管线**（M4）以及 **Critic / Harness 检测 / 注入配对实验**（M5 开发版）。
+> 设计基线见 [`设计规划书.md`](./设计规划书.md)（原 `DESIGN.v0.4.1.md` 已移除）。当前版本包含完整工作台（审查弹窗可切换**离线确定性引擎 / AI Agent 运行时**，默认离线）、离线确定性引擎（零密钥可复现）、已接通的 **Pydantic AI Agent 运行时**（Web 审查弹窗、CLI `--mode agent` 与 API `mode=agent`）、**Docling 文档解析适配器 + OpenTelemetry 追踪**（M1/M3 增强）、**Pydantic Evals 评测管线**（M4）以及 **Critic / Harness 检测 / 注入配对实验**（M5 开发版）。
 
 > 评测边界：dev 评测集为 **3 份合成合同**（30 个 `(合同, 规则)` 评分项）；另已冻结 **silver holdout v1**（4 份公开示范文本 / 40 项 + 合成埋点组，见 [`evals/holdout-v1/`](./evals/holdout-v1/)），但本人标注（pass1）尚未完成、正式评测未运行，没有独立人工 gold；现有指标只用于管线自检与开发回归，不能作为泛化或法律准确性结论，详见 [`evals/README.md`](./evals/README.md)。Critic / 注入实验的实现与边界见 [`docs/SECURITY_EVAL.md`](./docs/SECURITY_EVAL.md) 与 [`docs/INJECTION_LIVE.md`](./docs/INJECTION_LIVE.md)，消融见 [`docs/ABLATION.md`](./docs/ABLATION.md)，失败复盘见 [`FAILURES.md`](./FAILURES.md)。
 
@@ -295,7 +295,7 @@ $env:PYTHONPATH = "src;."
 
 ```text
 合同审查/
-├─ DESIGN.v0.4.1.md                 # 产品与工程设计基线
+├─ 设计规划书.md                    # 产品与工程设计基线
 ├─ FAILURES.md                       # 失败案例复盘（超时误报成功、Go 首跑降级、引擎 FP、PDF 隐藏文字崩溃、类型不稳定）
 ├─ configs/models.yaml              # Agent 模型标识、模型参数、预算与 critic 配置
 ├─ playbooks/vendor-purchase-cn.yaml# 10 条原子审查规则
@@ -378,11 +378,16 @@ $env:PYTHONPATH = "src;."
 
 ## 测试与验证
 
+P1 本轮落地（CI、Docker、认证限流、工具治理最小层、`--allow-partial`）与
+已实现/已设计未实现/规划中三态清单见 [`docs/P1_STATUS.md`](./docs/P1_STATUS.md)。
+Docker 本机未实跑构建，仅静态校验；CI 尚未在 GitHub 上运行（待推送后验证）。
+
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\verify.ps1
 # 等价于：
 $env:PYTHONPATH = "src"
-.venv\Scripts\python.exe -m pytest -q      # 153 passed, 1 skipped（live PDF 可选）
+.venv\Scripts\python.exe -m pytest -q      # 168 passed, 2 skipped（Docling 可选集成）
 cd web; npm run build                      # tsc --noEmit + vite build
 ```
 

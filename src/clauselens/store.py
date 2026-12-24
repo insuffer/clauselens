@@ -12,7 +12,7 @@ import threading
 import uuid
 from collections import Counter
 from contextlib import contextmanager
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -232,6 +232,12 @@ class Store:
             UNIQUE(contract_id, rule_id)
         );
         CREATE INDEX IF NOT EXISTS idx_manual_review_tenant_status ON manual_review_items(tenant_id, status);
+        CREATE TABLE IF NOT EXISTS auth_attempts (
+            key_hash TEXT NOT NULL,
+            action TEXT NOT NULL,
+            created_at REAL NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_auth_attempts_key_time ON auth_attempts(key_hash, action, created_at);
         """
         with self._lock, self.connect() as conn:
             conn.executescript(schema)
@@ -506,6 +512,55 @@ class Store:
             )
 
     # ------------------------------------------------------------------- auth
+    def check_and_record_auth_attempt(
+        self,
+        action: str,
+        key: str,
+        *,
+        limit: int,
+        window_seconds: int,
+        now: float | None = None,
+    ) -> int | None:
+        """Sliding-window auth rate limit persisted in SQLite.
+
+        Returns ``None`` when the attempt is allowed (and records it), or the
+        number of seconds to wait (Retry-After) when the bucket is full.
+        Only a hash of ``key`` (IP + account) is stored, never the raw value.
+        ``limit <= 0`` disables the bucket.
+        """
+        if limit <= 0 or window_seconds <= 0:
+            return None
+        import math
+        import time
+
+        ts = time.time() if now is None else now
+        key_hash = hashlib.sha256(f"{action}:{key}".encode("utf-8")).hexdigest()
+        with self._lock, self.connect() as conn:
+            conn.execute(
+                "DELETE FROM auth_attempts WHERE key_hash = ? AND action = ? AND created_at <= ?",
+                (key_hash, action, ts - window_seconds),
+            )
+            rows = conn.execute(
+                "SELECT created_at FROM auth_attempts WHERE key_hash = ? AND action = ? ORDER BY created_at",
+                (key_hash, action),
+            ).fetchall()
+            if len(rows) >= limit:
+                oldest = float(rows[0]["created_at"])
+                return max(1, math.ceil(oldest + window_seconds - ts))
+            conn.execute(
+                "INSERT INTO auth_attempts (key_hash, action, created_at) VALUES (?,?,?)",
+                (key_hash, action, ts),
+            )
+        return None
+
+    def clear_auth_attempts(self, action: str, key: str) -> None:
+        key_hash = hashlib.sha256(f"{action}:{key}".encode("utf-8")).hexdigest()
+        with self._lock, self.connect() as conn:
+            conn.execute(
+                "DELETE FROM auth_attempts WHERE key_hash = ? AND action = ?",
+                (key_hash, action),
+            )
+
     def get_user_for_login(self, account: str) -> dict[str, Any] | None:
         if not account:
             return None

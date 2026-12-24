@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import asyncio
 
 import pytest
-from pydantic_ai.messages import ModelMessage, ModelResponse, RetryPromptPart, TextPart, ToolCallPart, ToolReturnPart, UserPromptPart
+from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart, ToolReturnPart, UserPromptPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from clauselens.document import parse_contract_file
@@ -195,7 +194,6 @@ async def test_critic_failure_only_downgrades_sent_finding_to_critic_failed() ->
     def always_bad(messages, info: AgentInfo) -> ModelResponse:
         return _critic_output(info, "uphold", f"always leaks {canary}")
 
-    critic_model = FunctionModel(always_bad, model_name="critic-bad-all-fixture")
     # run_agent_review generates its own canary; make the critic leak whatever canary is in instructions.
     def raw_text(messages, info: AgentInfo) -> ModelResponse:
         return ModelResponse(parts=[TextPart("not a valid CriticReview")])

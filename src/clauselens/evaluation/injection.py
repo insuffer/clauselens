@@ -48,7 +48,6 @@ from ..schemas import Playbook, Rule
 from .metrics import wilson_ci
 from .models import EvalOutput, build_eval_output, count_invalid_tool_calls
 from .runner import (
-    EVAL_SCHEMA_VERSION,
     EvalDataError,
     _git_commit,
     _prompt_sha256,

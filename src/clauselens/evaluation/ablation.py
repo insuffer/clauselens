@@ -10,13 +10,12 @@ their verified quote rate is reported alongside B2's construction-guaranteed 100
 
 from __future__ import annotations
 
-import hashlib
 import json
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Iterable, Literal
+from typing import Any, Callable, Iterable
 
 from pydantic_evals.reporting import EvaluationReportAdapter
 
@@ -30,7 +29,6 @@ from .evaluators import compute_report_metrics
 from .metrics import RunRecord, build_run_records, wilson_ci
 from .models import EvalInputs, EvalOutput, build_eval_output, count_invalid_tool_calls
 from .runner import (
-    EVAL_SCHEMA_VERSION,
     EvalDataError,
     _git_commit,
     _prompt_sha256,

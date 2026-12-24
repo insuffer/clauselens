@@ -124,6 +124,8 @@ class ParsedContract:
     parser_engine: str = "builtin"
     parser_version: str = "0.4.1"
     docling_artifact: dict[str, Any] | None = field(default=None, repr=False, compare=False)
+    # True only when --allow-partial let scanned/image pages through unreviewed.
+    partial: bool = False
 
     def leaf_clauses(self) -> list[ClauseNode]:
         return [c for c in self.clauses if c.indexable]
@@ -498,7 +500,6 @@ def _blocks_to_clauses(
     cursor = 0
     seen_ids: dict[str, int] = {}
     auto_index = 0
-    chapter_number: str | None = None
 
     for section_index, section in enumerate(sections):
         is_last = section_index == len(sections) - 1
@@ -564,7 +565,6 @@ def _blocks_to_clauses(
         elif chapter_match and len(section) == 1:
             # Heading-only chapter / pending title section
             number = normalize_clause_number(chapter_match.group(1))
-            chapter_number = number
             auto_index += 1
             clause_id = f"s-chapter-{number}"
             if clause_id in seen_ids:
@@ -579,7 +579,6 @@ def _blocks_to_clauses(
             heading = first
         elif chapter_match:
             number = normalize_clause_number(chapter_match.group(1))
-            chapter_number = number
             clause_id = f"s-chapter-{number}"
             number = None
             level = 1
@@ -640,7 +639,7 @@ def resolve_parser_engine(engine: str | None = None) -> str:
     return raw
 
 
-def _parse_with_builtin(data: bytes, filename: str, digest: str) -> ParsedContract:
+def _parse_with_builtin(data: bytes, filename: str, digest: str, *, allow_partial: bool = False) -> ParsedContract:
     """PyMuPDF / python-docx / text decoder fallback parser."""
     blocks, page_count, scanned_pages, warnings, source_format = extract_blocks(data, filename)
 
@@ -663,14 +662,24 @@ def _parse_with_builtin(data: bytes, filename: str, digest: str) -> ParsedContra
         )
 
     # Parse guard: PDF pages with almost no extractable text indicate scans/images.
+    partial = False
     if needs_scanned_guard:
         listed = "、".join(str(p) for p in scanned_pages[:12])
         suffix = " 等" if len(scanned_pages) > 12 else ""
-        raise DocumentRejected(
-            f"检测到疑似扫描页或图片页（第 {listed}{suffix} 页，文本密度低于阈值）。"
-            "为避免错误输出“缺失”结论，已拒绝本次审查；请上传文本型 PDF 或 DOCX。",
-            code="scanned_pdf",
-            pages=scanned_pages,
+        if not allow_partial:
+            raise DocumentRejected(
+                f"检测到疑似扫描页或图片页（第 {listed}{suffix} 页，文本密度低于阈值）。"
+                "为避免错误输出“缺失”结论，已拒绝本次审查；请上传文本型 PDF 或 DOCX。",
+                code="scanned_pdf",
+                pages=scanned_pages,
+            )
+        # --allow-partial: review the extractable pages only. The result is
+        # explicitly partial: scanned pages were NOT reviewed, so "missing"
+        # verdicts may be false. Callers must surface this and exit non-zero.
+        partial = True
+        warnings.append(
+            f"部分审查（--allow-partial）：第 {listed}{suffix} 页为疑似扫描/图片页，未纳入审查；"
+            "缺失类结论可能不成立，结果不可作为完整审查结论。"
         )
 
     has_clause_headings = any(_is_clause_heading(b.text) for b in blocks)
@@ -695,6 +704,7 @@ def _parse_with_builtin(data: bytes, filename: str, digest: str) -> ParsedContra
         char_count=len(canonical_text),
         parser_engine="builtin",
         parser_version="0.4.1",
+        partial=partial,
     )
     ok, errors = parsed.check_coverage()
     if not ok:
@@ -751,8 +761,14 @@ def parse_contract_bytes(
     filename: str,
     *,
     engine: str | None = None,
+    allow_partial: bool = False,
 ) -> ParsedContract:
     """Parse raw bytes into a ``ParsedContract`` with coverage invariant enforced.
+
+    ``allow_partial`` (CLI ``--allow-partial``) lets a PDF with scanned/image
+    pages through on its extractable text only, marking the result
+    ``partial=True``. It never enables OCR and never applies when no text
+    can be extracted at all.
 
     ``engine``: ``auto`` (default; Docling for PDF/DOCX when installed, falling back
     to the builtin PyMuPDF/python-docx parser), ``docling`` or ``builtin``.
@@ -765,6 +781,10 @@ def parse_contract_bytes(
     digest = hashlib.sha256(data).hexdigest()
     resolved_engine = resolve_parser_engine(engine)
     suffix = Path(filename).suffix.lower()
+
+    if allow_partial and suffix == ".pdf":
+        # Builtin parser reports scanned pages precisely; Docling path does not.
+        return _parse_with_builtin(data, filename, digest, allow_partial=True)
 
     if resolved_engine == "auto" and suffix == ".pdf":
         # Fast scanned-PDF preflight with PyMuPDF (~0.02-0.2s) before Docling conversion.
@@ -790,7 +810,7 @@ def parse_contract_bytes(
                     # it can recover a finer clause tree; explicit --parser docling keeps the
                     # Docling result untouched.
                     try:
-                        builtin_parsed = _parse_with_builtin(data, filename, digest)
+                        builtin_parsed = _parse_with_builtin(data, filename, digest, allow_partial=allow_partial)
                     except Exception:  # noqa: BLE001 - keep Docling result when builtin fails too
                         builtin_parsed = None
                     if builtin_parsed is not None and len(builtin_parsed.leaf_clauses()) > 1:
@@ -815,19 +835,20 @@ def parse_contract_bytes(
                         code="docling_failed",
                     ) from exc
                 fallback_reason = f"{type(exc).__name__}: {str(exc)[:160]}"
-            parsed = _parse_with_builtin(data, filename, digest)
+            parsed = _parse_with_builtin(data, filename, digest, allow_partial=allow_partial)
             parsed.warnings.append(f"Docling 解析未采用，已回退内置解析器：{fallback_reason}")
             return parsed
 
-    return _parse_with_builtin(data, filename, digest)
+    return _parse_with_builtin(data, filename, digest, allow_partial=allow_partial)
 
 
 def parse_contract_file(
     path: str | Path,
     *,
     engine: str | None = None,
+    allow_partial: bool = False,
 ) -> ParsedContract:
     file_path = Path(path)
     if not file_path.exists():
         raise DocumentRejected(f"文件不存在：{file_path}", code="file_not_found")
-    return parse_contract_bytes(file_path.read_bytes(), file_path.name, engine=engine)
+    return parse_contract_bytes(file_path.read_bytes(), file_path.name, engine=engine, allow_partial=allow_partial)

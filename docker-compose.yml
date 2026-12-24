@@ -1,0 +1,21 @@
+services:
+  clauselens:
+    build: .
+    image: clauselens:local
+    # Bound to loopback by default; put a reverse proxy in front for LAN/WAN.
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      # Demo auth defaults ON (seeded demo account only, fixed demo code).
+      # Set to "0" for any non-demo deployment.
+      CLAUSELENS_DEMO_AUTH: "${CLAUSELENS_DEMO_AUTH:-1}"
+      # Optional agent-mode model config (deterministic mode needs no key):
+      # OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      # OPENAI_BASE_URL: "${OPENAI_BASE_URL:-}"
+      # CLAUSELENS_MODEL: "${CLAUSELENS_MODEL:-}"
+    volumes:
+      - clauselens-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  clauselens-data:

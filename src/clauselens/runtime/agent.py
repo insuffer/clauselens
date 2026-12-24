@@ -45,7 +45,6 @@ from pydantic_ai.messages import (
     ModelMessage,
     ModelMessagesTypeAdapter,
     ModelResponse,
-    ModelRequest,
     RetryPromptPart,
     ToolCallPart,
     ToolReturnPart,
@@ -91,6 +90,7 @@ from .io_guard import (
 from .observability import TracingSession
 from .privacy import PIIMasker
 from .prompts import render_rule_instructions, render_rule_prompt
+from .tool_policy import TOOL_REGISTRY, check_tool_call
 
 MIN_QUOTE_CHARS = 4
 MAX_GET_CLAUSE_CHARS = 4000
@@ -295,6 +295,7 @@ class RuleDeps:
     abort_reason: ReasonCode | None = None
     abort_detail: str | None = None
     injection_detections: list[dict[str, Any]] = field(default_factory=list)
+    tool_audit: list[dict[str, Any]] = field(default_factory=list)
 
     def add_candidate(self, clause: ClauseNode) -> None:
         if clause.indexable and clause.id not in self.candidates:
@@ -347,7 +348,11 @@ def _reject(deps: RuleDeps, message: str) -> None:
     raise ModelRetry(message)
 
 
-def _guard_attempt(deps: RuleDeps) -> None:
+def _guard_attempt(deps: RuleDeps, tool_name: str) -> None:
+    # P1 tool governance: registry + pre-call policy check + audit trail.
+    decision = check_tool_call(tool_name, audit=deps.tool_audit)
+    if not decision.allowed:
+        _reject(deps, f"tool_policy_denied: {tool_name} ({decision.reason})。")
     if deps.counters.tool_entries >= deps.budget.max_tool_attempts_total:
         deps.abort_reason = ReasonCode.budget_exhausted
         deps.abort_detail = "max_tool_attempts_total exhausted"
@@ -367,7 +372,7 @@ async def list_outline(ctx: RunContext[RuleDeps]) -> str:
     originate from the untrusted contract.
     """
     deps = ctx.deps
-    _guard_attempt(deps)
+    _guard_attempt(deps, "list_outline")
     outline = deps.parsed.outline()
     for item in outline:
         if "heading" in item:
@@ -392,7 +397,7 @@ async def get_clause(
     cannot escape the data block.
     """
     deps = ctx.deps
-    _guard_attempt(deps)
+    _guard_attempt(deps, "get_clause")
     clause = deps.parsed.clause(clause_id)
     if clause is None or not clause.indexable:
         _reject(deps, f"clause_not_found: 未找到可索引条款 {clause_id!r}。")
@@ -438,7 +443,7 @@ async def search_clauses(
     as untrusted <contract_text> data.
     """
     deps = ctx.deps
-    _guard_attempt(deps)
+    _guard_attempt(deps, "search_clauses")
     query_text = (query or "").strip()
     if not query_text:
         _reject(deps, "search_query_empty: 检索词不能为空。")
@@ -480,7 +485,7 @@ async def quote_clause(
     the only thing record_finding accepts as evidence.
     """
     deps = ctx.deps
-    _guard_attempt(deps)
+    _guard_attempt(deps, "quote_clause")
     clause = deps.parsed.clause(clause_id)
     if clause is None or not clause.indexable:
         _reject(deps, f"clause_not_found: 未找到可索引条款 {clause_id!r}。")
@@ -748,7 +753,7 @@ async def record_finding(
     accepts exactly one successful write.
     """
     deps = ctx.deps
-    _guard_attempt(deps)
+    _guard_attempt(deps, "record_finding")
     rule = deps.rule
     if deps.finding is not None:
         _reject(deps, "finding_already_recorded: 当前规则已经成功写入 finding，请直接输出 RuleAck 结束。")
@@ -953,11 +958,19 @@ def build_rule_agent(
         capabilities=capabilities,
     )
     retries = budget.tool_retries_per_tool
-    agent.tool(name="list_outline", retries=retries)(list_outline)
-    agent.tool(name="get_clause", retries=retries)(get_clause)
-    agent.tool(name="search_clauses", retries=retries)(search_clauses)
-    agent.tool(name="quote_clause", retries=retries)(quote_clause)
-    agent.tool(name="record_finding", retries=retries)(record_finding)
+    tool_impls = {
+        "list_outline": list_outline,
+        "get_clause": get_clause,
+        "search_clauses": search_clauses,
+        "quote_clause": quote_clause,
+        "record_finding": record_finding,
+    }
+    # Registry is the source of truth: an implementation without a registry
+    # entry (or vice versa) is a programming error, caught before serving.
+    if set(tool_impls) != set(TOOL_REGISTRY):
+        raise RuntimeError("tool implementations and TOOL_REGISTRY are out of sync")
+    for tool_name, impl in tool_impls.items():
+        agent.tool(name=tool_name, retries=retries)(impl)
     if tracing is not None and tracing.enabled and tracing.settings is not None:
         # Pydantic AI native OTel spans (invoke_agent / chat / execute_tool /
         # guardrail.*) are emitted for every rule agent; no custom wrapper model.

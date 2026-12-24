@@ -8,7 +8,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from ..document.parser import ClauseNode, ParsedContract, _cn_to_int, normalize_text
+from ..document.parser import ClauseNode, ParsedContract, _cn_to_int
 from ..playbook import load_playbook
 from ..schemas import (
     CoverageStatus,
@@ -28,7 +28,6 @@ from ..schemas import (
     VerdictBasis,
     compare,
     convert_to_base,
-    normalize_unit,
     validate_finding_against_rule,
 )
 

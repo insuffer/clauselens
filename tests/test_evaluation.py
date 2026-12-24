@@ -13,7 +13,6 @@ import pytest
 from clauselens.document import parse_contract_file
 from clauselens.engine.reviewer import review_contract
 from clauselens.evaluation import (
-    DEFAULT_BOOTSTRAP_RESAMPLES,
     EvalDataError,
     EvalInputs,
     EvalOutput,
@@ -62,7 +61,6 @@ def _case(
 
 
 def _output(case_id: str, outcomes: list[RuleOutcome], *, source: str = "synthetic") -> EvalOutput:
-    counts = {"items": len(outcomes)}
     verdicts = {o.rule_id: o.verdict for o in outcomes}
     self_check = EvalOutput(
         case_id=case_id,

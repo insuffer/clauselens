@@ -25,7 +25,6 @@ from .playbook import load_playbook
 from .runtime.observability import start_tracing
 from .schemas import (
     ARTIFACT_SCHEMA_VERSION,
-    EvidenceRole,
     Finding,
     RenderManifest,
     ReplayManifest,
@@ -96,7 +95,6 @@ def _contract_context(parsed: Any, outcome: ReviewOutcome, metadata: dict[str, A
         item["adopted"] = False
         risks.append(item)
     counts = outcome.counts
-    total = max(1, len(outcome.risks))
     level_text = {"high": "高风险", "medium": "中风险", "low": "低风险"}[outcome.risk_level]
     suggestion_text = {"high": "建议优先处理", "medium": "建议复核后签署", "low": "风险可控，可常规审批"}[outcome.risk_level]
     word_count = max(1, metadata.get("wordCount", len(parsed.canonical_text)))
@@ -195,8 +193,15 @@ def _write_run_artifacts(
         "clauseCount": len(parsed.clauses),
         "leafCount": len(parsed.leaf_clauses()),
         "warnings": parsed.warnings,
+        "partial": bool(getattr(parsed, "partial", False)),
+        "scannedPages": list(getattr(parsed, "scanned_pages", []) or []),
     }
     context = _contract_context(parsed, outcome, metadata, run_id)
+    if getattr(parsed, "partial", False):
+        # Partial results must be unmissable in the report itself, not only
+        # in run_meta: scanned pages were not reviewed.
+        context["summary"] = "【部分审查】扫描/图片页未纳入审查，缺失类结论可能不成立。" + context["summary"]
+        context["partial"] = True
     _write_json(out / "report_context.json", {"schemaVersion": ARTIFACT_SCHEMA_VERSION, "contract": context})
 
     html = reports.render_report_html(context)
@@ -261,6 +266,7 @@ def review(
     critic: Annotated[bool | None, typer.Option("--critic/--no-critic", help="启用/关闭 Critic 复核；缺省读 configs/models.yaml 的 critic.enabled")] = None,
     model: Annotated[str | None, typer.Option("--model", help="agent 模式的模型标识，如 openai:gpt-4.1-mini；默认读 configs/models.yaml / CLAUSELENS_MODEL")] = None,
     models_config: Annotated[Path | None, typer.Option("--models-config", help="模型与预算配置文件路径")] = None,
+    allow_partial: Annotated[bool, typer.Option("--allow-partial", help="允许含扫描/图片页的 PDF 只审查可提取文本页；结果标记 partial 且退出码为 3，不可作为完整结论")] = False,
 ) -> None:
     """审查一份合同并将可回放工件写入 runs/<id>/。
 
@@ -280,7 +286,7 @@ def review(
     tracing = start_tracing()
     try:
         with tracing.span("clauselens.parse", {"clauselens.parse.filename": Path(contract).name}) as parse_span:
-            parsed = parse_contract_file(contract, engine=parser)
+            parsed = parse_contract_file(contract, engine=parser, allow_partial=allow_partial)
             if parse_span is not None:
                 parse_span.set_attribute("clauselens.parser.engine", parsed.parser_engine)
                 parse_span.set_attribute("clauselens.parser.version", str(parsed.parser_version))
@@ -358,8 +364,8 @@ def review(
             model=agent_cfg.model,
             model_settings=agent_cfg.model_settings,
             budget=agent_cfg.budget.to_camel_dict(),
-            exit_code=outcome.exit_code,
-            incomplete=outcome.incomplete,
+            exit_code=3 if (parsed.partial and outcome.exit_code == 0) else outcome.exit_code,
+            incomplete=outcome.incomplete or parsed.partial,
             messages_payload=messages_payload,
             tracing_meta=tracing_meta,
         )
@@ -406,6 +412,13 @@ def review(
             typer.echo(f"消息历史：{(out / 'messages.json').resolve()}")
         if tracing_meta.get("spansFile"):
             typer.echo(f"执行轨迹：{(out / tracing_meta['spansFile']).resolve()}")
+        if parsed.partial:
+            typer.secho(
+                "注意：部分审查（--allow-partial），扫描/图片页未纳入审查，退出码 3，结果不可作为完整结论。",
+                fg=typer.colors.YELLOW,
+                err=True,
+            )
+            raise typer.Exit(code=3 if outcome.exit_code == 0 else outcome.exit_code)
         if outcome.exit_code != 0:
             raise typer.Exit(code=outcome.exit_code)
         return
@@ -424,7 +437,7 @@ def review(
         tracing.shutdown()
         raise
     exit_code = 0
-    incomplete = any(f.verdict is Verdict.needs_human for f in outcome.findings)
+    incomplete = any(f.verdict is Verdict.needs_human for f in outcome.findings) or parsed.partial
     if incomplete:
         exit_code = 3
     deterministic_messages = (
@@ -453,6 +466,12 @@ def review(
     typer.echo(f"报告：{(out / 'report.html').resolve()}")
     if tracing_meta.get("spansFile"):
         typer.echo(f"执行轨迹：{(out / tracing_meta['spansFile']).resolve()}")
+    if parsed.partial:
+        typer.secho(
+            "注意：部分审查（--allow-partial），扫描/图片页未纳入审查，退出码 3，结果不可作为完整结论。",
+            fg=typer.colors.YELLOW,
+            err=True,
+        )
     if exit_code == 3:
         raise typer.Exit(code=3)
 
@@ -746,7 +765,7 @@ def ablation_cmd(
     """
     import asyncio
 
-    from .evaluation.ablation import render_ablation_table, run_ablation
+    from .evaluation.ablation import run_ablation
 
     selected = [item.strip() for item in systems.split(",") if item.strip()]
     try:

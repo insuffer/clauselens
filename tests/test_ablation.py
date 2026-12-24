@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
+from pydantic_ai.messages import ModelResponse, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from clauselens.document import parse_contract_file
@@ -204,14 +204,12 @@ def test_verify_quote_posthoc_checks_clause_membership_and_whitespace() -> None:
 def test_b1_records_raw_quotes_without_handle_or_verification() -> None:
     # Use a tiny custom text with the same clause id pattern so s-1 exists in the one-rule playbook.
     from clauselens.document import parse_contract_bytes
-    from clauselens.runtime.prompts import render_b1_prompt
 
     text = "测试合同\n第5条 合同价款与支付\n甲方应在收到乙方开具的合法有效发票后三十（30）日内支付当期服务费。\n"
     parsed = parse_contract_bytes(text.encode("utf-8"), "b1-test.txt", engine="builtin")
     # Build a one-rule playbook where payment rule candidates contain clause s-5.
     book = _one_rule("payment-term-max-60d")
     seen_tools: list[list[str]] = []
-    calls = {"n": 0}
 
     def respond(messages, info: AgentInfo) -> ModelResponse:
         if not seen_tools:

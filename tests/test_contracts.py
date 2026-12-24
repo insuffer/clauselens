@@ -7,7 +7,6 @@ from pydantic import ValidationError
 
 from clauselens.playbook import load_playbook
 from clauselens.schemas import (
-    CoveragePolicy,
     CoverageStatus,
     CoverageSummary,
     EvidenceRef,
@@ -19,7 +18,6 @@ from clauselens.schemas import (
     Playbook,
     ReasonCode,
     Rule,
-    SearchHints,
     Verdict,
     VerdictBasis,
     export_json_schemas,

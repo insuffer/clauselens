@@ -19,7 +19,6 @@ from __future__ import annotations
 import json
 import re
 import time
-from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Literal
@@ -58,7 +57,6 @@ from .agent import (
     rule_query_terms,
     search_clauses,
     seed_candidate_clauses,
-    serialize_messages,
 )
 from .budget import GlobalLedger, RuleBudget
 from .io_guard import build_tool_guardrail, generate_canary, wrap_contract_text

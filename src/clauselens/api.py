@@ -45,6 +45,45 @@ def demo_auth_enabled() -> bool:
     return os.environ.get("CLAUSELENS_DEMO_AUTH", "1").strip().lower() not in {"0", "false", "no", "off"}
 
 
+def _rate_limit_setting(env_name: str, default: int) -> int:
+    raw = os.environ.get(env_name, "").strip()
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        return default
+
+
+def enforce_auth_rate_limit(
+    request: Request,
+    store: Store,
+    action: str,
+    account: str,
+    *,
+    limit: int,
+    window_seconds: int,
+) -> str:
+    """Per IP+account sliding-window limit; returns the bucket key.
+
+    Raises 429 with Retry-After when full. X-Forwarded-For is deliberately
+    not trusted (no trusted-proxy configuration yet), so behind a reverse
+    proxy all clients share the proxy IP bucket combined with the account.
+    """
+    client_ip = request.client.host if request.client else "unknown"
+    key = f"{client_ip}|{account.strip().lower()}"
+    retry_after = store.check_and_record_auth_attempt(
+        action, key, limit=limit, window_seconds=window_seconds
+    )
+    if retry_after is not None:
+        raise HTTPException(
+            status_code=429,
+            detail="尝试过于频繁，请稍后再试。",
+            headers={"Retry-After": str(retry_after)},
+        )
+    return key
+
+
 def cors_origins() -> list[str]:
     raw = os.environ.get("CLAUSELENS_CORS_ORIGINS", "").strip()
     if raw:
@@ -235,10 +274,15 @@ def create_app(
 
     # ------------------------------------------------------------------ auth
     @app.post("/api/auth/login")
-    def login(payload: LoginRequest, store: Store = Depends(get_store)) -> dict[str, Any]:
+    def login(payload: LoginRequest, request: Request, store: Store = Depends(get_store)) -> dict[str, Any]:
+        bucket = enforce_auth_rate_limit(
+            request, store, "login", payload.account,
+            limit=_rate_limit_setting("CLAUSELENS_RATE_LIMIT_LOGIN", 10), window_seconds=900,
+        )
         user = store.verify_login(payload.account.strip(), payload.password)
         if user is None:
             raise HTTPException(status_code=401, detail="邮箱/手机号或密码不正确。")
+        store.clear_auth_attempts("login", bucket)
         token = store.create_session(user["id"])
         store.log_audit(
             action="auth.login",
@@ -251,7 +295,11 @@ def create_app(
         return {"token": token, "user": store.serialize_user(user)}
 
     @app.post("/api/auth/send-code")
-    def send_code(payload: SendCodeRequest, store: Store = Depends(get_store)) -> dict[str, Any]:
+    def send_code(payload: SendCodeRequest, request: Request, store: Store = Depends(get_store)) -> dict[str, Any]:
+        enforce_auth_rate_limit(
+            request, store, "send-code", payload.account,
+            limit=_rate_limit_setting("CLAUSELENS_RATE_LIMIT_SEND_CODE", 5), window_seconds=3600,
+        )
         # Generic response either way: never reveal whether an account exists.
         # The fixed demo code is only ever returned for the seeded demo
         # account while demo auth is enabled; real accounts get no code here
@@ -262,7 +310,11 @@ def create_app(
         return {"ok": True, "message": "如该账号已注册，验证码将发送至绑定的邮箱/手机号。"}
 
     @app.post("/api/auth/login-code")
-    def login_code(payload: CodeLoginRequest, store: Store = Depends(get_store)) -> dict[str, Any]:
+    def login_code(payload: CodeLoginRequest, request: Request, store: Store = Depends(get_store)) -> dict[str, Any]:
+        bucket = enforce_auth_rate_limit(
+            request, store, "login-code", payload.account,
+            limit=_rate_limit_setting("CLAUSELENS_RATE_LIMIT_LOGIN_CODE", 10), window_seconds=900,
+        )
         account = payload.account.strip()
         if not demo_auth_enabled() or account.lower() != DEMO_ACCOUNT or payload.code.strip() != DEMO_CODE:
             raise HTTPException(status_code=401, detail="验证码不正确或已过期。")
@@ -278,6 +330,7 @@ def create_app(
             target_id=user["id"],
             metadata={"method": "code"},
         )
+        store.clear_auth_attempts("login-code", bucket)
         return {"token": token, "user": store.serialize_user(user)}
 
     @app.post("/api/auth/logout")
@@ -304,7 +357,11 @@ def create_app(
         }
 
     @app.post("/api/auth/forgot")
-    def forgot(payload: ForgotRequest, store: Store = Depends(get_store)) -> dict[str, Any]:
+    def forgot(payload: ForgotRequest, request: Request, store: Store = Depends(get_store)) -> dict[str, Any]:
+        enforce_auth_rate_limit(
+            request, store, "forgot", payload.account or "-",
+            limit=_rate_limit_setting("CLAUSELENS_RATE_LIMIT_FORGOT", 5), window_seconds=3600,
+        )
         account = payload.account.strip()
         if account and store.get_user_for_login(account) is None:
             # Do not reveal whether the account exists; return a generic demo message.

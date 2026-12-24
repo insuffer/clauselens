@@ -147,7 +147,6 @@ def test_agent_review_cli_reports_provider_failure_as_failure(tmp_path: Path, mo
     import asyncio
 
     from pydantic_ai.exceptions import ModelTimeoutError
-    from pydantic_ai.messages import ModelResponse
     from pydantic_ai.models.function import FunctionModel
 
     from clauselens.runtime import agent as agent_mod

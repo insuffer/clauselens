@@ -29,7 +29,10 @@ docling = ["docling>=2.159,<3"]
 # Evaluation CI: statsmodels Wilson intervals + scipy cluster bootstrap (fallbacks exist if missing).
 eval = ["scipy>=1.11", "statsmodels>=0.14"]
 # Optional Harness PromptInjectionDefender (pattern detector; report-only by default).
-security = ["stackone-defender[onnx]>=0.7.4"]
+# tokenizers is required by the Tier-2 semantic classifier but is not pulled
+# in by stackone-defender[onnx] (verified 2026-12-24: tier2_available() False;
+# tokenizers 1.0 removed enable_truncation, hence the <0.23 cap).
+security = ["stackone-defender[onnx]>=0.7.4", "tokenizers>=0.20,<0.23"]
 dev = [
   "pytest>=8",
   "pytest-asyncio>=0.24",
@@ -37,6 +40,8 @@ dev = [
   "scipy>=1.11",
   "statsmodels>=0.14",
   "stackone-defender[onnx]>=0.7.4",
+  "tokenizers>=0.20,<0.23",
+  "ruff>=0.6",
 ]
 
 [project.scripts]
@@ -58,3 +63,8 @@ asyncio_default_fixture_loop_scope = "function"
 [tool.ruff]
 line-length = 110
 target-version = "py311"
+# Lint baseline ratchet: syntax + pyflakes only for now (235 findings under
+# ruff defaults, mostly FastAPI Depends B008 / broad-except style). Widen
+# rule sets incrementally; do not silently drop this gate.
+[tool.ruff.lint]
+select = ["E9", "F"]
