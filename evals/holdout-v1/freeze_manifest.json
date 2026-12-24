@@ -1,0 +1,65 @@
+{
+  "holdoutVersion": "v1",
+  "freezeDate": "2026-12-24",
+  "specVersion": "p0-2d-spec-v0",
+  "evidenceGrade": "替代证据 / silver set（单人两遍盲标 + 模型第二标注 + 本人裁决，非独立人工 gold）",
+  "contracts": [
+    {
+      "contractId": "H01",
+      "file": "shandong-fitness-service-2025.docx",
+      "title": "山东省体育健身服务合同（山东省2025版）",
+      "sourceUrl": "https://github.com/xyaini/samr-contract-templates/blob/7d2bc7fd8668daa7387b3871ab5fe9062f45f1c5/dl/%E5%9C%B0%E6%96%B9_%E5%B1%B1%E4%B8%9C/%E5%B1%B1%E4%B8%9C%E7%9C%81%E4%BD%93%E8%82%B2%E5%B1%80%20%E5%B1%B1%E4%B8%9C%E7%9C%81%E5%B8%82%E5%9C%BA%E7%9B%91%E7%9D%A3%E7%AE%A1%E7%90%86%E5%B1%80%20%E5%B1%B1%E4%B8%9C%E7%9C%81%E6%B6%88%E8%B4%B9%E8%80%85%E5%8D%8F%E4%BC%9A/%E5%B1%B1%E4%B8%9C%E7%9C%81%E4%BD%93%E8%82%B2%E5%81%A5%E8%BA%AB%E6%9C%8D%E5%8A%A1%E5%90%88%E5%90%8C%EF%BC%88%E5%B1%B1%E4%B8%9C%E7%9C%812025%E7%89%88%EF%BC%89.docx",
+      "bytes": 44582,
+      "sha256": "e203914eb659eb665def1fe410ebe6d583435d8496c4fda54c556da6aeef6dbf",
+      "pages": null,
+      "leafClauses": 13,
+      "chars": 6133
+    },
+    {
+      "contractId": "H02",
+      "file": "zhejiang-furniture-custom-2023.docx",
+      "title": "浙江省家具定制合同（浙江省2023版）",
+      "sourceUrl": "https://github.com/xyaini/samr-contract-templates/blob/7d2bc7fd8668daa7387b3871ab5fe9062f45f1c5/dl/%E5%9C%B0%E6%96%B9_%E6%B5%99%E6%B1%9F/%E6%B5%99%E6%B1%9F%E7%9C%81%E5%B8%82%E5%9C%BA%E7%9B%91%E7%AE%A1%E5%B1%80%20%E6%B5%99%E6%B1%9F%E7%9C%81%E5%AE%B6%E5%85%B7%E8%A1%8C%E4%B8%9A%E5%8D%8F%E4%BC%9A/%E6%B5%99%E6%B1%9F%E7%9C%81%E5%AE%B6%E5%85%B7%E5%AE%9A%E5%88%B6%E5%90%88%E5%90%8C%EF%BC%88%E6%B5%99%E6%B1%9F%E7%9C%812023%E7%89%88%EF%BC%89.docx",
+      "bytes": 55632,
+      "sha256": "c34ec417d1a7400441a1e5b6d6c310b949f12cc6513d4b416cf4ac99532595da",
+      "pages": null,
+      "leafClauses": 19,
+      "chars": 9080
+    },
+    {
+      "contractId": "H03",
+      "file": "beijing-arts-training-2022.docx",
+      "title": "北京市营利性文化艺术类校外培训服务合同（北京市2022版）",
+      "sourceUrl": "https://github.com/xyaini/samr-contract-templates/blob/7d2bc7fd8668daa7387b3871ab5fe9062f45f1c5/dl/%E5%9C%B0%E6%96%B9_%E5%8C%97%E4%BA%AC/%E5%8C%97%E4%BA%AC%E5%B8%82%E6%96%87%E5%8C%96%E5%92%8C%E6%97%85%E6%B8%B8%E5%B1%80%20%E5%8C%97%E4%BA%AC%E5%B8%82%E5%B8%82%E5%9C%BA%E7%9B%91%E7%AE%A1%E5%B1%80/%E5%8C%97%E4%BA%AC%E5%B8%82%E8%90%A5%E5%88%A9%E6%80%A7%E6%96%87%E5%8C%96%E8%89%BA%E6%9C%AF%E7%B1%BB%E6%A0%A1%E5%A4%96%E5%9F%B9%E8%AE%AD%E6%9C%8D%E5%8A%A1%E5%90%88%E5%90%8C%EF%BC%88%E5%8C%97%E4%BA%AC%E5%B8%822022%E7%89%88%EF%BC%89.docx",
+      "bytes": 47122,
+      "sha256": "473f7d7445c66ac6f21837ff85c6aa3af022c2a15d4dacbd06a59a94321a5a57",
+      "pages": null,
+      "leafClauses": 12,
+      "chars": 5881
+    },
+    {
+      "contractId": "H04",
+      "file": "tianjin-exhibition-investment.docx",
+      "title": "天津市展览会招商合同",
+      "sourceUrl": "https://github.com/xyaini/samr-contract-templates/blob/7d2bc7fd8668daa7387b3871ab5fe9062f45f1c5/dl/%E5%9C%B0%E6%96%B9_%E5%A4%A9%E6%B4%A5/%E5%A4%A9%E6%B4%A5%E5%B8%82%E5%B7%A5%E5%95%86%E5%B1%80%EF%BC%88%E5%B8%82%E5%9C%BA%E7%9B%91%E7%AE%A1%E5%B1%80%EF%BC%89/%E5%A4%A9%E6%B4%A5%E5%B8%82%E5%B1%95%E8%A7%88%E4%BC%9A%E6%8B%9B%E5%95%86%E5%90%88%E5%90%8C.docx",
+      "bytes": 21910,
+      "sha256": "22934afe835f99dc95109d9495111186148a3b102809da68a96dc836b29b892f",
+      "pages": null,
+      "leafClauses": 14,
+      "chars": 2980
+    }
+  ],
+  "embedded": {
+    "contractId": "H05-EMBED",
+    "relativePath": "samples/p0-1d/embedded-defects-contract.txt",
+    "title": "P0-1D 合成埋点缺陷合同（单独分组报告）",
+    "sha256": "009ed4562e86e76f992477e3d4a7d15efbd7b2d41b388c96baa46d22449c8c1e",
+    "pages": null,
+    "leafClauses": 11,
+    "chars": 650,
+    "group": "embedded_defects"
+  },
+  "annotationRows": 40,
+  "sourceRepo": "xyaini/samr-contract-templates",
+  "sourceCommit": "7d2bc7fd8668daa7387b3871ab5fe9062f45f1c5"
+}

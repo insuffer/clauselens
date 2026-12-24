@@ -1,0 +1,5 @@
+e203914eb659eb665def1fe410ebe6d583435d8496c4fda54c556da6aeef6dbf  data/external/p0-holdout-v1/shandong-fitness-service-2025.docx
+c34ec417d1a7400441a1e5b6d6c310b949f12cc6513d4b416cf4ac99532595da  data/external/p0-holdout-v1/zhejiang-furniture-custom-2023.docx
+473f7d7445c66ac6f21837ff85c6aa3af022c2a15d4dacbd06a59a94321a5a57  data/external/p0-holdout-v1/beijing-arts-training-2022.docx
+22934afe835f99dc95109d9495111186148a3b102809da68a96dc836b29b892f  data/external/p0-holdout-v1/tianjin-exhibition-investment.docx
+009ed4562e86e76f992477e3d4a7d15efbd7b2d41b388c96baa46d22449c8c1e  samples/p0-1d/embedded-defects-contract.txt

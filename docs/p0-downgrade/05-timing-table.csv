@@ -1,0 +1,5 @@
+合同,来源/类型,字数或条款数,人工审查耗时,人工发现风险数,系统运行方式,系统端到端耗时(wall),系统引擎耗时,备注,证据等级
+samples/software-development-service.txt,合成示例合同,15 个叶子条款,,,deterministic · builtin,2605.0 ms,24 ms,系统耗时含 Python CLI 冷启动；人工耗时待用户填写,真实证据（系统 n=1）；人工=待测
+samples/vendor-purchase-agreement.txt,合成示例合同,8 个叶子条款,,,deterministic · builtin,2692.8 ms,32 ms,系统耗时含 Python CLI 冷启动；人工耗时待用户填写,真实证据（系统 n=1）；人工=待测
+samples/saas-subscription-agreement.txt,合成示例合同,13 个叶子条款,,,deterministic · builtin,2380.0 ms,43 ms,系统耗时含 Python CLI 冷启动；人工耗时待用户填写,真实证据（系统 n=1）；人工=待测
+（待用户填写：本人脱敏合同或公开模板）,待填写,,,,deterministic,,,请本人完整审查计时并填写；不记录个人敏感信息,完成后：真实证据（本人 n=1）

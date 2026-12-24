@@ -335,7 +335,7 @@ $env:PYTHONPATH = "src;."
 │  ├─ src/styles/                   # 设计令牌与页面样式
 │  └─ dist/                         # 生产构建产物（由 FastAPI 托管）
 ├─ schemas/                         # 导出的 7 份 JSON Schema
-├─ tests/                           # 151 个离线测试 + 1 个可选 live Docling PDF 测试（契约、文档/Docling、引擎、CCL-DRR 种子/迁移、Agent 运行时、可观测性、评测、消融、Critic/安全、API、报告导出、CLI/replay、IO 守卫、P0 租户/RBAC/脱敏/审计/人工复核/预算）
+├─ tests/                           # 153 个离线测试 + 1 个可选 live Docling PDF 测试（契约、文档/Docling、引擎、CCL-DRR 种子/迁移、Agent 运行时、可观测性、评测、消融、Critic/安全、API、报告导出、CLI/replay、IO 守卫、P0 租户/RBAC/脱敏/审计/人工复核/预算、P0 降级验证/埋点）
 ├─ configs/prompts/b0_long_context.md # B0 长上下文基线可信 instructions
 ├─ docs/ABLATION.md                 # B0/B1/B2a/B2 真实模型消融结果、CI 重叠与 Critic 去留
 ├─ docs/INJECTION_LIVE.md           # 真实模型子集注入实验：defender 命中率、block 消融、Tier-2 语义检测
@@ -343,6 +343,8 @@ $env:PYTHONPATH = "src;."
 ├─ docs/AGENT_MORE_CONTRACTS_TEST.md # 新增 23 份官方合同解析/确定性预检 + 12 份真实 Agent 批量测试与分歧
 ├─ docs/ONLINE_DATASETS_TEST.md     # 公开数据集（CUAD / CCL-DRR / CRRBench）下载与解析/检索/标签测试
 ├─ docs/CCL_DRR_SEED_DATA.md        # 工作台测试数据：CCL-DRR 7 份拼接合同、引擎实测统计、边界与迁移
+├─ docs/p0-downgrade/               # P0-1D/P0-2D 降级验证：二手调研、SOP v0、埋点测试、计时表、证据台账
+├─ evals/holdout-v1/                # holdout v1 冻结记录、哈希、标注规范 v0 与 40 项空白标注表
 ├─ docs/SECURITY_EVAL.md            # M5：Critic / PromptInjectionDefender / 注入配对实验说明与边界
 ├─ docs/screenshots/                # 界面截图
 └─ data/                            # 运行时数据库、上传文件、外部测试数据（gitignore）
@@ -380,7 +382,7 @@ $env:PYTHONPATH = "src;."
 powershell -ExecutionPolicy Bypass -File scripts\verify.ps1
 # 等价于：
 $env:PYTHONPATH = "src"
-.venv\Scripts\python.exe -m pytest -q      # 151 passed, 1 skipped（live PDF 可选）
+.venv\Scripts\python.exe -m pytest -q      # 153 passed, 1 skipped（live PDF 可选）
 cd web; npm run build                      # tsc --noEmit + vite build
 ```
 

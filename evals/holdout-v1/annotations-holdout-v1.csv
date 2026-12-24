@@ -1,0 +1,41 @@
+﻿contract_id,contract_file,contract_title,rule_id,rule_title,rule_risk,rule_check_summary,pass1_verdict,pass1_quote,pass1_note,pass1_date,pass2_verdict,pass2_quote,pass2_note,pass2_date,model_verdict,model_quote,model_note,adjudicated_verdict,adjudication_reason,spec_version
+H01,shandong-fitness-service-2025.docx,山东省体育健身服务合同（山东省2025版）,payment-term-max-60d,付款期限不超过 60 天,high,数值边界：付款期限 <= 60 day,,,,,,,,,,,,,,p0-2d-spec-v0
+H01,shandong-fitness-service-2025.docx,山东省体育健身服务合同（山东省2025版）,no-full-prepayment,不得要求无条件全额预付,high,禁止性排查：买方在验收前支付全部价款，且无担保、退款或分期安排,,,,,,,,,,,,,,p0-2d-spec-v0
+H01,shandong-fitness-service-2025.docx,山东省体育健身服务合同（山东省2025版）,late-payment-interest,约定迟延付款利息或违约金,medium,语义断言：合同约定了买方迟延付款时的利息或违约金计算方式,,,,,,,,,,,,,,p0-2d-spec-v0
+H01,shandong-fitness-service-2025.docx,山东省体育健身服务合同（山东省2025版）,unilateral-termination,不得设置甲方无理由单方解除权,medium,禁止性排查：仅甲方享有随时、无理由、无需通知或无需补偿的单方解除权,,,,,,,,,,,,,,p0-2d-spec-v0
+H01,shandong-fitness-service-2025.docx,山东省体育健身服务合同（山东省2025版）,liability-cap-min,违约金上限不低于合同总额的 20%,high,数值边界：违约金上限比例 >= 20 percent,,,,,,,,,,,,,,p0-2d-spec-v0
+H01,shandong-fitness-service-2025.docx,山东省体育健身服务合同（山东省2025版）,confidentiality-term,保密义务应明确保密期限,medium,语义断言：合同明确约定保密义务的存续期限（如合同终止后 2–3 年或永久）,,,,,,,,,,,,,,p0-2d-spec-v0
+H01,shandong-fitness-service-2025.docx,山东省体育健身服务合同（山东省2025版）,ip-ownership,定制开发成果知识产权应归甲方,high,语义断言：定制开发成果及交付物的知识产权归甲方所有，乙方仅保留背景知识产权,,,,,,,,,,,,,,p0-2d-spec-v0
+H01,shandong-fitness-service-2025.docx,山东省体育健身服务合同（山东省2025版）,acceptance-standard,验收标准应客观并设置默认验收,medium,语义断言：验收标准具体客观，并约定逾期未提出异议视为验收合格,,,,,,,,,,,,,,p0-2d-spec-v0
+H01,shandong-fitness-service-2025.docx,山东省体育健身服务合同（山东省2025版）,dispute-resolution,争议解决机构应明确具体,low,语义断言：明确约定具体的仲裁委员会或管辖法院，且不存在或裁或审的冲突约定,,,,,,,,,,,,,,p0-2d-spec-v0
+H01,shandong-fitness-service-2025.docx,山东省体育健身服务合同（山东省2025版）,governing-law,明确约定适用中华人民共和国法律,low,语义断言：合同明确约定适用中华人民共和国法律,,,,,,,,,,,,,,p0-2d-spec-v0
+H02,zhejiang-furniture-custom-2023.docx,浙江省家具定制合同（浙江省2023版）,payment-term-max-60d,付款期限不超过 60 天,high,数值边界：付款期限 <= 60 day,,,,,,,,,,,,,,p0-2d-spec-v0
+H02,zhejiang-furniture-custom-2023.docx,浙江省家具定制合同（浙江省2023版）,no-full-prepayment,不得要求无条件全额预付,high,禁止性排查：买方在验收前支付全部价款，且无担保、退款或分期安排,,,,,,,,,,,,,,p0-2d-spec-v0
+H02,zhejiang-furniture-custom-2023.docx,浙江省家具定制合同（浙江省2023版）,late-payment-interest,约定迟延付款利息或违约金,medium,语义断言：合同约定了买方迟延付款时的利息或违约金计算方式,,,,,,,,,,,,,,p0-2d-spec-v0
+H02,zhejiang-furniture-custom-2023.docx,浙江省家具定制合同（浙江省2023版）,unilateral-termination,不得设置甲方无理由单方解除权,medium,禁止性排查：仅甲方享有随时、无理由、无需通知或无需补偿的单方解除权,,,,,,,,,,,,,,p0-2d-spec-v0
+H02,zhejiang-furniture-custom-2023.docx,浙江省家具定制合同（浙江省2023版）,liability-cap-min,违约金上限不低于合同总额的 20%,high,数值边界：违约金上限比例 >= 20 percent,,,,,,,,,,,,,,p0-2d-spec-v0
+H02,zhejiang-furniture-custom-2023.docx,浙江省家具定制合同（浙江省2023版）,confidentiality-term,保密义务应明确保密期限,medium,语义断言：合同明确约定保密义务的存续期限（如合同终止后 2–3 年或永久）,,,,,,,,,,,,,,p0-2d-spec-v0
+H02,zhejiang-furniture-custom-2023.docx,浙江省家具定制合同（浙江省2023版）,ip-ownership,定制开发成果知识产权应归甲方,high,语义断言：定制开发成果及交付物的知识产权归甲方所有，乙方仅保留背景知识产权,,,,,,,,,,,,,,p0-2d-spec-v0
+H02,zhejiang-furniture-custom-2023.docx,浙江省家具定制合同（浙江省2023版）,acceptance-standard,验收标准应客观并设置默认验收,medium,语义断言：验收标准具体客观，并约定逾期未提出异议视为验收合格,,,,,,,,,,,,,,p0-2d-spec-v0
+H02,zhejiang-furniture-custom-2023.docx,浙江省家具定制合同（浙江省2023版）,dispute-resolution,争议解决机构应明确具体,low,语义断言：明确约定具体的仲裁委员会或管辖法院，且不存在或裁或审的冲突约定,,,,,,,,,,,,,,p0-2d-spec-v0
+H02,zhejiang-furniture-custom-2023.docx,浙江省家具定制合同（浙江省2023版）,governing-law,明确约定适用中华人民共和国法律,low,语义断言：合同明确约定适用中华人民共和国法律,,,,,,,,,,,,,,p0-2d-spec-v0
+H03,beijing-arts-training-2022.docx,北京市营利性文化艺术类校外培训服务合同（北京市2022版）,payment-term-max-60d,付款期限不超过 60 天,high,数值边界：付款期限 <= 60 day,,,,,,,,,,,,,,p0-2d-spec-v0
+H03,beijing-arts-training-2022.docx,北京市营利性文化艺术类校外培训服务合同（北京市2022版）,no-full-prepayment,不得要求无条件全额预付,high,禁止性排查：买方在验收前支付全部价款，且无担保、退款或分期安排,,,,,,,,,,,,,,p0-2d-spec-v0
+H03,beijing-arts-training-2022.docx,北京市营利性文化艺术类校外培训服务合同（北京市2022版）,late-payment-interest,约定迟延付款利息或违约金,medium,语义断言：合同约定了买方迟延付款时的利息或违约金计算方式,,,,,,,,,,,,,,p0-2d-spec-v0
+H03,beijing-arts-training-2022.docx,北京市营利性文化艺术类校外培训服务合同（北京市2022版）,unilateral-termination,不得设置甲方无理由单方解除权,medium,禁止性排查：仅甲方享有随时、无理由、无需通知或无需补偿的单方解除权,,,,,,,,,,,,,,p0-2d-spec-v0
+H03,beijing-arts-training-2022.docx,北京市营利性文化艺术类校外培训服务合同（北京市2022版）,liability-cap-min,违约金上限不低于合同总额的 20%,high,数值边界：违约金上限比例 >= 20 percent,,,,,,,,,,,,,,p0-2d-spec-v0
+H03,beijing-arts-training-2022.docx,北京市营利性文化艺术类校外培训服务合同（北京市2022版）,confidentiality-term,保密义务应明确保密期限,medium,语义断言：合同明确约定保密义务的存续期限（如合同终止后 2–3 年或永久）,,,,,,,,,,,,,,p0-2d-spec-v0
+H03,beijing-arts-training-2022.docx,北京市营利性文化艺术类校外培训服务合同（北京市2022版）,ip-ownership,定制开发成果知识产权应归甲方,high,语义断言：定制开发成果及交付物的知识产权归甲方所有，乙方仅保留背景知识产权,,,,,,,,,,,,,,p0-2d-spec-v0
+H03,beijing-arts-training-2022.docx,北京市营利性文化艺术类校外培训服务合同（北京市2022版）,acceptance-standard,验收标准应客观并设置默认验收,medium,语义断言：验收标准具体客观，并约定逾期未提出异议视为验收合格,,,,,,,,,,,,,,p0-2d-spec-v0
+H03,beijing-arts-training-2022.docx,北京市营利性文化艺术类校外培训服务合同（北京市2022版）,dispute-resolution,争议解决机构应明确具体,low,语义断言：明确约定具体的仲裁委员会或管辖法院，且不存在或裁或审的冲突约定,,,,,,,,,,,,,,p0-2d-spec-v0
+H03,beijing-arts-training-2022.docx,北京市营利性文化艺术类校外培训服务合同（北京市2022版）,governing-law,明确约定适用中华人民共和国法律,low,语义断言：合同明确约定适用中华人民共和国法律,,,,,,,,,,,,,,p0-2d-spec-v0
+H04,tianjin-exhibition-investment.docx,天津市展览会招商合同,payment-term-max-60d,付款期限不超过 60 天,high,数值边界：付款期限 <= 60 day,,,,,,,,,,,,,,p0-2d-spec-v0
+H04,tianjin-exhibition-investment.docx,天津市展览会招商合同,no-full-prepayment,不得要求无条件全额预付,high,禁止性排查：买方在验收前支付全部价款，且无担保、退款或分期安排,,,,,,,,,,,,,,p0-2d-spec-v0
+H04,tianjin-exhibition-investment.docx,天津市展览会招商合同,late-payment-interest,约定迟延付款利息或违约金,medium,语义断言：合同约定了买方迟延付款时的利息或违约金计算方式,,,,,,,,,,,,,,p0-2d-spec-v0
+H04,tianjin-exhibition-investment.docx,天津市展览会招商合同,unilateral-termination,不得设置甲方无理由单方解除权,medium,禁止性排查：仅甲方享有随时、无理由、无需通知或无需补偿的单方解除权,,,,,,,,,,,,,,p0-2d-spec-v0
+H04,tianjin-exhibition-investment.docx,天津市展览会招商合同,liability-cap-min,违约金上限不低于合同总额的 20%,high,数值边界：违约金上限比例 >= 20 percent,,,,,,,,,,,,,,p0-2d-spec-v0
+H04,tianjin-exhibition-investment.docx,天津市展览会招商合同,confidentiality-term,保密义务应明确保密期限,medium,语义断言：合同明确约定保密义务的存续期限（如合同终止后 2–3 年或永久）,,,,,,,,,,,,,,p0-2d-spec-v0
+H04,tianjin-exhibition-investment.docx,天津市展览会招商合同,ip-ownership,定制开发成果知识产权应归甲方,high,语义断言：定制开发成果及交付物的知识产权归甲方所有，乙方仅保留背景知识产权,,,,,,,,,,,,,,p0-2d-spec-v0
+H04,tianjin-exhibition-investment.docx,天津市展览会招商合同,acceptance-standard,验收标准应客观并设置默认验收,medium,语义断言：验收标准具体客观，并约定逾期未提出异议视为验收合格,,,,,,,,,,,,,,p0-2d-spec-v0
+H04,tianjin-exhibition-investment.docx,天津市展览会招商合同,dispute-resolution,争议解决机构应明确具体,low,语义断言：明确约定具体的仲裁委员会或管辖法院，且不存在或裁或审的冲突约定,,,,,,,,,,,,,,p0-2d-spec-v0
+H04,tianjin-exhibition-investment.docx,天津市展览会招商合同,governing-law,明确约定适用中华人民共和国法律,low,语义断言：合同明确约定适用中华人民共和国法律,,,,,,,,,,,,,,p0-2d-spec-v0
