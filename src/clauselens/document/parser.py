@@ -24,6 +24,14 @@ from .tables import merge_cross_page_tables
 
 SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".txt", ".md", ".markdown"}
 MAX_FILE_BYTES = 50 * 1024 * 1024
+# Decompression/structure amplification caps: a small compressed file must
+# not expand into unbounded CPU/memory (PDF flate bombs, DOCX gridSpan).
+MAX_EXTRACTED_CHARS = 2_000_000
+MAX_CLAUSES = 5_000
+MAX_PDF_PAGES = 1_000
+MAX_DOCX_PART_BYTES = 32 * 1024 * 1024
+MAX_TABLE_ROWS = 2_000
+MAX_TABLE_COLS = 64
 
 _CLAUSE_HEADING_RE = re.compile(
     r"^\s*第\s*([0-9０-９一二三四五六七八九十百千零〇\.．]+)\s*条(?:\s*[、.．:：\-—·]?\s*(.*))?$"
@@ -196,6 +204,8 @@ def normalize_text(text: str) -> str:
     if not text:
         return ""
     text = unicodedata.normalize("NFKC", text)
+    # Strip XML-1.0-illegal control chars: they poison DOCX export later.
+    text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]", "", text)
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     text = text.replace("\u200b", "").replace("\ufeff", "").replace("\u00ad", "")
     text = re.sub(r"[\u2018\u2019\u201a\u201b\u2032]", "'", text)
@@ -303,6 +313,10 @@ def _extract_pdf(data: bytes) -> tuple[list[TextBlock], int, list[int], list[str
     scanned_pages: list[int] = []
     warnings: list[str] = []
     page_count = doc.page_count
+    if page_count > MAX_PDF_PAGES:
+        doc.close()
+        raise DocumentRejected(f"PDF 页数超过 {MAX_PDF_PAGES} 页上限，请拆分后重新上传。", code="too_large")
+    extracted_chars = 0
     try:
         for page_index in range(page_count):
             page = doc.load_page(page_index)
@@ -343,6 +357,9 @@ def _extract_pdf(data: bytes) -> tuple[list[TextBlock], int, list[int], list[str
             if density < 50:
                 scanned_pages.append(page_no)
             page_blocks.sort(key=lambda blk: (round(blk.bbox[1] * 200) if blk.bbox else 0, blk.bbox[0] if blk.bbox else 0))
+            extracted_chars += len(page_text)
+            if extracted_chars > MAX_EXTRACTED_CHARS:
+                raise DocumentRejected("文档提取文本超过上限，请拆分后重新上传。", code="too_large")
             blocks.extend(page_blocks)
     finally:
         doc.close()
@@ -362,6 +379,18 @@ def _extract_docx(data: bytes) -> tuple[list[TextBlock], None, list[int], list[s
     except Exception as exc:  # pragma: no cover
         raise DocumentRejected("当前环境缺少 DOCX 解析组件，无法读取该文件。", code="parser_unavailable") from exc
 
+    # Pre-check uncompressed part sizes before python-docx materialises them.
+    try:
+        import zipfile
+
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            for info in archive.infolist():
+                if info.file_size > MAX_DOCX_PART_BYTES:
+                    raise DocumentRejected("DOCX 内部部件解压后超过上限，请拆分后重新上传。", code="too_large")
+    except DocumentRejected:
+        raise
+    except Exception as exc:
+        raise DocumentRejected("DOCX 文件已损坏或格式不受支持，无法解析。", code="invalid_docx") from exc
     try:
         doc = Document(io.BytesIO(data))
     except Exception as exc:
@@ -370,18 +399,32 @@ def _extract_docx(data: bytes) -> tuple[list[TextBlock], None, list[int], list[s
     blocks: list[TextBlock] = []
     body = doc.element.body
     counter = 0
+    extracted_chars = 0
     for child in body.iterchildren():
         tag = child.tag.split("}")[-1]
         if tag == "p":
             paragraph = Paragraph(child, doc)
             text = normalize_text(paragraph.text)
+            extracted_chars += len(text)
+            if extracted_chars > MAX_EXTRACTED_CHARS:
+                raise DocumentRejected("文档提取文本超过上限，请拆分后重新上传。", code="too_large")
             if text:
                 blocks.append(TextBlock(text=text, block_id=f"docx-p{counter}"))
                 counter += 1
         elif tag == "tbl":
             table = Table(child, doc)
+            # gridSpan materialisation: row.cells expands merged spans, so
+            # cap rows/cols from the XML grid before touching row.cells.
+            grid_cols = len(table._tbl.tblGrid) if table._tbl.tblGrid is not None else 0  # noqa: SLF001
+            if grid_cols > MAX_TABLE_COLS:
+                raise DocumentRejected("DOCX 表格列数超过上限，请拆分后重新上传。", code="too_large")
             for row_index, row in enumerate(table.rows):
-                cells = [normalize_text(cell.text).replace("\n", " ") for cell in row.cells]
+                if row_index >= MAX_TABLE_ROWS:
+                    raise DocumentRejected("DOCX 表格行数超过上限，请拆分后重新上传。", code="too_large")
+                raw_cells = row.cells
+                if len(raw_cells) > MAX_TABLE_COLS:
+                    raise DocumentRejected("DOCX 表格列数超过上限，请拆分后重新上传。", code="too_large")
+                cells = [normalize_text(cell.text).replace("\n", " ") for cell in raw_cells]
                 deduped: list[str] = []
                 for cell in cells:
                     if not deduped or deduped[-1] != cell:
@@ -644,6 +687,10 @@ def resolve_parser_engine(engine: str | None = None) -> str:
 def _parse_with_builtin(data: bytes, filename: str, digest: str, *, allow_partial: bool = False) -> ParsedContract:
     """PyMuPDF / python-docx / text decoder fallback parser."""
     blocks, page_count, scanned_pages, warnings, source_format = extract_blocks(data, filename)
+    if sum(len(b.text) for b in blocks) > MAX_EXTRACTED_CHARS:
+        raise DocumentRejected("文档提取文本超过上限，请拆分后重新上传。", code="too_large")
+    if len(blocks) > MAX_CLAUSES * 4:
+        raise DocumentRejected("文档段落数量超过上限，请拆分后重新上传。", code="too_large")
     blocks, table_warnings = merge_cross_page_tables(blocks)
     warnings.extend(table_warnings)
 
@@ -695,6 +742,8 @@ def _parse_with_builtin(data: bytes, filename: str, digest: str, *, allow_partia
         has_clause_headings=has_clause_headings,
         cn_section_headings=cn_section_headings,
     )
+    if len(clauses) > MAX_CLAUSES:
+        raise DocumentRejected("文档条款数量超过上限，请拆分后重新上传。", code="too_large")
 
     parsed = ParsedContract(
         filename=Path(filename).name,

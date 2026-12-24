@@ -154,10 +154,10 @@ export const api = {
   contract(id: string): Promise<ContractDetail> {
     return request(`/contracts/${encodeURIComponent(id)}`)
   },
-  adoptSuggestion(contractId: string, suggestionId: string, adopted?: boolean): Promise<{ suggestion: unknown; contract: ContractDetail }> {
+  adoptSuggestion(contractId: string, suggestionId: string, adopted: boolean): Promise<{ suggestion: unknown; contract: ContractDetail }> {
     return request(`/contracts/${encodeURIComponent(contractId)}/suggestions/${encodeURIComponent(suggestionId)}/adopt`, {
       method: 'POST',
-      body: jsonBody(adopted === undefined ? {} : { adopted }),
+      body: jsonBody({ adopted }),
     })
   },
   createReview(payload: { file?: File; text?: string; title?: string; counterparty?: string; type?: string; mode?: ReviewMode }): Promise<ReviewResponse> {

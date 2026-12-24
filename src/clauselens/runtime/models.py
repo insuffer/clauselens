@@ -80,10 +80,23 @@ def load_agent_config(
     path = Path(config_path) if config_path else DEFAULT_CONFIG_PATH
     raw: dict[str, Any] = {}
     if path.exists():
-        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        loaded = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        if not isinstance(loaded, dict):
+            raise ValueError(f"models 配置顶层必须为映射（mapping），当前为 {type(loaded).__name__}：{path}")
+        raw = loaded
     agent_name = str(raw.get("default_agent") or "rule_reviewer")
     agents = raw.get("agents") or {}
+    if not isinstance(agents, dict):
+        raise ValueError("models 配置 agents 必须为映射")
     agent_cfg = agents.get(agent_name) or {}
+    if not isinstance(agent_cfg, dict):
+        raise ValueError(f"models 配置 agents.{agent_name} 必须为映射")
+    if agent_cfg.get("model") is not None and not isinstance(agent_cfg.get("model"), str):
+        raise ValueError(f"models 配置 agents.{agent_name}.model 必须为字符串")
+    if agent_cfg.get("model_settings") is not None and not isinstance(agent_cfg.get("model_settings"), dict):
+        raise ValueError(f"models 配置 agents.{agent_name}.model_settings 必须为映射")
+    if raw.get("budget") is not None and not isinstance(raw.get("budget"), dict):
+        raise ValueError("models 配置 budget 必须为映射")
     spec = (
         (model_override or "").strip()
         or os.environ.get("CLAUSELENS_MODEL", "").strip()

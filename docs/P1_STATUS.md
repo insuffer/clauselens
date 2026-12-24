@@ -73,3 +73,15 @@ SQLite → Postgres/任务队列（单机 SQLite 是当前明确取舍，限流�
   `CLAUSELENS_DEMO_AUTH=0`，compose 已透传该变量。
 - `--allow-partial` 的缺失类结论可能不成立，退出码 3 与 partial 标记就是为此；
   不得把 partial 结果计入评测通过或完整审查结论。
+
+## 深挖 bug 轮（2026-12-24，本地未推）
+
+三路并行复现（状态机/并发/越权、边界输入、模型输出/数据一致性/前端静态），
+只修复现确认的：SPA 静态前缀穿越、settings 毒化、数值证据子串误判、
+PII 分片绕过与变体漏检、报告确认不冻结、复核认领无排他、审查创建无幂等、
+ToolGuard 在途不去重、多进程 CAS（验证码/复核/编号）+ WAL、解析放大上限、
+上传失败孤儿文件、控制字符毒化 DOCX 导出、budget 畸形/覆盖无上限、
+MCP structured 未限长、metrics 漏记 500、forgot 枚举、adopt toggle。
+测试：190 → **219 passed / 2 skipped**（新增 `tests/test_bug_hunt.py` 29 项）。
+暂缓（已记录）：rules 多租户复合主键、通知 per-user 已读、前端 token 存储、
+删除合同接口、审计与业务同事务（现为审计失败记日志不拖垮已提交业务）。

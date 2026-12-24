@@ -180,6 +180,8 @@ async def review_finding_with_critic(
 
     review = result.output
     rationale = _sanitize_rationale(review.rationale, deps.canary)
+    if deps.masker is not None:
+        rationale = deps.masker.mask(rationale)
     if review.decision == "uphold":
         return CriticRunResult(
             status="uphold",

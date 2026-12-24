@@ -389,7 +389,7 @@ CI 四 job（backend/tier2-onnx/frontend/docker）已在 GitHub 实跑全绿。
 powershell -ExecutionPolicy Bypass -File scripts\verify.ps1
 # 等价于：
 $env:PYTHONPATH = "src"
-.venv\Scripts\python.exe -m pytest -q      # 190 passed, 2 skipped（Docling 可选集成）
+.venv\Scripts\python.exe -m pytest -q      # 219 passed, 2 skipped（Docling 可选集成）
 cd web; npm run build                      # tsc --noEmit + vite build
 ```
 

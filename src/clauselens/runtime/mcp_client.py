@@ -32,7 +32,7 @@ from typing import Any
 
 from pydantic_ai.framing import RegisteredTag, register_tag, wrap
 
-from .tool_policy import EXTERNAL_TOOL_REGISTRY, ToolGuard, check_tool_call
+from .tool_policy import EXTERNAL_TOOL_REGISTRY, ToolGuard, argument_fingerprint, check_tool_call
 
 EXTERNAL_RESULT_TAG: RegisteredTag = register_tag("external_tool_result")
 
@@ -207,12 +207,34 @@ class GovernedMCPClient:
 
         def invoke() -> dict[str, Any]:
             result = self._run(tool_name, arguments)
+            if getattr(result, "is_error", False):
+                # Raised inside the guard so tool errors count toward the
+                # circuit breaker instead of being cached as success.
+                raise RuntimeError(f"MCP tool {tool_name} returned an error result")
             texts: list[str] = []
+            unsupported = 0
+            total_chars = 0
             for block in getattr(result, "content", []) or []:
                 text = getattr(block, "text", None)
                 if isinstance(text, str):
+                    total_chars += len(text)
+                    if total_chars > MAX_RESULT_CHARS * 4:
+                        raise RuntimeError(f"MCP tool {tool_name} result exceeds size cap")
                     texts.append(text)
+                else:
+                    unsupported += 1
             structured = getattr(result, "structured_content", None)
+            if structured is not None:
+                serialized = json.dumps(structured, ensure_ascii=False, default=str)
+                if len(serialized) > MAX_RESULT_CHARS:
+                    # Reject rather than truncate: truncated JSON is corrupt
+                    # data, and uncapped structured bypassed the size cap.
+                    raise RuntimeError(f"MCP tool {tool_name} structured result exceeds size cap")
+            if not texts and structured is None:
+                raise RuntimeError(
+                    f"MCP tool {tool_name} returned no text/structured content"
+                    + (f" ({unsupported} unsupported content block(s))" if unsupported else "")
+                )
             raw = "\n".join(texts) if texts else json.dumps(structured, ensure_ascii=False, default=str)
             if structured is None and texts:
                 # Many servers return JSON only as text content.
@@ -220,15 +242,18 @@ class GovernedMCPClient:
                     structured = json.loads(texts[0])
                 except (json.JSONDecodeError, ValueError):
                     structured = None
-            if getattr(result, "is_error", False):
-                # Raised inside the guard so tool errors count toward the
-                # circuit breaker instead of being cached as success.
-                raise RuntimeError(f"MCP tool {tool_name} returned an error result")
+                if structured is not None and len(json.dumps(structured, ensure_ascii=False, default=str)) > MAX_RESULT_CHARS:
+                    raise RuntimeError(f"MCP tool {tool_name} structured result exceeds size cap")
             return {
                 "tool": tool_name,
                 "is_error": False,
                 "structured": structured,
+                "unsupported_content_blocks": unsupported,
                 "framed_result": frame_external_result(tool_name, raw),
             }
 
-        return self._guard(tool_name).call(invoke, idempotency_key=idempotency_key)
+        return self._guard(tool_name).call(
+            invoke,
+            idempotency_key=idempotency_key,
+            fingerprint=argument_fingerprint(arguments or {}),
+        )

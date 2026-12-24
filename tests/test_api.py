@@ -111,9 +111,11 @@ def test_adopt_suggestion_toggles_and_persists(client: TestClient, auth: dict[st
     assert body["contract"]["adoptedCount"] == 1
     detail = client.get("/api/contracts/ct_ccl_01", headers=auth).json()
     assert next(s for s in detail["suggestions"] if s["id"] == suggestion_id)["adopted"] is True
-    toggled = client.post(f"/api/contracts/ct_ccl_01/suggestions/{suggestion_id}/adopt", headers=auth, json={}).json()
+    toggled = client.post(f"/api/contracts/ct_ccl_01/suggestions/{suggestion_id}/adopt", headers=auth, json={"adopted": False}).json()
     assert toggled["suggestion"]["adopted"] is False
-    assert client.post("/api/contracts/ct_ccl_01/suggestions/nope/adopt", headers=auth, json={}).status_code == 404
+    # Body-less toggle is rejected: retries must not flip the state back.
+    assert client.post(f"/api/contracts/ct_ccl_01/suggestions/{suggestion_id}/adopt", headers=auth, json={}).status_code == 422
+    assert client.post("/api/contracts/ct_ccl_01/suggestions/nope/adopt", headers=auth, json={"adopted": True}).status_code == 404
 
 
 def test_upload_review_creates_contract_and_updates_analytics(client: TestClient, auth: dict[str, str]) -> None:

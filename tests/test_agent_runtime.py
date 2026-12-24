@@ -225,7 +225,8 @@ async def test_tool_retry_exhaustion_becomes_needs_human_verifier_rejected() -> 
     assert finding.created_by == "runtime"
     assert finding.coverage.status.value == "partial"
     assert finding.evidence == []
-    assert outcome.exit_code == 0 and outcome.incomplete is False
+    # All rules verifier-rejected = not a completed review (exit 3).
+    assert outcome.exit_code == 3 and outcome.incomplete is True
     assert calls["n"] == 3
     assert outcome.usage["model_requests"] == 3
     assert outcome.usage["tool_attempts"] == 3

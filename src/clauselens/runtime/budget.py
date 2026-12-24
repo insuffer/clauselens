@@ -7,7 +7,9 @@ independently instead of collapsed into one opaque number.
 
 from __future__ import annotations
 
+import math
 import os
+import threading
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -31,18 +33,43 @@ class RuleBudget:
     max_llm_calls_total: int = 120
     max_cost_usd_total: float = 0.15
 
+    _INT_FIELDS = (
+        "max_llm_calls_per_rule",
+        "max_tool_calls_per_rule",
+        "max_tool_attempts_total",
+        "max_retry_feedback_total",
+        "tool_retries_per_tool",
+        "max_llm_calls_total",
+    )
+    _FLOAT_FIELDS = ("max_wall_time_seconds_per_rule", "max_cost_usd_total")
+    # Sane ceilings: overrides may tighten operator config, never raise it
+    # to effectively-unlimited values.
+    _CEILINGS = {
+        "max_llm_calls_per_rule": 1000,
+        "max_tool_calls_per_rule": 1000,
+        "max_tool_attempts_total": 10000,
+        "max_retry_feedback_total": 1000,
+        "tool_retries_per_tool": 20,
+        "max_llm_calls_total": 100000,
+        "max_wall_time_seconds_per_rule": 86400.0,
+        "max_cost_usd_total": 100000.0,
+    }
+
     def __post_init__(self) -> None:
-        for name in (
-            "max_llm_calls_per_rule",
-            "max_tool_calls_per_rule",
-            "max_tool_attempts_total",
-            "max_retry_feedback_total",
-            "max_llm_calls_total",
-        ):
-            if getattr(self, name) < 0:
-                raise ValueError(f"{name} must be non-negative")
-        if self.tool_retries_per_tool < 0:
-            raise ValueError("tool_retries_per_tool must be non-negative")
+        for name in self._INT_FIELDS:
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise ValueError(f"{name} must be an integer")
+            if value < 0 or value > self._CEILINGS[name]:
+                raise ValueError(f"{name} must be between 0 and {self._CEILINGS[name]}")
+        for name in self._FLOAT_FIELDS:
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ValueError(f"{name} must be a number")
+            if not math.isfinite(float(value)):
+                raise ValueError(f"{name} must be finite")
+            if float(value) > self._CEILINGS[name]:
+                raise ValueError(f"{name} exceeds ceiling {self._CEILINGS[name]}")
         if self.max_wall_time_seconds_per_rule <= 0:
             raise ValueError("max_wall_time_seconds_per_rule must be positive")
         if self.max_cost_usd_total < 0:
@@ -51,17 +78,23 @@ class RuleBudget:
     @classmethod
     def from_mapping(cls, data: dict[str, Any] | None) -> "RuleBudget":
         data = data or {}
+        if not isinstance(data, dict):
+            raise ValueError("budget must be a JSON object")
         defaults = cls()
-        return cls(
-            max_llm_calls_per_rule=int(_pick(data, "max_llm_calls_per_rule", "maxLlmCallsPerRule", defaults.max_llm_calls_per_rule)),
-            max_tool_calls_per_rule=int(_pick(data, "max_tool_calls_per_rule", "maxToolCallsPerRule", defaults.max_tool_calls_per_rule)),
-            max_tool_attempts_total=int(_pick(data, "max_tool_attempts_total", "maxToolAttemptsTotal", defaults.max_tool_attempts_total)),
-            max_retry_feedback_total=int(_pick(data, "max_retry_feedback_total", "maxRetryFeedbackTotal", defaults.max_retry_feedback_total)),
-            tool_retries_per_tool=int(_pick(data, "tool_retries_per_tool", "toolRetriesPerTool", defaults.tool_retries_per_tool)),
-            max_wall_time_seconds_per_rule=float(_pick(data, "max_wall_time_seconds_per_rule", "maxWallTimeSecondsPerRule", defaults.max_wall_time_seconds_per_rule)),
-            max_llm_calls_total=int(_pick(data, "max_llm_calls_total", "maxLlmCallsTotal", defaults.max_llm_calls_total)),
-            max_cost_usd_total=float(_pick(data, "max_cost_usd_total", "maxCostUsdTotal", defaults.max_cost_usd_total)),
-        )
+        values: dict[str, Any] = {}
+        for name in cls._INT_FIELDS:
+            camel = cls._FIELD_ALIASES[name]
+            raw = _pick(data, name, camel, getattr(defaults, name))
+            if isinstance(raw, bool) or not isinstance(raw, int):
+                raise ValueError(f"{name} must be an integer")
+            values[name] = raw
+        for name in cls._FLOAT_FIELDS:
+            camel = cls._FIELD_ALIASES[name]
+            raw = _pick(data, name, camel, getattr(defaults, name))
+            if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+                raise ValueError(f"{name} must be a number")
+            values[name] = float(raw)
+        return cls(**values)
 
     _FIELD_ALIASES = {
         "max_llm_calls_per_rule": "maxLlmCallsPerRule",
@@ -95,6 +128,13 @@ class RuleBudget:
             snake = key
             if key in self._FIELD_ALIASES.values():
                 snake = next(k for k, v in self._FIELD_ALIASES.items() if v == key)
+            current = getattr(self, snake)
+            # Overrides tighten only: raising above operator config (or
+            # turning a finite cost cap into 0=unlimited) is rejected.
+            if snake == "max_cost_usd_total" and current > 0 and isinstance(value, (int, float)) and not isinstance(value, bool) and float(value) == 0:
+                raise ValueError("max_cost_usd_total override cannot disable the operator cost cap")
+            if isinstance(value, (int, float)) and not isinstance(value, bool) and float(value) > float(current):
+                raise ValueError(f"budget override {key} exceeds operator-configured limit {current}")
             values[snake] = value
         return RuleBudget.from_mapping(values)
 
@@ -145,10 +185,13 @@ class GlobalLedger:
     """Tracks aggregate model requests and estimated cost across rules."""
 
     def __init__(self, max_llm_calls_total: int, max_cost_usd_total: float):
+        if isinstance(max_cost_usd_total, bool) or not math.isfinite(float(max_cost_usd_total)):
+            raise ValueError("max_cost_usd_total must be finite")
         self.max_llm_calls_total = max(0, int(max_llm_calls_total))
         self.max_cost_usd_total = max(0.0, float(max_cost_usd_total))
         self.model_requests = 0
         self.estimated_cost_usd = 0.0
+        self._lock = threading.Lock()
 
     @property
     def remaining_llm_calls(self) -> int:
@@ -168,9 +211,10 @@ class GlobalLedger:
         return True
 
     def charge(self, *, model_requests: int, cost_usd: float) -> None:
-        self.model_requests += max(0, int(model_requests))
-        if cost_usd and cost_usd > 0:
-            self.estimated_cost_usd = round(self.estimated_cost_usd + float(cost_usd), 8)
+        with self._lock:
+            self.model_requests += max(0, int(model_requests))
+            if cost_usd and math.isfinite(float(cost_usd)) and cost_usd > 0:
+                self.estimated_cost_usd = round(self.estimated_cost_usd + float(cost_usd), 8)
 
     def to_dict(self) -> dict[str, Any]:
         return {

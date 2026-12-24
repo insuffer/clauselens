@@ -18,6 +18,8 @@ Policy rules enforced before every tool call:
 
 from __future__ import annotations
 
+import hashlib
+import json
 import threading
 import time
 from dataclasses import dataclass, field
@@ -128,6 +130,10 @@ class CircuitOpenError(RuntimeError):
     """Raised when a tool's circuit breaker is open (fail fast)."""
 
 
+class IdempotencyConflictError(RuntimeError):
+    """Same idempotency key reused with different arguments."""
+
+
 @dataclass
 class ToolGuard:
     """Idempotency + circuit breaker wrapper for one external tool."""
@@ -138,7 +144,8 @@ class ToolGuard:
     idempotency_ttl_seconds: float = 600.0
     _failures: int = 0
     _opened_at: float | None = None
-    _cache: dict[str, tuple[float, Any]] = field(default_factory=dict)
+    _cache: dict[str, tuple[float, Any, str | None]] = field(default_factory=dict)
+    _in_flight: dict[str, tuple[threading.Event, str | None]] = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
     def _check_circuit(self, now: float) -> None:
@@ -150,14 +157,42 @@ class ToolGuard:
         self._opened_at = None
         self._failures = self.failure_threshold - 1
 
-    def call(self, fn: Callable[[], T], *, idempotency_key: str | None = None) -> T:
-        now = time.monotonic()
-        with self._lock:
-            if idempotency_key:
-                cached = self._cache.get(idempotency_key)
-                if cached and now - cached[0] < self.idempotency_ttl_seconds:
-                    return cached[1]
-            self._check_circuit(now)
+    def call(
+        self,
+        fn: Callable[[], T],
+        *,
+        idempotency_key: str | None = None,
+        fingerprint: str | None = None,
+    ) -> T:
+        # In-flight dedup: concurrent same-key callers wait for the first
+        # execution instead of running fn twice; same key with a different
+        # argument fingerprint is a conflict, never a silent replay.
+        waiter: threading.Event | None = None
+        while True:
+            now = time.monotonic()
+            with self._lock:
+                if idempotency_key:
+                    cached = self._cache.get(idempotency_key)
+                    if cached and now - cached[0] < self.idempotency_ttl_seconds:
+                        if fingerprint is not None and cached[2] is not None and cached[2] != fingerprint:
+                            raise IdempotencyConflictError(
+                                f"tool {self.name}: idempotency key reused with different arguments"
+                            )
+                        return cached[1]
+                    in_flight = self._in_flight.get(idempotency_key)
+                    if in_flight is not None:
+                        if fingerprint is not None and in_flight[1] is not None and in_flight[1] != fingerprint:
+                            raise IdempotencyConflictError(
+                                f"tool {self.name}: idempotency key reused with different arguments"
+                            )
+                        waiter = in_flight[0]
+                    else:
+                        waiter = None
+                        self._in_flight[idempotency_key] = (threading.Event(), fingerprint)
+                self._check_circuit(now)
+            if waiter is None:
+                break
+            waiter.wait(timeout=self.idempotency_ttl_seconds)
         try:
             result = fn()
         except Exception:
@@ -165,14 +200,27 @@ class ToolGuard:
                 self._failures += 1
                 if self._failures >= self.failure_threshold:
                     self._opened_at = time.monotonic()
+                if idempotency_key:
+                    entry = self._in_flight.pop(idempotency_key, None)
+                    if entry:
+                        entry[0].set()
             raise
         with self._lock:
             self._failures = 0
             self._opened_at = None
             if idempotency_key:
-                self._cache[idempotency_key] = (time.monotonic(), result)
+                self._cache[idempotency_key] = (time.monotonic(), result, fingerprint)
+                entry = self._in_flight.pop(idempotency_key, None)
+                if entry:
+                    entry[0].set()
         return result
 
     @property
     def circuit_open(self) -> bool:
         return self._opened_at is not None
+
+
+def argument_fingerprint(arguments: Any) -> str:
+    """Stable hash of canonical JSON arguments for idempotency binding."""
+    canonical = json.dumps(arguments, ensure_ascii=False, sort_keys=True, default=str)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()

@@ -13,6 +13,8 @@ import logging
 import os
 import re
 import secrets
+import sqlite3
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -128,19 +130,20 @@ class SendCodeRequest(BaseModel):
 
 
 class DemoRequest(BaseModel):
-    name: str = ""
-    company: str = ""
-    phone: str = ""
-    email: str = ""
-    note: str = ""
+    name: str = Field(default="", max_length=100)
+    company: str = Field(default="", max_length=200)
+    phone: str = Field(default="", max_length=40)
+    email: str = Field(default="", max_length=200)
+    note: str = Field(default="", max_length=2000)
 
 
 class ForgotRequest(BaseModel):
-    account: str = ""
+    account: str = Field(default="", max_length=200)
 
 
 class AdoptRequest(BaseModel):
-    adopted: bool | None = None
+    # Explicit value required: a body-less toggle flips back on retry.
+    adopted: bool
 
 
 class ToggleRuleRequest(BaseModel):
@@ -148,7 +151,7 @@ class ToggleRuleRequest(BaseModel):
 
 
 class NotificationReadRequest(BaseModel):
-    ids: list[str] | None = None
+    ids: list[str] | None = Field(default=None, max_length=1000)
 
 
 class ManualReviewUpdateRequest(BaseModel):
@@ -206,30 +209,48 @@ def create_app(
         allow_origins=cors_origins(),
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type"],
+        allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
         expose_headers=["Content-Disposition"],
     )
     app.state.store = store or Store(data_dir=data_dir)
     app.state.metrics = MetricsLite()
 
+    app.state.review_submit_lock = threading.Lock()
+
+    @app.exception_handler(sqlite3.OperationalError)
+    async def sqlite_lock_handler(request: Request, exc: sqlite3.OperationalError) -> JSONResponse:
+        if "locked" in str(exc).lower() or "busy" in str(exc).lower():
+            return JSONResponse(
+                status_code=503,
+                content={"detail": "数据库繁忙，请稍后重试。"},
+                headers={"Retry-After": "2"},
+            )
+        return JSONResponse(status_code=500, content={"detail": "内部错误。"})
+
     @app.middleware("http")
     async def metrics_and_log(request: Request, call_next):  # type: ignore[no-untyped-def]
         started = time.perf_counter()
-        response = await call_next(request)
-        latency_ms = (time.perf_counter() - started) * 1000
-        request.app.state.metrics.record_request(
-            request.method, request.url.path, response.status_code, latency_ms
-        )
-        if os.environ.get("CLAUSELENS_STRUCTURED_LOG", "1").strip().lower() not in {"0", "false", "off"}:
-            logging.getLogger("clauselens.http").info(
-                structured_log_line(
-                    method=request.method,
-                    path=request.url.path,
-                    status=response.status_code,
-                    latency_ms=latency_ms,
-                )
+        status_code = 500
+        try:
+            response = await call_next(request)
+            status_code = response.status_code
+            return response
+        finally:
+            # Record even when the handler raises: unhandled 500s were
+            # previously invisible to metrics-lite.
+            latency_ms = (time.perf_counter() - started) * 1000
+            request.app.state.metrics.record_request(
+                request.method, request.url.path, status_code, latency_ms
             )
-        return response
+            if os.environ.get("CLAUSELENS_STRUCTURED_LOG", "1").strip().lower() not in {"0", "false", "off"}:
+                logging.getLogger("clauselens.http").info(
+                    structured_log_line(
+                        method=request.method,
+                        path=request.url.path,
+                        status=status_code,
+                        latency_ms=latency_ms,
+                    )
+                )
     # Optional injected Pydantic AI model / budget for agent-mode reviews and offline API tests.
     app.state.agent_model = agent_model
     app.state.agent_budget = agent_budget
@@ -277,14 +298,19 @@ def create_app(
         target_id: str | None = None,
         metadata: dict[str, Any] | None = None,
     ) -> None:
-        store.log_audit(
-            action=action,
-            tenant_id=tenant_of(user),
-            actor_id=user.get("id"),
-            target_type=target_type,
-            target_id=target_id,
-            metadata=metadata,
-        )
+        try:
+            store.log_audit(
+                action=action,
+                tenant_id=tenant_of(user),
+                actor_id=user.get("id"),
+                target_type=target_type,
+                target_id=target_id,
+                metadata=metadata,
+            )
+        except Exception:  # noqa: BLE001 - business already committed
+            # Returning 500 here made clients retry and duplicate committed
+            # work. Log loudly instead; audit gap is visible in server logs.
+            logging.getLogger("clauselens.audit").exception("audit write failed: %s", action)
 
     # ------------------------------------------------------------------ meta
     @app.get("/api/health")
@@ -412,11 +438,8 @@ def create_app(
             request, store, "forgot", payload.account or "-",
             limit=_rate_limit_setting("CLAUSELENS_RATE_LIMIT_FORGOT", 5), window_seconds=3600,
         )
-        account = payload.account.strip()
-        if account and store.get_user_for_login(account) is None:
-            # Do not reveal whether the account exists; return a generic demo message.
-            return {"ok": True, "message": "若该账号已注册，重置链接已发送至绑定邮箱（演示环境不会真实发送邮件）。"}
-        return {"ok": True, "message": "重置链接已发送至绑定邮箱（演示环境不会真实发送邮件）。"}
+        # Identical wording whether or not the account exists (no enumeration).
+        return {"ok": True, "message": "若该账号已注册，重置链接已发送至绑定邮箱（演示环境不会真实发送邮件）。"}
 
     # ------------------------------------------------------------- dashboard
     @app.get("/api/dashboard")
@@ -452,14 +475,14 @@ def create_app(
     def adopt_suggestion(
         contract_id: str,
         suggestion_id: str,
-        payload: AdoptRequest | None = None,
+        payload: AdoptRequest,
         user: dict[str, Any] = Depends(require_roles("admin", "reviewer")),
         store: Store = Depends(get_store),
     ) -> dict[str, Any]:
         result = store.adopt_suggestion(
             contract_id,
             suggestion_id,
-            payload.adopted if payload else None,
+            payload.adopted,
             tenant_id=tenant_of(user),
         )
         if result is None:
@@ -484,6 +507,7 @@ def create_app(
         contract_type: str | None = Form(default=None, alias="type"),
         mode: str | None = Form(default=None),
         budget: str | None = Form(default=None),
+        idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
         user: dict[str, Any] = Depends(require_roles("admin", "reviewer")),
         store: Store = Depends(get_store),
     ) -> dict[str, Any]:
@@ -494,12 +518,14 @@ def create_app(
         if budget:
             try:
                 parsed_budget = json.loads(budget)
-            except json.JSONDecodeError as exc:
+            except ValueError as exc:
                 raise HTTPException(status_code=422, detail="budget 必须为 JSON 对象，例如 {\"maxLlmCallsPerRule\": 12}。") from exc
             if not isinstance(parsed_budget, dict):
                 raise HTTPException(status_code=422, detail="budget 必须为 JSON 对象，例如 {\"maxLlmCallsPerRule\": 12}。")
             try:
-                RuleBudget().with_overrides(parsed_budget)
+                # Validate type/finiteness/ceilings here; the operator-limit
+                # check runs against the real budget in agent mode.
+                RuleBudget(**RuleBudget._CEILINGS).with_overrides(parsed_budget)  # noqa: SLF001
             except ValueError as exc:
                 raise HTTPException(status_code=422, detail=f"预算参数无效：{_sanitize_error(exc)}") from exc
             budget_overrides = parsed_budget
@@ -516,9 +542,17 @@ def create_app(
                     status_code=422,
                     detail="仅支持 PDF、DOCX、TXT、Markdown 格式的合同文件（不支持旧版 .doc、图片或压缩包）。",
                 )
-            data = await file.read()
-            if len(data) > MAX_UPLOAD_BYTES:
-                raise HTTPException(status_code=413, detail="文件超过 50MB 上限，请压缩或拆分后重新上传。")
+            chunks: list[bytes] = []
+            total = 0
+            while True:
+                chunk = await file.read(1024 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > MAX_UPLOAD_BYTES:
+                    raise HTTPException(status_code=413, detail="文件超过 50MB 上限，请压缩或拆分后重新上传。")
+                chunks.append(chunk)
+            data = b"".join(chunks)
             display_filename = Path(original_name).name
             stored_name = f"{uuid.uuid4().hex[:12]}{suffix}"
             saved_file = store.uploads_dir / stored_name
@@ -528,19 +562,53 @@ def create_app(
             body = (text or "").strip()
             if len(body) < 20:
                 raise HTTPException(status_code=422, detail="合同正文过短，请至少粘贴 20 个字符的合同文本。")
-            if len(body.encode("utf-8")) > MAX_UPLOAD_BYTES:
-                raise HTTPException(status_code=413, detail="文本超过 50MB 上限。")
+            if len(body.encode("utf-8")) > 1024 * 1024:
+                raise HTTPException(status_code=413, detail="粘贴文本超过 1MB 上限，请改用文件上传。")
             data = body.encode("utf-8")
             display_filename = f"{(title or '粘贴文本').strip()[:40] or '粘贴文本'}.txt"
             saved_file = store.uploads_dir / f"{uuid.uuid4().hex[:12]}.txt"
             saved_file.write_bytes(data)
             saved_path = str(saved_file)
 
+        tenant_id_early = tenant_of(user)
+        idem_key = (idempotency_key or "").strip()[:200] or None
+        idem_fingerprint = hashlib.sha256(
+            data + f"|{review_mode}|{title or ''}|{counterparty or ''}".encode()
+        ).hexdigest()
+        if idem_key:
+            if not store.claim_review_idempotency(tenant_id_early, idem_key, idem_fingerprint):
+                existing = store.get_review_idempotency(tenant_id_early, idem_key)
+                if existing and existing["request_fingerprint"] != idem_fingerprint:
+                    Path(saved_path).unlink(missing_ok=True)
+                    raise HTTPException(status_code=409, detail="Idempotency-Key 已用于不同内容的请求。")
+                Path(saved_path).unlink(missing_ok=True)
+                if existing and existing["contract_id"]:
+                    replay = store.get_contract(existing["contract_id"], tenant_id=tenant_id_early)
+                    if replay is not None:
+                        return {
+                            "contract": replay,
+                            "elapsedMs": 0,
+                            "mode": review_mode,
+                            "message": "该请求已提交过，返回首次审查结果（幂等回放）。",
+                            "idempotentReplay": True,
+                        }
+                raise HTTPException(status_code=409, detail="相同请求正在处理中，请稍后重试。")
+
+        def _fail_cleanup() -> None:
+            # Failed reviews must not leave orphan uploads (contract PII)
+            # or a stuck idempotency claim behind.
+            if saved_path:
+                Path(saved_path).unlink(missing_ok=True)
+            if idem_key:
+                store.release_review_idempotency(tenant_id_early, idem_key)
+
         try:
             parsed = parse_contract_bytes(data, display_filename)
         except DocumentRejected as exc:
+            _fail_cleanup()
             raise HTTPException(status_code=400, detail={"code": exc.code, "message": str(exc), "pages": exc.pages}) from exc
         except Exception as exc:  # pragma: no cover - defensive
+            _fail_cleanup()
             raise HTTPException(status_code=400, detail=f"文档解析失败：{_sanitize_error(exc)}") from exc
 
         tenant_id = tenant_of(user)
@@ -592,13 +660,19 @@ def create_app(
                     critic_model=critic_model_spec,
                 )
             except HTTPException:
+                _fail_cleanup()
                 raise
+            except ValueError as exc:
+                _fail_cleanup()
+                raise HTTPException(status_code=422, detail=f"预算参数无效：{_sanitize_error(exc)}") from exc
             except Exception as exc:
+                _fail_cleanup()
                 raise HTTPException(status_code=503, detail=f"Agent 模式不可用：{_sanitize_error(exc)}") from exc
             finally:
                 if tracing is not None:
                     tracing.shutdown()
             if agent_outcome.exit_code == 1:
+                _fail_cleanup()
                 first_error = next((run.get("error") for run in agent_outcome.rule_runs if run.get("error")), "model request failed")
                 raise HTTPException(
                     status_code=502,
@@ -616,6 +690,8 @@ def create_app(
                 actor_id=user["id"],
                 actor_name=user["name"],
             )
+            if idem_key:
+                store.complete_review_idempotency(tenant_id, idem_key, detail["id"])
             audit(
                 store,
                 user,
@@ -640,10 +716,16 @@ def create_app(
             )
             if agent_outcome.exit_code == 3:
                 budget_hits = sum(1 for run in agent_outcome.rule_runs if run.get("reasonCode") == "budget_exhausted")
-                budget_message = (
-                    f"Agent 审查未完全闭合：执行 {len(agent_outcome.findings)} 条规则，"
-                    f"其中 {budget_hits} 条因预算耗尽转人工复核，已生成 {len(detail.get('manualReviews', []))} 项待人工复核。"
-                )
+                if budget_hits:
+                    budget_message = (
+                        f"Agent 审查未完全闭合：执行 {len(agent_outcome.findings)} 条规则，"
+                        f"其中 {budget_hits} 条因预算耗尽转人工复核，已生成 {len(detail.get('manualReviews', []))} 项待人工复核。"
+                    )
+                else:
+                    budget_message = (
+                        f"Agent 审查未完全闭合：执行 {len(agent_outcome.findings)} 条规则，"
+                        f"全部转人工复核（{len(detail.get('manualReviews', []))} 项待处理），未形成自动结论。"
+                    )
             return {
                 "contract": detail,
                 "elapsedMs": agent_outcome.elapsed_ms,
@@ -657,6 +739,7 @@ def create_app(
         try:
             outcome = review_contract(parsed, playbook, handle_seed=seed)
         except Exception as exc:  # pragma: no cover - engine bug guard
+            _fail_cleanup()
             raise HTTPException(status_code=500, detail=f"审查引擎执行失败：{_sanitize_error(exc)}") from exc
 
         detail = store.create_review_contract(
@@ -671,6 +754,8 @@ def create_app(
             actor_id=user["id"],
             actor_name=user["name"],
         )
+        if idem_key:
+            store.complete_review_idempotency(tenant_id, idem_key, detail["id"])
         audit(
             store,
             user,
@@ -773,7 +858,14 @@ def create_app(
         user: dict[str, Any] = Depends(require_roles("admin", "reviewer")),
         store: Store = Depends(get_store),
     ) -> dict[str, Any]:
-        report = store.confirm_report(report_id, tenant_id=tenant_of(user))
+        existing = store.get_report(report_id, tenant_id=tenant_of(user))
+        if existing is None:
+            raise HTTPException(status_code=404, detail="未找到该审查报告。")
+        snapshot = store.get_contract(existing["contractId"], tenant_id=tenant_of(user))
+        try:
+            report = store.confirm_report(report_id, tenant_id=tenant_of(user), snapshot=snapshot)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail="仍有未完成的人工复核项，完成后再确认报告。") from exc
         if report is None:
             raise HTTPException(status_code=404, detail="未找到该审查报告。")
         audit(
@@ -796,7 +888,10 @@ def create_app(
         report = store.get_report(report_id, tenant_id=tenant_of(user))
         if report is None:
             raise HTTPException(status_code=404, detail="未找到该审查报告。")
-        detail = store.get_contract(report["contractId"], tenant_id=tenant_of(user))
+        # Confirmed reports download the frozen snapshot, not live data.
+        detail = store.get_report_snapshot(report_id, tenant_id=tenant_of(user)) or store.get_contract(
+            report["contractId"], tenant_id=tenant_of(user)
+        )
         if detail is None:
             raise HTTPException(status_code=404, detail="报告关联的合同不存在。")
         safe_title = re.sub(r"[\\/:*?\"<>|]", "_", detail["title"])
@@ -902,7 +997,10 @@ def create_app(
         user: dict[str, Any] = Depends(require_roles("admin")),
         store: Store = Depends(get_store),
     ) -> dict[str, Any]:
-        settings = store.update_settings(payload or {}, tenant_id=tenant_of(user))
+        try:
+            settings = store.update_settings(payload or {}, tenant_id=tenant_of(user))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         audit(
             store,
             user,
@@ -947,7 +1045,8 @@ def create_app(
         try:
             item = store.claim_manual_review(item_id, user["name"], tenant_id=tenant_of(user))
         except ValueError as exc:
-            raise HTTPException(status_code=409, detail="该人工复核项已解决，不能重复认领。") from exc
+            detail = "该人工复核项已被他人认领。" if str(exc) == "manual_review_claimed" else "该人工复核项已解决，不能重复认领。"
+            raise HTTPException(status_code=409, detail=detail) from exc
         if item is None:
             raise HTTPException(status_code=404, detail="未找到该人工复核项。")
         audit(
@@ -967,7 +1066,10 @@ def create_app(
         user: dict[str, Any] = Depends(require_roles("admin", "reviewer")),
         store: Store = Depends(get_store),
     ) -> dict[str, Any]:
-        item = store.update_manual_review(item_id, note=payload.note, tenant_id=tenant_of(user))
+        try:
+            item = store.update_manual_review(item_id, note=payload.note, tenant_id=tenant_of(user))
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail="该人工复核项已解决，不能再修改备注。") from exc
         if item is None:
             raise HTTPException(status_code=404, detail="未找到该人工复核项。")
         audit(
@@ -999,6 +1101,8 @@ def create_app(
                 tenant_id=tenant_of(user),
             )
         except ValueError as exc:
+            if str(exc) == "manual_review_claimed":
+                raise HTTPException(status_code=409, detail="该人工复核项已被他人认领，不能代为处理。") from exc
             message = "该人工复核项已解决，不能重复处理。" if str(exc) == "manual_review_resolved" else "verdict 参数无效。"
             raise HTTPException(status_code=409 if str(exc) == "manual_review_resolved" else 422, detail=message) from exc
         except KeyError as exc:
@@ -1050,7 +1154,7 @@ def create_app(
             if full_path.startswith("api/") or full_path == "api":
                 return JSONResponse(status_code=404, content={"detail": "接口不存在。"})
             base = (dist_dir / full_path).resolve()
-            if full_path and base.is_file() and str(base).startswith(str(dist_dir.resolve())):
+            if full_path and base.is_file() and base.is_relative_to(dist_dir.resolve()):
                 return FileResponse(base)
             index_file = dist_dir / "index.html"
             if index_file.exists():

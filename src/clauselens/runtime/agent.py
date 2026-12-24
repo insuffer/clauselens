@@ -29,7 +29,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic_ai import Agent, ModelRetry, RunContext, UsageLimits, capture_run_messages
 from pydantic_ai.exceptions import (
     IncompleteToolCall,
@@ -112,6 +112,13 @@ class SemanticReasonCode(str, Enum):
 class NumericSubmission(BaseModel):
     model_config = ConfigDict(extra="forbid")
     raw_value: float = Field(gt=0, description="引文中出现的原始数值，例如付款期限 90、违约金上限比例 5。")
+
+    @field_validator("raw_value", mode="before")
+    @classmethod
+    def _reject_bool_and_str(cls, value: object) -> object:
+        if isinstance(value, (bool, str)):
+            raise ValueError("raw_value 必须为数字，不得为布尔或字符串")
+        return value
     unit: str = Field(min_length=1, max_length=16, description="原始单位：day / 工作日 / 日 / 天 / week / 周 / month / 月 / 个月 / percent / %。")
 
 
@@ -411,8 +418,13 @@ async def get_clause(
         _reject(deps, f"invalid_range: end={end} 必须大于 start={start}。")
     end = min(end, total, start + MAX_GET_CLAUSE_CHARS)
     deps.add_candidate(clause)
+    # Mask the whole clause first, then slice: slicing first let the model
+    # reassemble PII from fragments that individually match no pattern.
+    masked_full = deps.masker.mask(clause.text)
+    masked_start = min(len(deps.masker.mask(clause.text[:start])), len(masked_full))
+    masked_slice = masked_full[masked_start : masked_start + (end - start)]
     return wrap_contract_text(
-        deps.masker.mask(clause.text[start:end]),
+        masked_slice,
         source=deps.masker.mask(deps.parsed.filename),
         clause_id=clause.id,
         page=clause.page_start,
@@ -459,12 +471,16 @@ async def search_clauses(
             continue
         deps.add_candidate(clause)
         snippet, span_start, span_end = _snippet(clause, row["tokens"])
+        masked_full = deps.masker.mask(clause.text)
+        rel_start = span_start - clause.start
+        masked_start = min(len(deps.masker.mask(clause.text[:rel_start])), len(masked_full))
+        masked_snippet = masked_full[masked_start : masked_start + len(snippet)]
         hits.append(
             {
                 "clauseId": clause.id,
                 "heading": deps.masker.mask(clause.heading),
                 "score": round(row["score"], 5),
-                "snippet": deps.masker.mask(snippet),
+                "snippet": masked_snippet,
                 "span": {"start": span_start, "end": span_end},
                 "page": clause.page_start,
             }
@@ -549,21 +565,39 @@ def _to_cn_number(value: int) -> str:
 
 
 def _numeric_mentioned(raw_value: float, unit: str, quote: str) -> bool:
+    """True only if the exact value appears adjacent to the unit in quote.
+
+    Substring matching let 5 match "15%" and a value in one place borrow a
+    unit from elsewhere; require a complete numeric token next to the unit.
+    """
     normalized_unit = normalize_unit(unit)
     unit_tokens = {
-        "day": ("日", "天"),
+        "day": ("日", "天", "工作日"),
         "week": ("周",),
-        "month": ("月",),
-        "percent": ("%", "％"),
+        "month": ("月", "个月"),
+        "percent": ("%", "％", "百分之"),
     }.get(normalized_unit, ())
-    if not any(token in quote for token in unit_tokens):
+    if not unit_tokens:
         return False
+    unit_alt = "|".join(re.escape(t) for t in sorted(unit_tokens, key=len, reverse=True))
     if float(raw_value).is_integer():
         integer = int(raw_value)
-        candidates = {str(integer), _to_cn_number(integer)}
+        value_alt = re.escape(str(integer))
+        cn = _to_cn_number(integer)
+        if cn:
+            value_alt += "|" + re.escape(cn)
     else:
-        candidates = {f"{raw_value:g}"}
-    return any(token and token in quote for token in candidates)
+        value_alt = re.escape(f"{raw_value:g}")
+    # value immediately before unit (allow spaces), not part of a longer number
+    pattern = rf"(?<![0-9.])(?:{value_alt})(?![0-9.])[\s）)]*(?:{unit_alt})"
+    if re.search(pattern, quote):
+        return True
+    # 百分之十五 form: unit before Chinese numeral
+    if normalized_unit == "percent" and float(raw_value).is_integer():
+        cn = _to_cn_number(int(raw_value))
+        if cn and re.search(rf"百分之{re.escape(cn)}(?![一二三四五六七八九十])", quote):
+            return True
+    return False
 
 
 def _compute_numeric(deps: RuleDeps, submission: NumericSubmission) -> NumericObservation:
@@ -757,7 +791,7 @@ async def record_finding(
     rule = deps.rule
     if deps.finding is not None:
         _reject(deps, "finding_already_recorded: 当前规则已经成功写入 finding，请直接输出 RuleAck 结束。")
-    claim_text = (claim or "").strip()
+    claim_text = deps.masker.mask((claim or "").strip())
     if not claim_text:
         _reject(deps, "claim_empty: claim 不能为空。")
     if len(claim_text) > 500:
@@ -1025,11 +1059,13 @@ def analyze_messages(messages: list[ModelMessage]) -> MessageAccounting:
             acc.model_requests += 1
             usage = getattr(message, "usage", None)
             if usage is not None:
-                acc.input_tokens += int(getattr(usage, "input_tokens", 0) or 0)
-                acc.output_tokens += int(getattr(usage, "output_tokens", 0) or 0)
+                acc.input_tokens += max(0, int(getattr(usage, "input_tokens", 0) or 0))
+                acc.output_tokens += max(0, int(getattr(usage, "output_tokens", 0) or 0))
                 unit_cost = getattr(usage, "cost", None)
-                if isinstance(unit_cost, (int, float, Decimal)):
-                    acc.cost_usd += float(unit_cost)
+                if isinstance(unit_cost, (int, float, Decimal)) and not isinstance(unit_cost, bool):
+                    cost_value = float(unit_cost)
+                    if cost_value == cost_value and cost_value not in (float("inf"), float("-inf")):
+                        acc.cost_usd += max(0.0, cost_value)
             failed = getattr(message, "failed_attempts", None)
             if failed:
                 acc.provider_retries += len(failed)
@@ -1394,7 +1430,12 @@ async def _run_agent_review(
 
             critic_record: dict[str, Any] | None = None
             critic_messages_serialized: list[dict[str, Any]] = []
-            if critic_agent is not None and finding.verdict is not Verdict.needs_human and finding.created_by == "model":
+            if (
+                critic_agent is not None
+                and finding.verdict is not Verdict.needs_human
+                and finding.created_by == "model"
+                and ledger.can_start_rule()
+            ):
                 critic_deps = CriticDeps(finding=finding, rule=rule, parsed=parsed, canary=run_canary, masker=masker)
                 remaining_calls = ledger.remaining_llm_calls
                 critic_result = await review_finding_with_critic(
@@ -1463,6 +1504,14 @@ async def _run_agent_review(
         exit_code = 1
         incomplete = True
     elif budget_truncated:
+        exit_code = 3
+        incomplete = True
+    elif findings and all(
+        f.verdict is Verdict.needs_human and f.reason_code is ReasonCode.verifier_rejected
+        for f in findings
+    ):
+        # Model output was rejected on every rule: not a completed review
+        # with 0 risks. Semantic needs_human remains a normal outcome.
         exit_code = 3
         incomplete = True
     else:

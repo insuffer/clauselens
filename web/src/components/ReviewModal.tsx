@@ -421,7 +421,7 @@ export default function ReviewModal({ initialTab, prefill, onClose }: ReviewModa
                 </div>
                 <div className="form-note-row">
                   <span>{text.trim().length} 字符</span>
-                  <span>至少 20 个字符 · 单份不超过 50MB</span>
+                  <span>至少 20 个字符 · 粘贴不超过 1MB（更大请用文件上传）</span>
                 </div>
               </div>
             )}
