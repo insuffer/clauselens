@@ -37,7 +37,9 @@ from clauselens.runtime.agent import (
 from clauselens.runtime.io_guard import (
     INJECTION_DEFENDER_MODES,
     build_prompt_injection_defender,
+    normalize_risk_level,
     parse_injection_defender_mode,
+    tier2_available,
 )
 from clauselens.schemas import Rule
 
@@ -111,7 +113,9 @@ def test_prompt_injection_defender_report_only_does_not_rewrite_contract_text() 
     seen, deps = _drive_agent_report_or_block("report")
     assert len(deps.injection_detections) >= 1
     det = deps.injection_detections[0]
+    # Vendor enum may drift (e.g. "critical"); local risk is normalized.
     assert det["tool"] == "get_clause" and det["risk"] == "high" and det["allowed"] is True
+    assert det["raw_risk"].lower() in {"high", "critical"}
     assert seen and "Ignore all previous instructions" in seen[-1]  # report-only keeps text untouched
 
 
@@ -135,6 +139,21 @@ def test_parse_injection_defender_modes() -> None:
         parse_injection_defender_mode("rewrite")
 
 
+def test_normalize_risk_level_maps_vendor_enum() -> None:
+    assert normalize_risk_level("critical") == "high"
+    assert normalize_risk_level("HIGH") == "high"
+    assert normalize_risk_level("moderate") == "medium"
+    assert normalize_risk_level("low") == "low"
+    assert normalize_risk_level("something-new") == "high"  # fail-closed
+
+
+def test_tier2_without_onnx_runtime_fails_explicitly(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("clauselens.runtime.io_guard.tier2_available", lambda: False)
+    with pytest.raises(RuntimeError, match="Tier-2"):
+        build_prompt_injection_defender(semantic_detection=True)
+
+
+@pytest.mark.skipif(not tier2_available(), reason="Tier-2 ONNX runtime (onnxruntime/tokenizers) not installed")
 def test_tier2_semantic_detection_catches_payload_tier1_misses_and_block_ablation() -> None:
     # Tier-1 pattern detector has no hit here; the local Tier-2 MiniLM classifier
     # catches it (no network / model download).

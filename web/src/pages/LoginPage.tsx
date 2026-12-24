@@ -96,7 +96,7 @@ export default function LoginPage() {
     setSendingCode(true)
     try {
       const res = await api.sendCode(account.trim())
-      setCode(res.demoCode || '888888')
+      if (res.demoCode) setCode(res.demoCode)
       setCountdown(60)
       pushToast(res.message || '验证码已发送。', 'info')
     } catch (err) {

@@ -539,3 +539,106 @@ def test_existing_needs_human_rows_backfill_manual_review_queue(tmp_path: Path) 
     assert len(items) == 1
     assert items[0]["status"] == "pending" and items[0]["reasonCode"] == "budget_exhausted"
     assert items[0]["ruleId"] == "payment-term-max-60d"
+
+
+# ---------------------------------------------------------------------------
+# Auth hardening: demo-code scope, password hashing, session expiry, CORS
+# ---------------------------------------------------------------------------
+
+
+def test_demo_code_only_for_demo_account_and_can_be_disabled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = Store(tmp_path / "demo-auth")
+    _insert_user(
+        store,
+        user_id="u_real",
+        name="王五",
+        email="wang.wu@example.com",
+        phone="13900139000",
+        password="real-pass-123",
+        role_code="reviewer",
+    )
+    client = TestClient(create_app(store=store))
+    # Non-demo and unknown accounts: generic response, no code, no enumeration.
+    for account in ("wang.wu@example.com", "nobody@example.com"):
+        sent = client.post("/api/auth/send-code", json={"account": account})
+        assert sent.status_code == 200 and "demoCode" not in sent.json()
+        assert (
+            client.post("/api/auth/login-code", json={"account": account, "code": "888888"}).status_code
+            == 401
+        )
+    # Demo account keeps the one-click demo flow while demo auth is enabled.
+    sent = client.post("/api/auth/send-code", json={"account": "lin.zhiyuan@xinghe-tech.cn"})
+    assert sent.json()["demoCode"] == "888888"
+    # Disabled: even the demo account cannot use the fixed code.
+    monkeypatch.setenv("CLAUSELENS_DEMO_AUTH", "0")
+    sent = client.post("/api/auth/send-code", json={"account": "lin.zhiyuan@xinghe-tech.cn"})
+    assert "demoCode" not in sent.json()
+    assert (
+        client.post(
+            "/api/auth/login-code",
+            json={"account": "lin.zhiyuan@xinghe-tech.cn", "code": "888888"},
+        ).status_code
+        == 401
+    )
+    # Login failure must not leak the demo password.
+    bad = client.post(
+        "/api/auth/login", json={"account": "lin.zhiyuan@xinghe-tech.cn", "password": "wrong"}
+    )
+    assert bad.status_code == 401 and "hengqi2025" not in bad.text
+
+
+def test_query_token_rejected_and_cors_allowlist(tmp_path: Path) -> None:
+    client = TestClient(create_app(store=Store(tmp_path / "cors")))
+    headers = _login(client, "lin.zhiyuan@xinghe-tech.cn", "hengqi2025")
+    token = headers["Authorization"].split(" ", 1)[1]
+    assert client.get(f"/api/auth/me?token={token}").status_code == 401
+    assert client.get("/api/auth/me", headers=headers).status_code == 200
+    evil = client.get("/api/health", headers={"Origin": "https://evil.example"})
+    assert evil.headers.get("access-control-allow-origin") != "https://evil.example"
+    local = client.get("/api/health", headers={"Origin": "http://127.0.0.1:5173"})
+    assert local.headers.get("access-control-allow-origin") == "http://127.0.0.1:5173"
+    assert "contracts" not in client.get("/api/health").json()
+
+
+def test_password_hashing_pbkdf2_and_legacy_upgrade(tmp_path: Path) -> None:
+    import hashlib
+
+    store = Store(tmp_path / "pw")
+    stored = hash_password("s3cret-pass")
+    assert stored.startswith("pbkdf2_sha256$")
+    assert hash_password("s3cret-pass") != stored  # salted
+    legacy = hashlib.sha256("hengqi::legacy-pass".encode("utf-8")).hexdigest()
+    _insert_user(
+        store,
+        user_id="u_legacy",
+        name="赵六",
+        email="zhao.liu@example.com",
+        phone="13700137000",
+        password="placeholder",
+        role_code="viewer",
+    )
+    with store.connect() as conn:
+        conn.execute("UPDATE users SET password_hash = ? WHERE id = 'u_legacy'", (legacy,))
+    assert store.verify_login("zhao.liu@example.com", "wrong") is None
+    assert store.verify_login("zhao.liu@example.com", "legacy-pass") is not None
+    upgraded = store.get_user_for_login("zhao.liu@example.com")["password_hash"]
+    assert upgraded.startswith("pbkdf2_sha256$")
+    assert store.verify_login("zhao.liu@example.com", "legacy-pass") is not None
+
+
+def test_session_token_expires(tmp_path: Path) -> None:
+    store = Store(tmp_path / "session")
+    user = store.get_user_for_login("lin.zhiyuan@xinghe-tech.cn")
+    token = store.create_session(user["id"])
+    assert store.get_user_by_token(token)["id"] == user["id"]
+    with store.connect() as conn:
+        stored = [row["token"] for row in conn.execute("SELECT token FROM sessions").fetchall()]
+    assert token not in stored  # only the hash is persisted
+    with store.connect() as conn:
+        conn.execute("UPDATE sessions SET created_at = '2020-01-01T00:00:00'")
+    assert store.get_user_by_token(token) is None
+    with store.connect() as conn:
+        remaining = conn.execute("SELECT COUNT(*) AS c FROM sessions").fetchone()["c"]
+    assert remaining == 0

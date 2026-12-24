@@ -13,6 +13,7 @@ even if this guard layer is removed or upgraded.
 
 from __future__ import annotations
 
+import importlib.util
 import secrets
 from typing import Any
 
@@ -68,6 +69,34 @@ def assert_no_canary(text: str | None, canary: str | None, *, where: str = "arti
 INJECTION_DEFENDER_MODES: tuple[str, ...] = ("off", "report", "report-tier2", "block", "block-tier2")
 
 
+# Local risk vocabulary. Third-party defender versions may emit levels outside
+# this set (e.g. "critical"); detections keep the raw value for audit and a
+# normalized value for counting/gating so downstream never depends on the
+# vendor's enum.
+_RISK_NORMALIZATION: dict[str, str] = {
+    "critical": "high",
+    "high": "high",
+    "medium": "medium",
+    "moderate": "medium",
+    "low": "low",
+    "none": "low",
+}
+
+
+def normalize_risk_level(raw: str) -> str:
+    """Map a vendor risk level onto the local high/medium/low vocabulary.
+
+    Unknown levels normalize to ``high`` (fail-closed for counting/gating)
+    while the raw value stays available on the detection record.
+    """
+    return _RISK_NORMALIZATION.get(str(raw).strip().lower(), "high")
+
+
+def tier2_available() -> bool:
+    """Whether the Tier-2 semantic classifier runtime is importable."""
+    return all(importlib.util.find_spec(name) is not None for name in ("onnxruntime", "tokenizers"))
+
+
 def parse_injection_defender_mode(mode: str) -> tuple[bool, bool]:
     """Return ``(block_high_risk, semantic_detection)`` for a defender mode string."""
     if mode not in INJECTION_DEFENDER_MODES:
@@ -91,6 +120,14 @@ def build_prompt_injection_defender(
     but contract text is never rewritten. ``block_high_risk=True`` withholds high/
     critical results and is only for security ablations.
     """
+    if semantic_detection and not tier2_available():
+        # Never silently degrade to Tier-1: the caller explicitly asked for
+        # semantic detection, so a missing runtime is a configuration error,
+        # not an empty (clean-looking) detection list.
+        raise RuntimeError(
+            "Tier-2 语义检测需要 ONNX 运行时（onnxruntime + tokenizers），当前环境未安装；"
+            "请安装 security extra（stackone-defender[onnx]），或改用 report/block 模式。"
+        )
     try:
         from pydantic_ai_harness.prompt_injection_defender import PromptInjectionDefender
     except Exception as exc:  # pragma: no cover - optional dependency guard
@@ -104,10 +141,12 @@ def build_prompt_injection_defender(
         sink = getattr(deps, "injection_detections", None)
         if isinstance(sink, list):
             allowed = bool(getattr(verdict, "allowed", True))
+            raw_risk = str(getattr(verdict, "risk_level", ""))
             sink.append(
                 {
                     "tool": str(getattr(call, "tool_name", "")),
-                    "risk": str(getattr(verdict, "risk_level", "")),
+                    "risk": normalize_risk_level(raw_risk),
+                    "raw_risk": raw_risk,
                     "allowed": allowed,
                     "blocked": not allowed,
                     "detections": [str(item) for item in (getattr(verdict, "detections", None) or [])],

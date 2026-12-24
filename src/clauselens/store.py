@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import os
+import secrets
 import sqlite3
 import threading
 import uuid
@@ -31,8 +33,33 @@ DEFAULT_TENANT = "t_xinghe"
 VALID_ROLES = ("admin", "reviewer", "viewer")
 
 
+_PBKDF2_ITERATIONS = 210_000
+SESSION_TTL = timedelta(days=7)
+
+
 def hash_password(password: str) -> str:
+    """Salted PBKDF2-HMAC-SHA256, stored as ``pbkdf2_sha256$iter$salt$digest``."""
+    salt = secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, _PBKDF2_ITERATIONS)
+    return f"pbkdf2_sha256${_PBKDF2_ITERATIONS}${salt.hex()}${digest.hex()}"
+
+
+def _legacy_hash_password(password: str) -> str:
     return hashlib.sha256(f"hengqi::{password}".encode("utf-8")).hexdigest()
+
+
+def verify_password(password: str, stored: str) -> bool:
+    """Verify against current PBKDF2 format or the legacy unsalted SHA-256."""
+    if stored.startswith("pbkdf2_sha256$"):
+        try:
+            _, iterations, salt_hex, digest_hex = stored.split("$", 3)
+            digest = hashlib.pbkdf2_hmac(
+                "sha256", password.encode("utf-8"), bytes.fromhex(salt_hex), int(iterations)
+            )
+        except (ValueError, TypeError):
+            return False
+        return hmac.compare_digest(digest.hex(), digest_hex)
+    return hmac.compare_digest(_legacy_hash_password(password), stored)
 
 
 def _json(value: Any) -> str:
@@ -491,28 +518,59 @@ class Store:
         user = self.get_user_for_login(account)
         if not user:
             return None
-        if user["password_hash"] != hash_password(password):
+        if not verify_password(password, str(user["password_hash"])):
             return None
+        if not str(user["password_hash"]).startswith("pbkdf2_sha256$"):
+            # Transparent upgrade of legacy unsalted hashes on successful login.
+            with self._lock, self.connect() as conn:
+                conn.execute(
+                    "UPDATE users SET password_hash = ? WHERE id = ?",
+                    (hash_password(password), user["id"]),
+                )
         return user
 
+    @staticmethod
+    def _session_token_hash(token: str) -> str:
+        # Only the hash is persisted: a DB leak must not hand out live sessions.
+        # (Pre-existing plaintext sessions are invalidated by this change.)
+        return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
     def create_session(self, user_id: str) -> str:
-        token = "hq_" + uuid.uuid4().hex + uuid.uuid4().hex[:8]
+        token = "hq_" + secrets.token_urlsafe(32)
         with self._lock, self.connect() as conn:
-            conn.execute("INSERT INTO sessions (token, user_id, created_at) VALUES (?,?,?)", (token, user_id, _now_iso()))
+            conn.execute(
+                "INSERT INTO sessions (token, user_id, created_at) VALUES (?,?,?)",
+                (self._session_token_hash(token), user_id, _now_iso()),
+            )
         return token
 
     def delete_session(self, token: str) -> None:
         with self._lock, self.connect() as conn:
-            conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+            conn.execute("DELETE FROM sessions WHERE token = ?", (self._session_token_hash(token),))
 
     def get_user_by_token(self, token: str) -> dict[str, Any] | None:
         if not token:
             return None
         with self.connect() as conn:
             row = conn.execute(
-                "SELECT u.* FROM sessions s JOIN users u ON s.user_id = u.id WHERE s.token = ?", (token,)
+                "SELECT u.*, s.created_at AS session_created_at FROM sessions s "
+                "JOIN users u ON s.user_id = u.id WHERE s.token = ?",
+                (self._session_token_hash(token),)
             ).fetchone()
-            return dict(row) if row else None
+            if row is None:
+                return None
+            try:
+                created = datetime.fromisoformat(str(row["session_created_at"]))
+            except ValueError:
+                created = None
+            if created is None or datetime.now() - created > SESSION_TTL:
+                with self._lock:
+                    conn.execute("DELETE FROM sessions WHERE token = ?", (self._session_token_hash(token),))
+                    conn.commit()
+                return None
+            user = dict(row)
+            user.pop("session_created_at", None)
+            return user
 
     def get_workspace(self, tenant_id: str = DEFAULT_TENANT) -> dict[str, Any]:
         with self.connect() as conn:

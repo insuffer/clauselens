@@ -122,7 +122,7 @@ export const api = {
       body: jsonBody({ account, password }),
     })
   },
-  sendCode(account: string): Promise<{ ok: boolean; message: string; demoCode: string }> {
+  sendCode(account: string): Promise<{ ok: boolean; message: string; demoCode?: string }> {
     return request('/auth/send-code', { method: 'POST', body: jsonBody({ account }) })
   },
   loginWithCode(account: string, code: string): Promise<AuthResponse> {

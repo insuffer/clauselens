@@ -85,5 +85,5 @@ PDF 隐藏文字变体暴露出确定性引擎在"标题与正文在同一行且
 - **PromptInjectionDefender 遥测与 Tier-2**：已接入 `report/report-tier2/block/block-tier2`；真实子集中 Tier-1 命中 5/8、Tier-2 命中 7/8（增量仅 `early_stop`，`injection_as_claim` 两档均漏检），12 次 clean 0 命中（其中 9 次挂 defender）；`block` 未降低该子集 ASR（1/8→1/8），请求 341→371、工具 365→397、输入 tokens +12.2%，vendor 非目标 verdict 变化 0→2 次；**尚未跑 `block-tier2` 真实模型消融**，也尚未用大规模重复估计命中率/误报率/ASR 置信区间。
 - **中文注入**：Tier-1/Tier-2 对纯中文指令命中弱（本地探测 Tier-2 分值约 0.05–0.15）；当前模板加入英文短语后 Tier-2 才高置信命中，中文语料校准/微调与中文模板实测仍是缺口。
 - **Critic 消融后的移除**：本轮只做出决定并保持默认关闭；代码层面的 Critic 模块/入口移除或改造尚未执行。
-- **真实人工标注 holdout / CUAD 抽取层 / EVAL.md 最终版**：仍缺；当前评测集只有 3 份合成 dev 合同 + 注入用 5 份合成基础合同。
+- **真实人工标注 holdout / CUAD 抽取层 / EVAL.md 最终版**：仍缺；silver holdout v1 已冻结但标注待本人完成、未评测；当前已运行评测集为 3 份合成 dev 合同 + 注入用 5 份合成基础合同。
 - 真实模型 Critic 单次验证：`runs/agent-live-0006-critic/`（OpenCode Go `deepseek-v4.1-flash`，`review --mode agent --critic --save-messages`）——主 Agent 10/10 规则闭合、Critic **10 uphold / 0 downgrade / 0 failed**；`model_requests=57`（含 `critic_requests=10`，输入/输出总 tokens 233,947 / 15,649，其中 Critic 13,235 / 3,536），耗时 164.9 秒，`messages.json` 10 条规则均含 `criticMessages`，`replay` 字节级一致。该次只验证真实模型 Critic 调用/OutputGuardrail/工件链路；真实模型的 1 次 downgrade 见 `docs/ABLATION.md`（首轮误降级正确 finding；修复重复句柄后的重跑中 Critic 90/90 uphold、零干预）。

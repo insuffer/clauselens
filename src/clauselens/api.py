@@ -35,7 +35,33 @@ from .seed_data import DEFAULT_SETTINGS
 from .store import DEFAULT_TENANT, ROOT_DIR, Store
 
 DEMO_CODE = "888888"
+# The fixed demo code is bound to the seeded demo account only and can be
+# switched off entirely for non-demo deployments (CLAUSELENS_DEMO_AUTH=0).
+DEMO_ACCOUNT = "lin.zhiyuan@xinghe-tech.cn"
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+
+
+def demo_auth_enabled() -> bool:
+    return os.environ.get("CLAUSELENS_DEMO_AUTH", "1").strip().lower() not in {"0", "false", "no", "off"}
+
+
+def cors_origins() -> list[str]:
+    raw = os.environ.get("CLAUSELENS_CORS_ORIGINS", "").strip()
+    if raw:
+        # Wildcards are never honored, even if explicitly configured.
+        return [
+            origin.strip()
+            for origin in raw.split(",")
+            if origin.strip() and origin.strip() not in {"*", "null"}
+        ]
+    return [
+        "http://127.0.0.1:5173",
+        "http://localhost:5173",
+        "http://127.0.0.1:4173",
+        "http://localhost:4173",
+        "http://127.0.0.1:8000",
+        "http://localhost:8000",
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -133,10 +159,10 @@ def create_app(
     )
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=cors_origins(),
         allow_credentials=False,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type"],
         expose_headers=["Content-Disposition"],
     )
     app.state.store = store or Store(data_dir=data_dir)
@@ -151,12 +177,10 @@ def create_app(
 
     def current_token(
         authorization: str | None = Header(default=None),
-        token: str | None = Query(default=None),
     ) -> str:
+        # Bearer header only: query-string tokens leak into logs and history.
         if authorization and authorization.lower().startswith("bearer "):
             return authorization.split(" ", 1)[1].strip()
-        if token:
-            return token
         raise HTTPException(status_code=401, detail="未登录或登录已过期，请重新登录。")
 
     def current_user(
@@ -207,7 +231,6 @@ def create_app(
             "version": __version__,
             "engine": "clause-lens-deterministic-v0.4.1",
             "playbook": "vendor-purchase-cn",
-            "contracts": len(store.list_contracts()),
         }
 
     # ------------------------------------------------------------------ auth
@@ -215,7 +238,7 @@ def create_app(
     def login(payload: LoginRequest, store: Store = Depends(get_store)) -> dict[str, Any]:
         user = store.verify_login(payload.account.strip(), payload.password)
         if user is None:
-            raise HTTPException(status_code=401, detail="邮箱/手机号或密码不正确。演示账号：lin.zhiyuan@xinghe-tech.cn / hengqi2025")
+            raise HTTPException(status_code=401, detail="邮箱/手机号或密码不正确。")
         token = store.create_session(user["id"])
         store.log_audit(
             action="auth.login",
@@ -229,18 +252,23 @@ def create_app(
 
     @app.post("/api/auth/send-code")
     def send_code(payload: SendCodeRequest, store: Store = Depends(get_store)) -> dict[str, Any]:
-        user = store.get_user_for_login(payload.account.strip())
-        if user is None:
-            raise HTTPException(status_code=404, detail="该邮箱/手机号尚未注册企业账号。")
-        return {"ok": True, "message": f"验证码已发送（演示环境验证码：{DEMO_CODE}）", "demoCode": DEMO_CODE}
+        # Generic response either way: never reveal whether an account exists.
+        # The fixed demo code is only ever returned for the seeded demo
+        # account while demo auth is enabled; real accounts get no code here
+        # (no SMS/email provider is wired up yet).
+        account = payload.account.strip()
+        if demo_auth_enabled() and account.lower() == DEMO_ACCOUNT:
+            return {"ok": True, "message": "验证码已发送（演示环境）。", "demoCode": DEMO_CODE}
+        return {"ok": True, "message": "如该账号已注册，验证码将发送至绑定的邮箱/手机号。"}
 
     @app.post("/api/auth/login-code")
     def login_code(payload: CodeLoginRequest, store: Store = Depends(get_store)) -> dict[str, Any]:
-        user = store.get_user_for_login(payload.account.strip())
+        account = payload.account.strip()
+        if not demo_auth_enabled() or account.lower() != DEMO_ACCOUNT or payload.code.strip() != DEMO_CODE:
+            raise HTTPException(status_code=401, detail="验证码不正确或已过期。")
+        user = store.get_user_for_login(account)
         if user is None:
-            raise HTTPException(status_code=401, detail="该邮箱/手机号尚未注册企业账号。")
-        if payload.code.strip() != DEMO_CODE:
-            raise HTTPException(status_code=401, detail=f"验证码不正确，演示环境请输入 {DEMO_CODE}。")
+            raise HTTPException(status_code=401, detail="验证码不正确或已过期。")
         token = store.create_session(user["id"])
         store.log_audit(
             action="auth.login",
