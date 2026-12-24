@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install (dev extra includes [onnx] defender)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Lint (ruff baseline E9+F; wider rules are a later ratchet)
+        run: ruff check src tests
+      - name: Tests
+        run: python -m pytest -q
+      - name: Eval regression (deterministic dev split, offline)
+        run: >-
+          python -m clauselens eval --split dev --backend deterministic
+          --no-progress --out /tmp/clauselens-eval
+
+  tier2-onnx:
+    # Forces the Tier-2 semantic defender to actually run: the job fails if
+    # the ONNX runtime is missing instead of silently skipping the test.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install with [onnx] extra
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Assert Tier-2 runtime present (no silent skip)
+        run: >-
+          python -c "from clauselens.runtime.io_guard import tier2_available;
+          assert tier2_available(), 'Tier-2 ONNX runtime missing'"
+      - name: Tier-2 semantic detection test
+        run: >-
+          python -m pytest -q
+          tests/test_security.py::test_tier2_semantic_detection_catches_payload_tier1_misses_and_block_ablation
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Typecheck + build
+        run: npm run build
+
+  docker:
+    # Build-only validation (no push): catches Dockerfile/compose breakage
+    # that local static checks cannot.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t clauselens:ci .
+      - name: Validate compose file
+        run: docker compose config -q
+      - name: Smoke test health endpoint
+        run: |
+          docker run -d --name clauselens-ci -p 127.0.0.1:18000:8000 clauselens:ci
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:18000/api/health && break
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:18000/api/health
+          docker rm -f clauselens-ci
