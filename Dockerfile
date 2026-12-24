@@ -20,7 +20,10 @@ WORKDIR /app
 
 COPY pyproject.toml README.md ./
 COPY src/ ./src/
-RUN pip install --no-cache-dir .
+# Editable install: runtime assets (playbooks/configs/samples) are resolved
+# relative to the source tree (ROOT_DIR), so the package must stay in /app/src
+# instead of site-packages, or startup cannot find the playbook.
+RUN pip install --no-cache-dir -e .
 
 # Runtime assets resolved relative to the repo root (ROOT_DIR).
 COPY configs/ ./configs/
