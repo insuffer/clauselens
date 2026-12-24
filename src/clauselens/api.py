@@ -8,6 +8,7 @@ or use the built frontend served from ``web/dist`` at http://127.0.0.1:8000/.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import uuid
@@ -31,7 +32,7 @@ from .runtime.models import load_agent_config, resolve_agent_model
 from .runtime.observability import load_observability_config, start_tracing
 from .schemas import Playbook
 from .seed_data import DEFAULT_SETTINGS
-from .store import ROOT_DIR, Store
+from .store import DEFAULT_TENANT, ROOT_DIR, Store
 
 DEMO_CODE = "888888"
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
@@ -80,13 +81,22 @@ class NotificationReadRequest(BaseModel):
     ids: list[str] | None = None
 
 
+class ManualReviewUpdateRequest(BaseModel):
+    note: str = Field(default="", max_length=2000)
+
+
+class ManualReviewResolveRequest(BaseModel):
+    verdict: str = Field(min_length=1, max_length=20)
+    note: str | None = Field(default=None, max_length=2000)
+
+
 def _sanitize_error(exc: Exception) -> str:
     return re.sub(r"\s+", " ", str(exc)).strip()[:300]
 
 
-def _active_playbook(store: Store) -> Playbook:
+def _active_playbook(store: Store, tenant_id: str = DEFAULT_TENANT) -> Playbook:
     base = load_playbook()
-    rules_state = {r["id"]: r["enabled"] for r in store.list_rules()}
+    rules_state = {r["id"]: r["enabled"] for r in store.list_rules(tenant_id)}
     enabled_rules = [r for r in base.rules if rules_state.get(r.id, True)]
     if not enabled_rules:
         enabled_rules = base.rules
@@ -158,6 +168,36 @@ def create_app(
             raise HTTPException(status_code=401, detail="登录状态已失效，请重新登录。")
         return user
 
+    def require_roles(*roles: str):
+        def checker(user: dict[str, Any] = Depends(current_user)) -> dict[str, Any]:
+            role = user.get("role_code") or "viewer"
+            if role not in roles:
+                raise HTTPException(status_code=403, detail="当前账号角色无权执行此操作。")
+            return user
+
+        return checker
+
+    def tenant_of(user: dict[str, Any]) -> str:
+        return user.get("tenant_id") or DEFAULT_TENANT
+
+    def audit(
+        store: Store,
+        user: dict[str, Any],
+        action: str,
+        *,
+        target_type: str | None = None,
+        target_id: str | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        store.log_audit(
+            action=action,
+            tenant_id=tenant_of(user),
+            actor_id=user.get("id"),
+            target_type=target_type,
+            target_id=target_id,
+            metadata=metadata,
+        )
+
     # ------------------------------------------------------------------ meta
     @app.get("/api/health")
     def health(store: Store = Depends(get_store)) -> dict[str, Any]:
@@ -177,6 +217,14 @@ def create_app(
         if user is None:
             raise HTTPException(status_code=401, detail="邮箱/手机号或密码不正确。演示账号：lin.zhiyuan@xinghe-tech.cn / hengqi2025")
         token = store.create_session(user["id"])
+        store.log_audit(
+            action="auth.login",
+            tenant_id=user.get("tenant_id") or DEFAULT_TENANT,
+            actor_id=user["id"],
+            target_type="user",
+            target_id=user["id"],
+            metadata={"method": "password"},
+        )
         return {"token": token, "user": store.serialize_user(user)}
 
     @app.post("/api/auth/send-code")
@@ -194,11 +242,24 @@ def create_app(
         if payload.code.strip() != DEMO_CODE:
             raise HTTPException(status_code=401, detail=f"验证码不正确，演示环境请输入 {DEMO_CODE}。")
         token = store.create_session(user["id"])
+        store.log_audit(
+            action="auth.login",
+            tenant_id=user.get("tenant_id") or DEFAULT_TENANT,
+            actor_id=user["id"],
+            target_type="user",
+            target_id=user["id"],
+            metadata={"method": "code"},
+        )
         return {"token": token, "user": store.serialize_user(user)}
 
     @app.post("/api/auth/logout")
-    def logout(token: str = Depends(current_token), store: Store = Depends(get_store)) -> dict[str, Any]:
+    def logout(
+        user: dict[str, Any] = Depends(current_user),
+        token: str = Depends(current_token),
+        store: Store = Depends(get_store),
+    ) -> dict[str, Any]:
         store.delete_session(token)
+        audit(store, user, "auth.logout", target_type="user", target_id=user["id"])
         return {"ok": True}
 
     @app.get("/api/auth/me")
@@ -225,7 +286,7 @@ def create_app(
     # ------------------------------------------------------------- dashboard
     @app.get("/api/dashboard")
     def dashboard(user: dict[str, Any] = Depends(current_user), store: Store = Depends(get_store)) -> dict[str, Any]:
-        data = store.dashboard(user["name"])
+        data = store.dashboard(user["name"], tenant_id=tenant_of(user))
         data["user"] = store.serialize_user(user)
         return data
 
@@ -238,7 +299,7 @@ def create_app(
         user: dict[str, Any] = Depends(current_user),
         store: Store = Depends(get_store),
     ) -> dict[str, Any]:
-        items = store.list_contracts(query=q, risk=risk, status=status)
+        items = store.list_contracts(query=q, risk=risk, status=status, tenant_id=tenant_of(user))
         return {"items": items, "total": len(items)}
 
     @app.get("/api/contracts/{contract_id}")
@@ -247,7 +308,7 @@ def create_app(
         user: dict[str, Any] = Depends(current_user),
         store: Store = Depends(get_store),
     ) -> dict[str, Any]:
-        detail = store.get_contract(contract_id)
+        detail = store.get_contract(contract_id, tenant_id=tenant_of(user))
         if detail is None:
             raise HTTPException(status_code=404, detail="未找到该合同或审查任务。")
         return detail
@@ -257,12 +318,25 @@ def create_app(
         contract_id: str,
         suggestion_id: str,
         payload: AdoptRequest | None = None,
-        user: dict[str, Any] = Depends(current_user),
+        user: dict[str, Any] = Depends(require_roles("admin", "reviewer")),
         store: Store = Depends(get_store),
     ) -> dict[str, Any]:
-        result = store.adopt_suggestion(contract_id, suggestion_id, payload.adopted if payload else None)
+        result = store.adopt_suggestion(
+            contract_id,
+            suggestion_id,
+            payload.adopted if payload else None,
+            tenant_id=tenant_of(user),
+        )
         if result is None:
             raise HTTPException(status_code=404, detail="未找到该合同或修改建议。")
+        audit(
+            store,
+            user,
+            "suggestion.adopt",
+            target_type="suggestion",
+            target_id=suggestion_id,
+            metadata={"contractId": contract_id, "adopted": bool(result["suggestion"]["adopted"])},
+        )
         return result
 
     @app.post("/api/reviews")
@@ -274,12 +348,26 @@ def create_app(
         counterparty: str | None = Form(default=None),
         contract_type: str | None = Form(default=None, alias="type"),
         mode: str | None = Form(default=None),
-        user: dict[str, Any] = Depends(current_user),
+        budget: str | None = Form(default=None),
+        user: dict[str, Any] = Depends(require_roles("admin", "reviewer")),
         store: Store = Depends(get_store),
     ) -> dict[str, Any]:
         review_mode = (mode or "deterministic").strip().lower()
         if review_mode not in {"deterministic", "agent"}:
             raise HTTPException(status_code=422, detail="mode 只能为 deterministic 或 agent。")
+        budget_overrides: dict[str, Any] | None = None
+        if budget:
+            try:
+                parsed_budget = json.loads(budget)
+            except json.JSONDecodeError as exc:
+                raise HTTPException(status_code=422, detail="budget 必须为 JSON 对象，例如 {\"maxLlmCallsPerRule\": 12}。") from exc
+            if not isinstance(parsed_budget, dict):
+                raise HTTPException(status_code=422, detail="budget 必须为 JSON 对象，例如 {\"maxLlmCallsPerRule\": 12}。")
+            try:
+                RuleBudget().with_overrides(parsed_budget)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=f"预算参数无效：{_sanitize_error(exc)}") from exc
+            budget_overrides = parsed_budget
         if file is None and not (text and text.strip()):
             raise HTTPException(status_code=422, detail="请上传合同文件（PDF/DOCX/TXT）或粘贴合同正文。")
 
@@ -320,7 +408,8 @@ def create_app(
         except Exception as exc:  # pragma: no cover - defensive
             raise HTTPException(status_code=400, detail=f"文档解析失败：{_sanitize_error(exc)}") from exc
 
-        playbook = _active_playbook(store)
+        tenant_id = tenant_of(user)
+        playbook = _active_playbook(store, tenant_id)
         metadata = extract_contract_metadata(
             parsed.canonical_text,
             filename=display_filename,
@@ -343,12 +432,12 @@ def create_app(
                     tracing = start_tracing(obs_cfg)
                 if injected_model is not None:
                     model_instance = resolve_agent_model(injected_model)
-                    budget = request.app.state.agent_budget or RuleBudget()
+                    budget = (request.app.state.agent_budget or RuleBudget().with_env_overrides()).with_overrides(budget_overrides)
                     model_settings = request.app.state.agent_model_settings or {}
                 else:
                     agent_cfg = load_agent_config()
                     model_instance = resolve_agent_model(agent_cfg.model)
-                    budget = request.app.state.agent_budget or agent_cfg.budget
+                    budget = (request.app.state.agent_budget or agent_cfg.budget).with_overrides(budget_overrides)
                     model_settings = request.app.state.agent_model_settings or agent_cfg.model_settings
                     critic_enabled = agent_cfg.critic_enabled
                     critic_model_spec = (
@@ -367,6 +456,8 @@ def create_app(
                     critic=critic_enabled,
                     critic_model=critic_model_spec,
                 )
+            except HTTPException:
+                raise
             except Exception as exc:
                 raise HTTPException(status_code=503, detail=f"Agent 模式不可用：{_sanitize_error(exc)}") from exc
             finally:
@@ -386,17 +477,41 @@ def create_app(
                 file_path=saved_path,
                 source="粘贴文本" if file is None else "上传合同",
                 playbook=playbook,
+                tenant_id=tenant_id,
+                actor_id=user["id"],
+                actor_name=user["name"],
             )
+            audit(
+                store,
+                user,
+                "review.create",
+                target_type="contract",
+                target_id=detail["id"],
+                metadata={
+                    "mode": "agent",
+                    "engineMode": agent_outcome.engine_mode,
+                    "exitCode": agent_outcome.exit_code,
+                    "manualReviewCount": len(detail.get("manualReviews", [])),
+                },
+            )
+            budget_message = (
+                f"Agent 审查完成：执行 {len(agent_outcome.findings)} 条规则，"
+                f"识别 {len(agent_outcome.risks)} 项风险条款（模型请求 {agent_outcome.usage['model_requests']} 次）。"
+            )
+            if agent_outcome.exit_code == 3:
+                budget_hits = sum(1 for run in agent_outcome.rule_runs if run.get("reasonCode") == "budget_exhausted")
+                budget_message = (
+                    f"Agent 审查未完全闭合：执行 {len(agent_outcome.findings)} 条规则，"
+                    f"其中 {budget_hits} 条因预算耗尽转人工复核，已生成 {len(detail.get('manualReviews', []))} 项待人工复核。"
+                )
             return {
                 "contract": detail,
                 "elapsedMs": agent_outcome.elapsed_ms,
                 "mode": "agent",
                 "usage": agent_outcome.usage,
                 "exitCode": agent_outcome.exit_code,
-                "message": (
-                    f"Agent 审查完成：执行 {len(agent_outcome.findings)} 条规则，"
-                    f"识别 {len(agent_outcome.risks)} 项风险条款（模型请求 {agent_outcome.usage['model_requests']} 次）。"
-                ),
+                "budget": budget.to_camel_dict(),
+                "message": budget_message,
             }
 
         try:
@@ -412,6 +527,21 @@ def create_app(
             file_path=saved_path,
             source="粘贴文本" if file is None else "上传合同",
             playbook=playbook,
+            tenant_id=tenant_id,
+            actor_id=user["id"],
+            actor_name=user["name"],
+        )
+        audit(
+            store,
+            user,
+            "review.create",
+            target_type="contract",
+            target_id=detail["id"],
+            metadata={
+                "mode": "deterministic",
+                "engineMode": "deterministic",
+                "manualReviewCount": len(detail.get("manualReviews", [])),
+            },
         )
         return {
             "contract": detail,
@@ -429,32 +559,40 @@ def create_app(
         user: dict[str, Any] = Depends(current_user),
         store: Store = Depends(get_store),
     ) -> dict[str, Any]:
-        items = store.list_tasks(query=q, status=status, risk=risk)
+        items = store.list_tasks(query=q, status=status, risk=risk, tenant_id=tenant_of(user))
         return {"items": items, "total": len(items)}
 
     # -------------------------------------------------------------- templates
     @app.get("/api/templates")
     def templates(user: dict[str, Any] = Depends(current_user), store: Store = Depends(get_store)) -> dict[str, Any]:
-        items = store.list_templates()
+        items = store.list_templates(tenant_id=tenant_of(user))
         return {"items": items, "total": len(items)}
 
     # ------------------------------------------------------------------ rules
     @app.get("/api/rules")
     def rules(user: dict[str, Any] = Depends(current_user), store: Store = Depends(get_store)) -> dict[str, Any]:
         playbook = load_playbook()
-        items = store.list_rules()
+        items = store.list_rules(tenant_id=tenant_of(user))
         return {"items": items, "total": len(items), "playbookId": playbook.id, "playbookTitle": playbook.title, "sha256": playbook.sha256(), "updatedAt": playbook.updated_at}
 
     @app.put("/api/rules/{rule_id}")
     def toggle_rule(
         rule_id: str,
         payload: ToggleRuleRequest,
-        user: dict[str, Any] = Depends(current_user),
+        user: dict[str, Any] = Depends(require_roles("admin")),
         store: Store = Depends(get_store),
     ) -> dict[str, Any]:
-        updated = store.toggle_rule(rule_id, payload.enabled)
+        updated = store.toggle_rule(rule_id, payload.enabled, tenant_id=tenant_of(user))
         if updated is None:
             raise HTTPException(status_code=404, detail="未找到该审查规则。")
+        audit(
+            store,
+            user,
+            "rule.toggle",
+            target_type="rule",
+            target_id=rule_id,
+            metadata={"enabled": payload.enabled},
+        )
         return {"rule": updated}
 
     # ---------------------------------------------------------------- reports
@@ -465,30 +603,46 @@ def create_app(
         user: dict[str, Any] = Depends(current_user),
         store: Store = Depends(get_store),
     ) -> dict[str, Any]:
-        items = store.list_reports(risk=risk, query=q)
+        items = store.list_reports(risk=risk, query=q, tenant_id=tenant_of(user))
         return {"items": items, "total": len(items)}
 
     @app.post("/api/contracts/{contract_id}/report")
     def generate_report(
         contract_id: str,
-        user: dict[str, Any] = Depends(current_user),
+        user: dict[str, Any] = Depends(require_roles("admin", "reviewer")),
         store: Store = Depends(get_store),
     ) -> dict[str, Any]:
         try:
-            report = store.ensure_report(contract_id)
+            report = store.ensure_report(contract_id, tenant_id=tenant_of(user))
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="未找到该合同，无法生成报告。") from exc
+        audit(
+            store,
+            user,
+            "report.generate",
+            target_type="report",
+            target_id=report["id"],
+            metadata={"contractId": contract_id},
+        )
         return {"report": report, "message": "审查报告已生成，可导出 PDF / Word / HTML。"}
 
     @app.post("/api/reports/{report_id}/confirm")
     def confirm_report(
         report_id: str,
-        user: dict[str, Any] = Depends(current_user),
+        user: dict[str, Any] = Depends(require_roles("admin", "reviewer")),
         store: Store = Depends(get_store),
     ) -> dict[str, Any]:
-        report = store.confirm_report(report_id)
+        report = store.confirm_report(report_id, tenant_id=tenant_of(user))
         if report is None:
             raise HTTPException(status_code=404, detail="未找到该审查报告。")
+        audit(
+            store,
+            user,
+            "report.confirm",
+            target_type="report",
+            target_id=report_id,
+            metadata={"contractId": report["contractId"]},
+        )
         return {"report": report}
 
     @app.get("/api/reports/{report_id}/download")
@@ -498,10 +652,10 @@ def create_app(
         user: dict[str, Any] = Depends(current_user),
         store: Store = Depends(get_store),
     ) -> Response:
-        report = store.get_report(report_id)
+        report = store.get_report(report_id, tenant_id=tenant_of(user))
         if report is None:
             raise HTTPException(status_code=404, detail="未找到该审查报告。")
-        detail = store.get_contract(report["contractId"])
+        detail = store.get_contract(report["contractId"], tenant_id=tenant_of(user))
         if detail is None:
             raise HTTPException(status_code=404, detail="报告关联的合同不存在。")
         safe_title = re.sub(r"[\\/:*?\"<>|]", "_", detail["title"])
@@ -517,6 +671,14 @@ def create_app(
             data = reports.render_report_html(detail).encode("utf-8")
             filename = f"{safe_title}_审查报告.html"
             media = "text/html; charset=utf-8"
+        audit(
+            store,
+            user,
+            "report.export",
+            target_type="report",
+            target_id=report_id,
+            metadata={"format": format, "contractId": report["contractId"]},
+        )
         return Response(content=data, media_type=media, headers=_download_headers(filename))
 
     @app.get("/api/contracts/{contract_id}/download")
@@ -526,10 +688,18 @@ def create_app(
         user: dict[str, Any] = Depends(current_user),
         store: Store = Depends(get_store),
     ) -> Response:
-        detail = store.get_contract(contract_id)
-        source = store.get_contract_source(contract_id)
+        detail = store.get_contract(contract_id, tenant_id=tenant_of(user))
+        source = store.get_contract_source(contract_id, tenant_id=tenant_of(user))
         if detail is None or source is None:
             raise HTTPException(status_code=404, detail="未找到该合同文件。")
+        audit(
+            store,
+            user,
+            "contract.export",
+            target_type="contract",
+            target_id=contract_id,
+            metadata={"format": format},
+        )
         raw_text = source.get("raw_text") or ""
         safe_title = re.sub(r"[\\/:*?\"<>|]", "_", detail["title"])
         file_path = source.get("file_path")
@@ -567,7 +737,7 @@ def create_app(
     # ---------------------------------------------------------- notifications
     @app.get("/api/notifications")
     def notifications(user: dict[str, Any] = Depends(current_user), store: Store = Depends(get_store)) -> dict[str, Any]:
-        items = store.list_notifications()
+        items = store.list_notifications(tenant_id=tenant_of(user))
         return {"items": items, "unread": sum(1 for n in items if not n["read"])}
 
     @app.post("/api/notifications/read")
@@ -576,23 +746,149 @@ def create_app(
         user: dict[str, Any] = Depends(current_user),
         store: Store = Depends(get_store),
     ) -> dict[str, Any]:
-        store.mark_notifications_read(payload.ids if payload else None)
-        items = store.list_notifications()
+        store.mark_notifications_read(payload.ids if payload else None, tenant_id=tenant_of(user))
+        items = store.list_notifications(tenant_id=tenant_of(user))
         return {"items": items, "unread": sum(1 for n in items if not n["read"])}
 
     # --------------------------------------------------------------- settings
     @app.get("/api/settings")
     def get_settings(user: dict[str, Any] = Depends(current_user), store: Store = Depends(get_store)) -> dict[str, Any]:
-        return {"settings": store.get_settings(), "user": store.serialize_user(user), "defaults": DEFAULT_SETTINGS}
+        return {"settings": store.get_settings(tenant_id=tenant_of(user)), "user": store.serialize_user(user), "defaults": DEFAULT_SETTINGS}
 
     @app.put("/api/settings")
     def update_settings(
         payload: dict[str, Any],
+        user: dict[str, Any] = Depends(require_roles("admin")),
+        store: Store = Depends(get_store),
+    ) -> dict[str, Any]:
+        settings = store.update_settings(payload or {}, tenant_id=tenant_of(user))
+        audit(
+            store,
+            user,
+            "settings.update",
+            target_type="settings",
+            target_id=tenant_of(user),
+            metadata={"keys": sorted((payload or {}).keys())},
+        )
+        return {"settings": settings, "message": "设置已保存。"}
+
+    # ---------------------------------------------------------- manual review
+    @app.get("/api/manual-reviews")
+    def manual_reviews(
+        status: str | None = Query(default=None),
+        contract_id: str | None = Query(default=None, alias="contractId"),
         user: dict[str, Any] = Depends(current_user),
         store: Store = Depends(get_store),
     ) -> dict[str, Any]:
-        settings = store.update_settings(payload or {})
-        return {"settings": settings, "message": "设置已保存。"}
+        if status and status not in {"pending", "in_review", "resolved", "all"}:
+            raise HTTPException(status_code=422, detail="status 只能为 pending / in_review / resolved / all。")
+        items = store.list_manual_reviews(
+            tenant_id=tenant_of(user),
+            status=status,
+            contract_id=contract_id,
+        )
+        return {
+            "items": items,
+            "total": len(items),
+            "counts": {
+                "pending": sum(1 for i in items if i["status"] == "pending"),
+                "inReview": sum(1 for i in items if i["status"] == "in_review"),
+                "resolved": sum(1 for i in items if i["status"] == "resolved"),
+            },
+        }
+
+    @app.post("/api/manual-reviews/{item_id}/claim")
+    def claim_manual_review(
+        item_id: str,
+        user: dict[str, Any] = Depends(require_roles("admin", "reviewer")),
+        store: Store = Depends(get_store),
+    ) -> dict[str, Any]:
+        try:
+            item = store.claim_manual_review(item_id, user["name"], tenant_id=tenant_of(user))
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail="该人工复核项已解决，不能重复认领。") from exc
+        if item is None:
+            raise HTTPException(status_code=404, detail="未找到该人工复核项。")
+        audit(
+            store,
+            user,
+            "manual_review.claim",
+            target_type="manual_review",
+            target_id=item_id,
+            metadata={"contractId": item["contractId"], "ruleId": item["ruleId"]},
+        )
+        return {"item": item}
+
+    @app.patch("/api/manual-reviews/{item_id}")
+    def update_manual_review(
+        item_id: str,
+        payload: ManualReviewUpdateRequest,
+        user: dict[str, Any] = Depends(require_roles("admin", "reviewer")),
+        store: Store = Depends(get_store),
+    ) -> dict[str, Any]:
+        item = store.update_manual_review(item_id, note=payload.note, tenant_id=tenant_of(user))
+        if item is None:
+            raise HTTPException(status_code=404, detail="未找到该人工复核项。")
+        audit(
+            store,
+            user,
+            "manual_review.note",
+            target_type="manual_review",
+            target_id=item_id,
+            metadata={"contractId": item["contractId"], "ruleId": item["ruleId"]},
+        )
+        return {"item": item}
+
+    @app.post("/api/manual-reviews/{item_id}/resolve")
+    def resolve_manual_review(
+        item_id: str,
+        payload: ManualReviewResolveRequest,
+        user: dict[str, Any] = Depends(require_roles("admin", "reviewer")),
+        store: Store = Depends(get_store),
+    ) -> dict[str, Any]:
+        verdict = payload.verdict.strip().lower()
+        if verdict not in {"ok", "violated", "missing"}:
+            raise HTTPException(status_code=422, detail="verdict 只能为 ok / violated / missing。")
+        try:
+            result = store.resolve_manual_review(
+                item_id,
+                verdict=verdict,
+                note=payload.note,
+                resolved_by=user["name"],
+                tenant_id=tenant_of(user),
+            )
+        except ValueError as exc:
+            message = "该人工复核项已解决，不能重复处理。" if str(exc) == "manual_review_resolved" else "verdict 参数无效。"
+            raise HTTPException(status_code=409 if str(exc) == "manual_review_resolved" else 422, detail=message) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=409, detail="该复核项关联的风险记录不存在。") from exc
+        if result is None:
+            raise HTTPException(status_code=404, detail="未找到该人工复核项。")
+        audit(
+            store,
+            user,
+            "manual_review.resolve",
+            target_type="manual_review",
+            target_id=item_id,
+            metadata={
+                "contractId": result["contractId"],
+                "ruleId": result["ruleId"],
+                "previousVerdict": result["previousVerdict"],
+                "resolvedVerdict": result["resolvedVerdict"],
+            },
+        )
+        return result
+
+    # ----------------------------------------------------------------- audit
+    @app.get("/api/audit-logs")
+    def audit_logs(
+        limit: int = Query(default=100, ge=1, le=500),
+        action: str | None = Query(default=None),
+        user: dict[str, Any] = Depends(require_roles("admin")),
+        store: Store = Depends(get_store),
+    ) -> dict[str, Any]:
+        items = store.list_audit_logs(tenant_of(user), limit=limit, action=action)
+        return {"items": items, "total": len(items)}
 
     # ----------------------------------------------------------------- search
     @app.get("/api/search")
@@ -601,7 +897,7 @@ def create_app(
         user: dict[str, Any] = Depends(current_user),
         store: Store = Depends(get_store),
     ) -> dict[str, Any]:
-        return store.search(q, limit=6)
+        return store.search(q, limit=6, tenant_id=tenant_of(user))
 
     # ------------------------------------------------------ serve frontend SPA
     dist_dir = Path(os.environ.get("HENGQI_WEB_DIST") or (ROOT_DIR / "web" / "dist"))

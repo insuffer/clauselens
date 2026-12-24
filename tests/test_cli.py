@@ -92,8 +92,11 @@ def test_agent_review_cli_uses_runtime_and_writes_messages(tmp_path: Path, monke
     assert meta["engineMode"] == "agent"
     assert meta["model"] == "openai-chat:gpt-4.1-mini"
     assert meta["modelSettings"] == {"temperature": 0, "max_tokens": 4096}
-    assert meta["budget"]["maxLlmCallsPerRule"] == 8
-    assert meta["budget"]["maxToolAttemptsTotal"] == 24
+    assert meta["budget"]["maxLlmCallsPerRule"] == 12
+    assert meta["budget"]["maxToolCallsPerRule"] == 24
+    assert meta["budget"]["maxToolAttemptsTotal"] == 36
+    assert meta["budget"]["maxWallTimeSecondsPerRule"] == 120
+    assert meta["budget"]["maxLlmCallsTotal"] == 120
     assert meta["usage"]["model_requests"] == 28
     assert meta["usage"]["tool_successes"] == 18
     assert meta["usage"]["tool_attempts"] == 18
@@ -207,7 +210,11 @@ def test_agent_config_and_provider_resolution(monkeypatch) -> None:
     cfg = load_agent_config()
     assert cfg.model == "openai-chat:gpt-4.1-mini"
     assert cfg.model_settings == {"temperature": 0, "max_tokens": 4096}
-    assert cfg.budget.max_llm_calls_per_rule == 8 and cfg.budget.max_cost_usd_total == 0.15
+    assert cfg.budget.max_llm_calls_per_rule == 12 and cfg.budget.max_cost_usd_total == 0.15
+    assert cfg.budget.max_tool_calls_per_rule == 24
+    assert cfg.budget.max_tool_attempts_total == 36
+    assert cfg.budget.max_wall_time_seconds_per_rule == 120
+    assert cfg.budget.max_llm_calls_total == 120
     resolved = resolve_agent_model(cfg.model)
     assert type(resolved).__name__ == "OpenAIChatModel"
     # CLI override > env override > config file.

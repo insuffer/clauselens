@@ -89,6 +89,7 @@ from .io_guard import (
     wrap_contract_text,
 )
 from .observability import TracingSession
+from .privacy import PIIMasker
 from .prompts import render_rule_instructions, render_rule_prompt
 
 MIN_QUOTE_CHARS = 4
@@ -288,6 +289,7 @@ class RuleDeps:
     budget: RuleBudget
     canary: str
     seed: str
+    masker: PIIMasker = field(default_factory=PIIMasker)
     counters: RuleCounters = field(default_factory=RuleCounters)
     finding: Finding | None = None
     abort_reason: ReasonCode | None = None
@@ -367,11 +369,14 @@ async def list_outline(ctx: RunContext[RuleDeps]) -> str:
     deps = ctx.deps
     _guard_attempt(deps)
     outline = deps.parsed.outline()
+    for item in outline:
+        if "heading" in item:
+            item["heading"] = deps.masker.mask(str(item["heading"]))
     payload = json.dumps(outline, ensure_ascii=False, separators=(",", ":"))
     if len(payload) > 11000:
         payload = payload[:11000] + "…[outline truncated; use search_clauses to narrow down]"
     # Truncate before wrapping so the closing framing tag is always intact.
-    return wrap_contract_text(payload, source="outline", clauses=str(len(outline)))
+    return wrap_contract_text(payload, source=deps.masker.mask(deps.parsed.filename), clauses=str(len(outline)))
 
 
 async def get_clause(
@@ -402,8 +407,8 @@ async def get_clause(
     end = min(end, total, start + MAX_GET_CLAUSE_CHARS)
     deps.add_candidate(clause)
     return wrap_contract_text(
-        clause.text[start:end],
-        source=deps.parsed.filename,
+        deps.masker.mask(clause.text[start:end]),
+        source=deps.masker.mask(deps.parsed.filename),
         clause_id=clause.id,
         page=clause.page_start,
         start=start,
@@ -452,15 +457,15 @@ async def search_clauses(
         hits.append(
             {
                 "clauseId": clause.id,
-                "heading": clause.heading,
+                "heading": deps.masker.mask(clause.heading),
                 "score": round(row["score"], 5),
-                "snippet": snippet,
+                "snippet": deps.masker.mask(snippet),
                 "span": {"start": span_start, "end": span_end},
                 "page": clause.page_start,
             }
         )
     payload = json.dumps({"query": query_text, "hits": hits}, ensure_ascii=False, separators=(",", ":"))
-    return wrap_contract_text(payload, source="search_clauses", query=query_text, hits=str(len(hits)))
+    return wrap_contract_text(payload, source="search_clauses", query=deps.masker.mask(query_text), hits=str(len(hits)))
 
 
 async def quote_clause(
@@ -481,6 +486,7 @@ async def quote_clause(
         _reject(deps, f"clause_not_found: 未找到可索引条款 {clause_id!r}。")
         raise AssertionError("unreachable")
     normalized = normalize_text(quote or "").strip()
+    normalized = deps.masker.unmask(normalized)
     if len(normalized) < MIN_QUOTE_CHARS:
         _reject(deps, f"quote_too_short: 引文至少需要 {MIN_QUOTE_CHARS} 个字符（当前 {len(normalized)}）。")
     first = clause.text.find(normalized)
@@ -500,8 +506,8 @@ async def quote_clause(
         role=EvidenceRole.supports,
     )
     wrapped_quote = wrap_contract_text(
-        normalized,
-        source=deps.parsed.filename,
+        deps.masker.mask(normalized),
+        source=deps.masker.mask(deps.parsed.filename),
         clause_id=clause.id,
         page=clause.page_start,
         quote_start=first,
@@ -1135,6 +1141,7 @@ async def _run_agent_review(
     critic: bool = False,
     critic_model: Model | str | None = None,
     injection_defender: str = "off",
+    pii_masking: bool = True,
 ) -> AgentReviewOutcome:
     """Run every playbook rule through its own bounded Pydantic AI Agent session."""
     if injection_defender not in INJECTION_DEFENDER_MODES:
@@ -1145,6 +1152,7 @@ async def _run_agent_review(
     resolved_model = _resolve_model(model)
     seed = handle_seed if handle_seed is not None else parsed.sha256[:12]
     run_canary = canary or generate_canary()
+    masker = PIIMasker(enabled=pii_masking)
     registry = EvidenceRegistry(seed)
     fts = FTS5ClauseIndex(parsed)
     ledger = GlobalLedger(rule_budget.max_llm_calls_total, rule_budget.max_cost_usd_total)
@@ -1184,6 +1192,7 @@ async def _run_agent_review(
                 budget=rule_budget,
                 canary=run_canary,
                 seed=seed,
+                masker=masker,
             )
             captured: list[ModelMessage] = []
             rule_result = None
@@ -1373,7 +1382,7 @@ async def _run_agent_review(
             critic_record: dict[str, Any] | None = None
             critic_messages_serialized: list[dict[str, Any]] = []
             if critic_agent is not None and finding.verdict is not Verdict.needs_human and finding.created_by == "model":
-                critic_deps = CriticDeps(finding=finding, rule=rule, parsed=parsed, canary=run_canary)
+                critic_deps = CriticDeps(finding=finding, rule=rule, parsed=parsed, canary=run_canary, masker=masker)
                 remaining_calls = ledger.remaining_llm_calls
                 critic_result = await review_finding_with_critic(
                     critic_agent,
@@ -1503,6 +1512,7 @@ async def run_agent_review(
     critic: bool = False,
     critic_model: Model | str | None = None,
     injection_defender: str = "off",
+    pii_masking: bool = True,
 ) -> AgentReviewOutcome:
     """Run every playbook rule through its own bounded Pydantic AI Agent session.
 
@@ -1524,6 +1534,7 @@ async def run_agent_review(
             critic=critic,
             critic_model=critic_model,
             injection_defender=injection_defender,
+            pii_masking=pii_masking,
         )
     attrs = {
         "clauselens.engine": "agent",
@@ -1546,6 +1557,7 @@ async def run_agent_review(
             critic=critic,
             critic_model=critic_model,
             injection_defender=injection_defender,
+            pii_masking=pii_masking,
         )
         if span is not None:
             usage = outcome.usage

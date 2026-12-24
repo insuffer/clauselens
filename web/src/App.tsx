@@ -9,6 +9,7 @@ import ContractsPage from './pages/ContractsPage'
 import DashboardPage from './pages/DashboardPage'
 import HelpPage from './pages/HelpPage'
 import LoginPage from './pages/LoginPage'
+import ManualReviewPage from './pages/ManualReviewPage'
 import ReportsPage from './pages/ReportsPage'
 import RulesPage from './pages/RulesPage'
 import SettingsPage from './pages/SettingsPage'
@@ -49,6 +50,7 @@ export default function App() {
                   <Route path="/contracts" element={<ContractsPage />} />
                   <Route path="/tasks" element={<TasksPage />} />
                   <Route path="/tasks/:contractId" element={<ContractDetailPage />} />
+                  <Route path="/manual-reviews" element={<ManualReviewPage />} />
                   <Route path="/templates" element={<TemplatesPage />} />
                   <Route path="/rules" element={<RulesPage />} />
                   <Route path="/reports" element={<ReportsPage />} />

@@ -37,6 +37,7 @@
 - **完整功能页**：
   - 合同审查：搜索、风险/状态筛选、统计卡片、合同列表；
   - 审查任务：按状态/风险/关键词筛选、审查中进度展示；
+  - 待人工复核：`needs_human` 自动建项的复核队列，支持按状态筛选、认领、备注与提交复核结论（写回风险 verdict 并保留原 finding/审计记录）；
   - 模板库：6 份模板、分类筛选、正文预览、复制、**一键带入审查**；
   - 风险规则库：Playbook 摘要与 SHA-256、规则卡片、来源/命中统计、**启用/停用规则**（会影响后续审查）；
   - 报告中心：风险筛选、搜索、待确认报告确认归档、PDF/Word/HTML 下载；
@@ -66,6 +67,10 @@
 | 报告渲染 | 纯函数渲染：Jinja 风格 HTML、ReportLab PDF（内置中文 CID 字体，无外部字体文件依赖）、python-docx Word；包含证据句柄与负向证据说明 |
 | 模型 I/O 控制原语 | `runtime/io_guard.py` 注册 `pydantic_ai.framing.contract_text` 标签并转义不可信合同文本；封装 Harness `ToolGuardrail` 做 5 工具白名单与工具结果 canary / 长度拦截；canary 生成与工件泄漏断言 |
 | Pydantic AI Agent 运行时 | 每条规则创建独立 `Agent[RuleDeps, RuleAck]`；`output_type=RuleAck` 只表示收尾；工具经 `@agent.tool(retries=2)` 注册；外层 Runtime 负责规则顺序、全局账本、终态补齐与退出码 |
+| 租户 / RBAC（P0-3） | 核心表带 `tenant_id`（现有数据迁移至默认 `t_xinghe`）；角色固定 `admin / reviewer / viewer`，所有 API 按角色与租户校验（只读账号写操作 403，跨租户资源 404）；演示账号 `lin.zhiyuan@xinghe-tech.cn` 映射 `admin` |
+| 外部模型脱敏（P0-3） | `runtime/privacy.py` 在 Agent 输入/工具结果（含候选标题、Critic 输入）发送外部模型前对手机号、邮箱、身份证号、银行卡号、详细住址做确定性占位符掩码；本地原文/证据注册表保留原始字符串，`quote_clause` 对模型提交的占位符引文做服务端反解后再核验 |
+| 审计日志（P0-3） | 新增 `audit_logs` 表与 `GET /api/audit-logs`（仅 admin、按租户隔离），记录登录/登出、创建审查（含引擎模式）、采纳建议、生成/确认报告、导出、规则开关、设置修改、人工复核认领/备注/解决；只记 actor/action/target ID 与最小 metadata，不记合同全文；本地默认保留 180 天（跟随 `dataRetentionDays`） |
+| 长合同预算与人工接管（P0-4） | 默认预算提高为 `maxLlmCallsPerRule=12`、`maxToolCallsPerRule=24`、`maxToolAttemptsTotal=36`、`maxWallTimeSecondsPerRule=120`、`maxLlmCallsTotal=120`；支持环境变量 `CLAUSELENS_MAX_*` 或 `POST /api/reviews` 表单 `budget` JSON 按请求覆盖；超限仍产出 `needs_human(budget_exhausted)` + `exitCode=3`；新增 `manual_review_items` 表与 `/api/manual-reviews` 认领/备注/解决接口，解决时写回 `risk.verdict` 且保留原始 `findings_json` 与审计记录 |
 
 ### 3. Pydantic AI Agent 运行时（P0）
 
@@ -84,7 +89,7 @@
 | 运行时降级 | `ToolRetriesExceeded` → `needs_human(verifier_rejected)`；请求 / 工具尝试 / 重试反馈 / 墙钟超时 / 全局账本耗尽 → `needs_human(budget_exhausted)` 且 `exitCode=3`、`incomplete=true`；模型输出 `RuleAck` 但未成功写入 finding → Runtime 生成 `needs_human(insufficient_evidence)`；**provider / 网络 / 鉴权 / 请求超时（`ModelAPIError`）→ `needs_human(insufficient_evidence)`、`incomplete=true`、`exitCode=1`，CLI 明确报「Agent 审查失败」**，API 返回 502 且不落库；最终 findings 数恒等于规则数 |
 | 不可信文本隔离 | 候选索引、`get_clause`、`search_clauses`、`quote_clause` 的合同内容全部经 `framing.wrap(CONTRACT_TAG, ...)` 包裹，正文或标题里的伪造 `</contract_text>` / `<system>` 被转义；指令区只含可信 Playbook 字段与 canary，不含合同正文；Harness `ToolGuardrail` 在工具结果边界拦截 canary 泄漏与超长返回 |
 | 工件与消息 | Agent 模式写出的 `findings.json / clause_tree.json / docling.json / report_context.json / report.html / render_manifest.json / run_meta.json` 与确定性模式同构；`run_meta.json` 记录 `engineMode=agent`、模型与参数、预算、usage（`model_requests / tool_successes / tool_attempts / model_retry_feedbacks / provider_retries / input_tokens / output_tokens / estimated_cost_usd / wall_time_ms`）以及 `parser`（解析引擎/版本/页数/warnings）与 `tracing`（exporter/spanCount/spansFile/includeContent）；`--save-messages` 写出 Pydantic AI `ModelMessagesTypeAdapter` 序列化的 `messages.json`；默认另写 `spans.json`（`CLAUSELENS_OTEL_EXPORTER=none` 可关闭） |
-| 真实模型预算余量 | 3 份合同（8 / 13 / 15 个叶子条款）各跑 1 次：模型请求 43–44 次（预算 80）、单规则峰值 5–6 次请求（预算 8）、峰值 7–9 次工具调用（`tool_calls_limit=14`、`maxToolAttemptsTotal=24`）、重试反馈 0、运行时降级 0；预算仍由 `configs/models.yaml` 控制 |
+| 真实模型预算余量 | 当前默认预算见 `configs/models.yaml`（12 请求/规则、24 工具调用/规则、36 工具尝试、120s 墙钟/规则、120 全局请求），支持环境变量与单次 API 请求覆盖；3 份示例合同历史实测（旧预算 8/14/24/80/90s）为 43–44 次请求/份、单规则峰值 5–6 次请求、7–9 次工具调用、0 重试、0 降级 |
 | 离线轨迹固化 | `evals/fixtures/agent_trajectories.py` 的 `scripted_sample_agent_model()` 用 `FunctionModel` 驱动 10 条规则得到与确定性引擎一致的结论（2 高 / 2 中 / 1 低，评分 88），并固化“引文被拒 → 重试成功 / 重试耗尽”“预算耗尽”“伪造原因码被拒”等轨迹；测试全程 `ALLOW_MODEL_REQUESTS=False` |
 
 ### 4. 默认审查清单（`playbooks/vendor-purchase-cn.yaml`）
@@ -163,7 +168,7 @@ powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
 | 登录密码 | `hengqi2025` |
 | 验证码 | `888888`（点击「获取验证码」后自动填入） |
 
-首次启动会自动在 `data/hengqi.db` 初始化种子数据（当前为 7 份 CCL-DRR 条款拼接测试合同）；删除 `data/` 目录即可恢复初始演示状态。已有旧库（`ct_0318` 等 9 份旧演示合同）在启动时会按 `seed_version` 自动迁移：只替换静态种子合同及其风险/任务/报告，保留用户上传/粘贴的动态合同。
+首次启动会自动在 `data/hengqi.db` 初始化种子数据（当前为 7 份 CCL-DRR 条款拼接测试合同）；删除 `data/` 目录即可恢复初始演示状态。已有旧库（`ct_0318` 等 9 份旧演示合同）在启动时会按 `seed_version` 自动迁移：只替换静态种子合同及其风险/任务/报告，保留用户上传/粘贴的动态合同。已有本地库升级时还会幂等执行 P0 增量迁移：核心表补 `tenant_id` / 用户补 `role_code`（演示账号映射 `admin`）、`settings` 改为按租户复合主键，并把已有 `needs_human` 风险回填到 `manual_review_items`（不改变原有合同/风险/建议/任务/报告数量）。
 
 ---
 
@@ -219,7 +224,7 @@ clauselens schemas --out schemas/
 
 ### Agent 模式配置与实跑
 
-`configs/models.yaml` 固定默认模型字符串、模型参数与预算（`temperature: 0`、`max_tokens: 4096`、`maxLlmCallsPerRule: 8`、`maxToolCallsPerRule: 14`、`maxToolAttemptsTotal: 24` 等）；`--model` 或环境变量 `CLAUSELENS_MODEL` 可覆盖模型。模型名称直接交给 Pydantic AI（如 `openai-chat:gpt-4.1-mini`、`anthropic:claude-...`）。
+`configs/models.yaml` 固定默认模型字符串、模型参数与预算（`temperature: 0`、`max_tokens: 4096`、`maxLlmCallsPerRule: 12`、`maxToolCallsPerRule: 24`、`maxToolAttemptsTotal: 36`、`maxWallTimeSecondsPerRule: 120`、`maxLlmCallsTotal: 120` 等）；`--model` 或环境变量 `CLAUSELENS_MODEL` 可覆盖模型；预算可通过环境变量（如 `CLAUSELENS_MAX_LLM_CALLS_PER_RULE`）或 API 表单参数 `budget`（JSON 对象，如 `{"maxLlmCallsTotal": 60}`）按请求覆盖。模型名称直接交给 Pydantic AI（如 `openai-chat:gpt-4.1-mini`、`anthropic:claude-...`）。
 
 **方式一（推荐）：填写项目根目录 `.env`**（已加入 `.gitignore`；模板见 [`.env.example`](./.env.example)）
 
@@ -324,13 +329,13 @@ $env:PYTHONPATH = "src;."
 │  └─ README.md                     # M4 指标口径、gold 约定、运行方式与边界
 ├─ scripts/                         # start.ps1 / dev.ps1 / verify.ps1 / build_ccl_drr_seed.py / fetch_more_contracts.py / run_contract_review_batch.py / analyze_agent_batch.py / import_external_contracts.py / run_offline_agent_fixture.py / fetch_external_contracts.py / fetch_online_datasets.py / online_dataset_benchmark.py
 ├─ web/                             # React 19 + TypeScript + Vite 前端
-│  ├─ src/pages/                    # 登录、工作台、详情、合同、任务、模板、规则、报告、设置、帮助
+│  ├─ src/pages/                    # 登录、工作台、详情、合同、任务、待人工复核、模板、规则、报告、设置、帮助
 │  ├─ src/components/               # AppShell、ReviewModal、Charts、Modal 等
 │  ├─ src/context/                  # Auth / Toast / ReviewModal
 │  ├─ src/styles/                   # 设计令牌与页面样式
 │  └─ dist/                         # 生产构建产物（由 FastAPI 托管）
 ├─ schemas/                         # 导出的 7 份 JSON Schema
-├─ tests/                           # 142 个离线测试 + 1 个可选 live Docling PDF 测试（契约、文档/Docling、引擎、CCL-DRR 种子/迁移、Agent 运行时、可观测性、评测、消融、Critic/安全、API、报告导出、CLI/replay、IO 守卫）
+├─ tests/                           # 151 个离线测试 + 1 个可选 live Docling PDF 测试（契约、文档/Docling、引擎、CCL-DRR 种子/迁移、Agent 运行时、可观测性、评测、消融、Critic/安全、API、报告导出、CLI/replay、IO 守卫、P0 租户/RBAC/脱敏/审计/人工复核/预算）
 ├─ configs/prompts/b0_long_context.md # B0 长上下文基线可信 instructions
 ├─ docs/ABLATION.md                 # B0/B1/B2a/B2 真实模型消融结果、CI 重叠与 Critic 去留
 ├─ docs/INJECTION_LIVE.md           # 真实模型子集注入实验：defender 命中率、block 消融、Tier-2 语义检测
@@ -375,7 +380,7 @@ $env:PYTHONPATH = "src;."
 powershell -ExecutionPolicy Bypass -File scripts\verify.ps1
 # 等价于：
 $env:PYTHONPATH = "src"
-.venv\Scripts\python.exe -m pytest -q      # 142 passed, 1 skipped（live PDF 可选）
+.venv\Scripts\python.exe -m pytest -q      # 151 passed, 1 skipped（live PDF 可选）
 cd web; npm run build                      # tsc --noEmit + vite build
 ```
 
@@ -388,6 +393,7 @@ cd web; npm run build                      # tsc --noEmit + vite build
 - **Docling 适配器**（`tests/test_docling_adapter.py`）：fake `DoclingDocument` 映射（中文标题正则修正、英文 Article、表格行展开、列表 group、furniture 剥离、orphan 段落保全、BOTTOMLEFT/TOPLEFT bbox 归一化、`offsetMap`、DOCX 不伪造页码、覆盖不变量）；扫描/空/非法 Docling 文档拒绝；`auto/docling/builtin` 调度、Docling 失败回退 warning 与显式错误码；`auto` 在 Docling 只产出单叶且 builtin 可拆出多条款时回退 builtin（显式 `docling` 不改变）；`auto` 扫描 PDF 快速预检（不调用 Docling 直接 `scanned_pdf`）且文本 PDF 仍走 Docling；真实 Docling DOCX round-trip（安装 optional extra 时运行）与 opt-in live PDF 测试。
 - **引擎**（`tests/test_engine.py`）：示例合同 10 条规则全部闭合、证据偏移与 canonicalText 一致、prohibition-ok 全量扫描负向证据、缺失路径、数值换算（月→天）、风险计数与建议；模板感知（空白逾期金额/比例不再判 ok、未勾选 `□` 争议选项不算冲突、双方对等解除不算甲方单方、“每逾期一日”罚则不当付款期限、保密/知识产权/验收/适用法律引文关键词对齐）；仅有非侵权知识产权提及而无权属/许可约定时 `ip-ownership` 判 `missing`（附负向证据），不误判 `violated`。
 - **API**（`tests/test_api.py`）：认证、CCL-DRR 种子数据、建议采纳、上传与粘贴审查、扫描件拒绝、报告/合同下载、规则启停、设置、通知、搜索。
+- **P0 安全 / 人工接管**（`tests/test_p0_security_manual.py`，9 项）：手机号/邮箱/身份证/银行卡/详细住址确定性掩码与占位符反解，Agent 输入/工具/Critic 文本不含原始 PII 而本地证据保持原文；viewer/reviewer/admin 权限矩阵（写操作 403）；跨租户合同/报告/搜索/设置/审计隔离（跨租户资源 404）；审计覆盖登录/登出/审查/采纳/确认/导出/规则/设置并验证不落合同正文与 180 天清理；预算默认值、环境变量/请求覆盖与非法参数 422；超限 `exitCode=3` + `needs_human` + 自动人工复核项；人工复核认领/备注/解决写回 `risk.verdict` 且保留原 `findings_json` 与审计；历史 `needs_human` 风险自动回填复核队列。
 - **CCL-DRR 种子数据**（`tests/test_seed_ccl_drr.py`）：84 条选定条款的 MIT 许可/署名与 7 类 × 4/4/4 标签平衡、7 份拼接文本与 `seed_ccl_drr` 逐条复算一致（verdict/证据/建议）、旧演示库迁移只清理静态种子并保留动态合同。
 - **Agent 运行时**（`tests/test_agent_runtime.py`，25 项）：
   - `scripted_sample_agent_model()` 通过真实 Pydantic AI 单规则 Agent 关闭全部 10 条规则，结论与确定性引擎一致；Agent 只看到 5 个白名单工具；

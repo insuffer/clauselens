@@ -63,7 +63,7 @@
 ## 3. Agent 批量测试设计
 
 - 运行器：`scripts/run_contract_review_batch.py`（`--mode agent --parser builtin --workers 3 --timeout 900 --skip-existing`），12 份合同分别输出到 `runs/agent-more-20261222/<stem>/`（`run_meta.json`/`findings.json`/`clause_tree.json`/`messages.json`/`spans.json`/`report.html`，`runs/` gitignore）。
-- 模型与预算：`configs/models.yaml`（`openai-chat:deepseek-v4.1-flash`，`temperature=0`，`max_tokens=4096`；单规则 `maxLlmCallsPerRule=8`、`maxToolCallsPerRule=14`、`maxToolAttemptsTotal=24`、墙钟 90s/规则、总请求 80；Critic 关闭）。
+- 模型与预算（历史批次 `agent-more-20261222`）：`configs/models.yaml`（`openai-chat:deepseek-v4.1-flash`，`temperature=0`，`max_tokens=4096`；单规则 `maxLlmCallsPerRule=8`、`maxToolCallsPerRule=14`、`maxToolAttemptsTotal=24`、墙钟 90s/规则、总请求 80；Critic 关闭）。P0-4 起默认预算调整为 `12 / 24 / 36 / 120s / 120`，3 份失败合同复跑结果见 §7。
 - 12 份 Agent 样本：3 份国家数据局 2025 数据合同 + 4 份市场监管总局 2025 合同（城镇租赁/委托/保管/农副产品买卖）+ 3 份建设工程咨询类合同（设计/监理/造价咨询）+ 2 份平台/物业合同（长三角电商平台/上海物业）。
 - 时间线：Agent 批次先按原始代码跑完；随后只修复确定性引擎（不改变 Agent prompt/工具/运行时）并重跑 23 份确定性预检，再做最终对比。对比脚本：`scripts/analyze_agent_batch.py`。
 
@@ -160,3 +160,18 @@
 - **边界**：官方未填写模板，不是已签署合同；无独立人工 gold；Agent 只跑单次/单模型、未做 `pass^3`；`shanghai-property-service-2023.docx` 37 叶耗时 373s 是最慢样本；长合同预算截断 6 条规则，不能把这些行当成完整审查结论；所有外部原始文件与 `runs/` 工件均未提交（`data/`、`runs/` 已 gitignore）。
 - 后续：把表格行/长合同分节检索纳入解析器与 Agent 工具层；用更大预算或上下文压缩复跑 3 份长合同；补中文人工 gold 后将本批合同冻结为外部 holdout。
 - **本地工作台导入**：`scripts/import_external_contracts.py` 可把这 23 份外部合同导入本地 `data/hengqi.db`（`HQ-2026-0008`~`0030`，source=`SAMR 外部测试 · Agent/确定性`），其中 12 份写入 Agent 实测 findings（预算截断/证据不足规则作为 `verdict=needs_human` 风险项显示，共 7 条），其余 11 份写入确定性结果；导入任务/报告而不产生批量通知，重复运行只替换 `SAMR 外部测试%` 合同。这是**本地演示库操作**：外部原文、上传副本、DB 与 runs 工件都不入库，克隆仓库仍只含 7 份 CCL-DRR 种子合同。
+
+## 7. P0-4 预算调整后复跑（2026-12-24，3 份预算截断合同）
+
+- 预算修改：`configs/models.yaml` 与 `RuleBudget` 默认值调整为 `maxLlmCallsPerRule=12`、`maxToolCallsPerRule=24`、`maxToolAttemptsTotal=36`、`maxWallTimeSecondsPerRule=120`、`maxLlmCallsTotal=120`；支持环境变量与 API 表单 `budget` JSON 按请求覆盖，超限仍降级 `needs_human(budget_exhausted)` + `exitCode=3`。
+- 复跑命令：`scripts/run_contract_review_batch.py data/external/samr-more/{mohurd-construction-design-2015,mohurd-cost-consulting-2015,shanghai-property-service-2023}.docx --out-root runs/agent-p0-4-20261224 --mode agent --parser-engine builtin --workers 3 --timeout 900`；工件在本地 gitignored `runs/agent-p0-4-20261224/`，分析 JSON 在 `data/external/samr-more/agent-results-p0-4-20261224.json`。
+- 同一 `deepseek-v4.1-flash` 模型、`temperature=0`、`max_tokens=4096`、builtin 解析、单次运行；3 份全部 **exitCode=0、incomplete=false、10/10 规则闭合、needs_human 0**，独立引文核验未通过 0：
+
+| 合同 | 旧 verdict（旧预算，exit） | 新 verdict ok/violated/missing/needs_human（新预算，exit） | 旧 → 新请求 | 旧 → 新工具尝试 | 新 tokens 输入/输出 | 新耗时(s) | 单规则峰值请求 / 工具 | 与确定性一致 |
+| --- | --- | --- | --- | --- | --- | ---: | --- | ---: |
+| `mohurd-construction-design-2015.docx` | 2/4/0/4（3） | 3/5/2/0（0） | 70 → 86 | 111 → 125 | 941,573 / 43,177 | 455.1 | 12 / 18 | 8/10 |
+| `mohurd-cost-consulting-2015.docx` | 4/3/2/1（3） | 4/4/2/0（0） | 65 → 69 | 86 → 89 | 551,137 / 27,547 | 323.9 | 11 / 15 | 9/10 |
+| `shanghai-property-service-2023.docx` | 2/2/5/1（3） | 2/2/6/0（0） | 63 → 59 | 93 → 83 | 432,970 / 22,800 | 205.2 | 9 / 14 | 9/10 |
+
+- 合计：**214 次模型请求 / 297 次工具尝试（293 成功）/ 4 次重试反馈 / 1,925,680 输入 tokens + 93,524 输出 tokens**；3 份共 30 条规则全部由模型/运行时闭合，本次 3 份 `needs_human` **6 → 0**（旧批次这 3 份的 6 条均为预算耗尽；旧 12 份批次共 7 条中的另 1 条是数据中介合同模型主动转人工，不在本次 3 份复跑范围内）；与修复后确定性引擎一致 26/30 = 86.7%，剩余 4 条均为 `acceptance-standard` / `late-payment-interest` 语义边界分歧（设计合同 2 条、造价合同 1 条、上海物业 1 条），不再含预算截断项。
+- 余量边界：设计合同单规则峰值请求达到新上限 12（12/12，无余量）、工具峰值 18/24；整体耗时 455s，说明预算成功覆盖当前 3 份长合同，但更长/更复杂合同仍可能触达上限并转人工队列。Critic 仍关闭；无独立人工 gold，本结果只验证预算与人工接管闭环及稳定性，不代表法律准确率。

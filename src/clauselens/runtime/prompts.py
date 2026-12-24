@@ -111,10 +111,11 @@ def render_rule_instructions(rule: Rule, canary: str) -> str:
 def render_rule_prompt(deps: "RuleDeps", rule: Rule) -> str:
     """Build the per-rule user prompt. Candidate headings are wrapped untrusted data."""
     candidates = list(deps.candidates.values())
+    masker = getattr(deps, "masker", None)
     payload = [
         {
             "clauseId": clause.id,
-            "heading": clause.heading,
+            "heading": masker.mask(clause.heading) if masker else clause.heading,
             "level": clause.level,
             "chars": len(clause.text),
             "pages": [clause.page_start, clause.page_end],
@@ -175,9 +176,10 @@ def render_b1_instructions(rule: Rule, canary: str) -> str:
 def render_b1_prompt(deps: "RuleDeps", rule: Rule) -> str:
     import json
 
+    masker = getattr(deps, "masker", None)
     candidate_json = json.dumps(
         [
-            {"clauseId": c.id, "heading": c.heading, "level": c.level, "chars": len(c.text)}
+            {"clauseId": c.id, "heading": masker.mask(c.heading) if masker else c.heading, "level": c.level, "chars": len(c.text)}
             for c in deps.candidates.values()
         ],
         ensure_ascii=False,
@@ -220,6 +222,11 @@ def render_critic_prompt(deps: "CriticDeps") -> str:
 
     finding = deps.finding
     rule = deps.rule
+    masker = getattr(deps, "masker", None)
+
+    def _mask(value: str) -> str:
+        return masker.mask(value) if masker is not None else value
+
     check = rule.check
     if check.type == "numeric_bound":
         check_line = f"numeric_bound: {check.field} {check.op} {check.value:g} {check.unit}"
@@ -227,7 +234,7 @@ def render_critic_prompt(deps: "CriticDeps") -> str:
         check_line = f"{check.type}: {getattr(check, 'statement', rule.title)}"
 
     claim_block = wrap_contract_text(
-        finding.claim,
+        _mask(finding.claim),
         source="finding_claim",
         rule_id=rule.id,
         finding_id=finding.id,
@@ -236,7 +243,7 @@ def render_critic_prompt(deps: "CriticDeps") -> str:
     evidence_lines: list[str] = []
     for ev in finding.evidence:
         quote_block = wrap_contract_text(
-            ev.normalized_quote,
+            _mask(ev.normalized_quote),
             source="finding_evidence",
             clause_id=ev.clause_id,
             handle=ev.handle,
@@ -258,7 +265,7 @@ def render_critic_prompt(deps: "CriticDeps") -> str:
         negative_text = "\n".join(parts)
         for item in neg.excluded[:40]:
             reason_block = wrap_contract_text(
-                f"{item.heading} :: {item.reason}",
+                _mask(f"{item.heading} :: {item.reason}"),
                 source="negative_exclusion",
                 clause_id=item.clause_id,
             )

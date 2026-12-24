@@ -90,7 +90,7 @@ def load_agent_config(
         or str(agent_cfg.get("model") or "openai-chat:gpt-4.1-mini")
     )
     settings = dict(agent_cfg.get("model_settings") or {})
-    budget = RuleBudget.from_mapping(raw.get("budget") or {})
+    budget = RuleBudget.from_mapping(raw.get("budget") or {}).with_env_overrides()
     critic_cfg = raw.get("critic") or {}
     critic_model_raw = critic_cfg.get("model") if isinstance(critic_cfg, dict) else None
     critic_model = str(critic_model_raw).strip() if critic_model_raw else None

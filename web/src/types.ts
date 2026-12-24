@@ -14,6 +14,7 @@ export interface User {
   id: string
   name: string
   role: string
+  permissionRole?: 'admin' | 'reviewer' | 'viewer' | string
   email: string
   phone: string
   avatarInitial: string
@@ -231,6 +232,7 @@ export interface ContractDetail {
   suggestions: Suggestion[]
   suggestionTotal: number
   adoptedCount: number
+  manualReviews?: ManualReviewItem[]
   tasks: TaskItem[]
   latestTask: TaskItem | null
   exportNote: string
@@ -301,6 +303,31 @@ export interface ReportItem {
   createdLabel: string
   status: string
   confirmStatus: 'pending' | 'confirmed'
+}
+
+export type ManualReviewStatus = 'pending' | 'in_review' | 'resolved'
+export type ManualReviewVerdict = 'ok' | 'violated' | 'missing'
+
+export interface ManualReviewItem {
+  id: string
+  contractId: string
+  contractTitle?: string | null
+  contractCode?: string | null
+  ruleId: string
+  ruleTitle?: string | null
+  reasonCode?: string | null
+  status: ManualReviewStatus
+  assignee?: string | null
+  note?: string | null
+  resolvedVerdict?: ManualReviewVerdict | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ManualReviewListResponse {
+  items: ManualReviewItem[]
+  total: number
+  counts: { pending: number; inReview: number; resolved: number }
 }
 
 export interface NotificationItem {

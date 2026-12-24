@@ -42,6 +42,7 @@ class CriticDeps:
     rule: Rule
     parsed: ParsedContract
     canary: str
+    masker: Any | None = None
 
 
 @dataclass

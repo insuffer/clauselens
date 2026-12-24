@@ -8,18 +8,27 @@ import os
 import sqlite3
 import threading
 import uuid
+from collections import Counter
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterator
 
 from . import seed_data as seed
-from .engine.reviewer import ReviewOutcome, compute_risk_score, overall_risk_level
+from .engine.reviewer import (
+    CATEGORY_LABELS,
+    ReviewOutcome,
+    RiskItem,
+    compute_risk_score,
+    overall_risk_level,
+)
 from .playbook import load_playbook
 from .schemas import Playbook
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DEMO_NOW = datetime(2026, 12, 22, 10, 0, 0)
+DEFAULT_TENANT = "t_xinghe"
+VALID_ROLES = ("admin", "reviewer", "viewer")
 
 
 def hash_password(password: str) -> str:
@@ -87,13 +96,19 @@ class Store:
 
     def init_db(self) -> None:
         schema = """
+        CREATE TABLE IF NOT EXISTS tenants (
+            id TEXT PRIMARY KEY, name TEXT, created_at TEXT
+        );
         CREATE TABLE IF NOT EXISTS users (
             id TEXT PRIMARY KEY, name TEXT, role TEXT, email TEXT UNIQUE, phone TEXT,
-            password_hash TEXT, avatar_initial TEXT, workspace_id TEXT
+            password_hash TEXT, avatar_initial TEXT, workspace_id TEXT,
+            tenant_id TEXT NOT NULL DEFAULT 't_xinghe',
+            role_code TEXT NOT NULL DEFAULT 'viewer'
         );
         CREATE TABLE IF NOT EXISTS workspaces (
             id TEXT PRIMARY KEY, name TEXT, plan TEXT, quota_total INTEGER,
-            quota_base_used INTEGER, default_playbook TEXT, standard_version TEXT
+            quota_base_used INTEGER, default_playbook TEXT, standard_version TEXT,
+            tenant_id TEXT NOT NULL DEFAULT 't_xinghe'
         );
         CREATE TABLE IF NOT EXISTS sessions (
             token TEXT PRIMARY KEY, user_id TEXT, created_at TEXT
@@ -111,7 +126,8 @@ class Store:
             word_count INTEGER, clause_count INTEGER, created_by TEXT, created_at TEXT,
             updated_at TEXT, sort_order INTEGER, is_dynamic INTEGER DEFAULT 0,
             featured INTEGER DEFAULT 0, summary_extra_json TEXT, playbook_id TEXT,
-            playbook_sha256 TEXT, findings_json TEXT, elapsed_ms INTEGER DEFAULT 0
+            playbook_sha256 TEXT, findings_json TEXT, elapsed_ms INTEGER DEFAULT 0,
+            tenant_id TEXT NOT NULL DEFAULT 't_xinghe'
         );
         CREATE TABLE IF NOT EXISTS risks (
             id TEXT PRIMARY KEY, contract_id TEXT, sort_order INTEGER, clause_label TEXT,
@@ -131,31 +147,169 @@ class Store:
             id TEXT PRIMARY KEY, contract_id TEXT, round_label TEXT, name TEXT,
             code TEXT, company TEXT, type TEXT, risk_level TEXT, status TEXT,
             progress INTEGER, owner TEXT, updated_at TEXT, updated_label TEXT,
-            sort_order INTEGER, source TEXT DEFAULT 'seed'
+            sort_order INTEGER, source TEXT DEFAULT 'seed',
+            tenant_id TEXT NOT NULL DEFAULT 't_xinghe'
         );
         CREATE TABLE IF NOT EXISTS reports (
             id TEXT PRIMARY KEY, contract_id TEXT, title TEXT, contract_code TEXT,
             type TEXT, risk_level TEXT, score INTEGER, created_at TEXT,
-            created_label TEXT, status TEXT, confirm_status TEXT, sort_order INTEGER
+            created_label TEXT, status TEXT, confirm_status TEXT, sort_order INTEGER,
+            tenant_id TEXT NOT NULL DEFAULT 't_xinghe'
         );
         CREATE TABLE IF NOT EXISTS templates (
             id TEXT PRIMARY KEY, name TEXT, category TEXT, description TEXT,
             clauses_count INTEGER, usage_count INTEGER, updated_at TEXT,
-            content TEXT, tags_json TEXT, sort_order INTEGER
+            content TEXT, tags_json TEXT, sort_order INTEGER,
+            tenant_id TEXT NOT NULL DEFAULT 't_xinghe'
         );
         CREATE TABLE IF NOT EXISTS rules (
             rule_id TEXT PRIMARY KEY, sort_order INTEGER, payload_json TEXT,
-            enabled INTEGER DEFAULT 1, hit_count INTEGER DEFAULT 0
+            enabled INTEGER DEFAULT 1, hit_count INTEGER DEFAULT 0,
+            tenant_id TEXT NOT NULL DEFAULT 't_xinghe'
         );
         CREATE TABLE IF NOT EXISTS notifications (
             id TEXT PRIMARY KEY, title TEXT, body TEXT, tone TEXT,
-            created_label TEXT, read INTEGER DEFAULT 0, link TEXT
+            created_label TEXT, read INTEGER DEFAULT 0, link TEXT,
+            tenant_id TEXT NOT NULL DEFAULT 't_xinghe'
         );
-        CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value_json TEXT);
+        CREATE TABLE IF NOT EXISTS settings (
+            tenant_id TEXT NOT NULL DEFAULT 't_xinghe',
+            key TEXT NOT NULL, value_json TEXT,
+            PRIMARY KEY (tenant_id, key)
+        );
         CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+        CREATE TABLE IF NOT EXISTS audit_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id TEXT NOT NULL,
+            actor_id TEXT,
+            action TEXT NOT NULL,
+            target_type TEXT,
+            target_id TEXT,
+            metadata_json TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_audit_tenant_time ON audit_logs(tenant_id, created_at);
+        CREATE TABLE IF NOT EXISTS manual_review_items (
+            id TEXT PRIMARY KEY,
+            tenant_id TEXT NOT NULL,
+            contract_id TEXT NOT NULL,
+            rule_id TEXT NOT NULL,
+            rule_title TEXT,
+            reason_code TEXT,
+            status TEXT NOT NULL DEFAULT 'pending',
+            assignee TEXT,
+            note TEXT,
+            resolved_verdict TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE(contract_id, rule_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_manual_review_tenant_status ON manual_review_items(tenant_id, status);
         """
         with self._lock, self.connect() as conn:
             conn.executescript(schema)
+            self._migrate_schema(conn)
+
+    def _migrate_schema(self, conn: sqlite3.Connection) -> None:
+        """Additive migration for existing local databases (tenant/RBAC/audit)."""
+        conn.execute(
+            "INSERT OR IGNORE INTO tenants (id, name, created_at) VALUES (?,?,?)",
+            (DEFAULT_TENANT, "星河科技", _now_iso()),
+        )
+        for table in ("users", "workspaces", "contracts", "tasks", "reports", "templates", "rules", "notifications"):
+            cols = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+            if "tenant_id" not in cols:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN tenant_id TEXT NOT NULL DEFAULT '{DEFAULT_TENANT}'")
+        user_cols = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
+        if "role_code" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN role_code TEXT NOT NULL DEFAULT 'viewer'")
+        conn.execute(
+            "UPDATE users SET role_code='admin' WHERE id='u_001' OR (role='法务经理' AND role_code='viewer')"
+        )
+        conn.execute(f"UPDATE users SET tenant_id='{DEFAULT_TENANT}' WHERE tenant_id IS NULL OR tenant_id=''")
+        conn.execute(f"UPDATE workspaces SET tenant_id='{DEFAULT_TENANT}' WHERE tenant_id IS NULL OR tenant_id=''")
+        # Legacy settings table used key as the sole primary key; rebuild as per-tenant.
+        settings_cols = {row["name"] for row in conn.execute("PRAGMA table_info(settings)").fetchall()}
+        if "tenant_id" not in settings_cols:
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS settings_v2 (
+                       tenant_id TEXT NOT NULL DEFAULT 't_xinghe',
+                       key TEXT NOT NULL,
+                       value_json TEXT,
+                       PRIMARY KEY (tenant_id, key)
+                   )"""
+            )
+            conn.execute(
+                "INSERT OR IGNORE INTO settings_v2 (tenant_id, key, value_json) "
+                "SELECT ?, key, value_json FROM settings",
+                (DEFAULT_TENANT,),
+            )
+            conn.execute("DROP TABLE settings")
+            conn.execute("ALTER TABLE settings_v2 RENAME TO settings")
+        for tenant_id, table, columns in (
+            (DEFAULT_TENANT, "contracts", "tenant_id"),
+            (DEFAULT_TENANT, "tasks", "tenant_id"),
+            (DEFAULT_TENANT, "reports", "tenant_id"),
+            (DEFAULT_TENANT, "notifications", "tenant_id"),
+            (DEFAULT_TENANT, "templates", "tenant_id"),
+            (DEFAULT_TENANT, "rules", "tenant_id"),
+        ):
+            conn.execute(f"UPDATE {table} SET {columns}=? WHERE {columns} IS NULL OR {columns}=''", (tenant_id,))
+        # Backfill manual review queue from existing needs_human risk rows.
+        self._backfill_manual_reviews(conn)
+
+    def _backfill_manual_reviews(self, conn: sqlite3.Connection) -> None:
+        rows = conn.execute(
+            """SELECT r.id, r.contract_id, r.rule_id, r.rule_title, r.description, r.verdict,
+                      r.evidence_json, r.coverage_json, c.tenant_id,
+                      c.findings_json AS contract_findings_json
+               FROM risks r JOIN contracts c ON c.id = r.contract_id
+               WHERE r.verdict = 'needs_human'"""
+        ).fetchall()
+        findings_cache: dict[str, dict[str, str]] = {}
+        for row in rows:
+            reason_code = None
+            try:
+                coverage = json.loads(row["coverage_json"]) if row["coverage_json"] else {}
+                if isinstance(coverage, dict):
+                    reason_code = coverage.get("reasonCode") or coverage.get("reason_code")
+            except Exception:
+                reason_code = None
+            if not reason_code:
+                contract_id = row["contract_id"]
+                if contract_id not in findings_cache:
+                    reason_map: dict[str, str] = {}
+                    try:
+                        findings = json.loads(row["contract_findings_json"]) if row["contract_findings_json"] else []
+                        if isinstance(findings, list):
+                            for item in findings:
+                                if isinstance(item, dict) and item.get("ruleId") and item.get("reasonCode"):
+                                    reason_map[str(item["ruleId"])] = str(item["reasonCode"])
+                    except Exception:
+                        reason_map = {}
+                    findings_cache[contract_id] = reason_map
+                reason_code = findings_cache[contract_id].get(row["rule_id"])
+            existing = conn.execute(
+                "SELECT id, reason_code FROM manual_review_items WHERE contract_id=? AND rule_id=?",
+                (row["contract_id"], row["rule_id"]),
+            ).fetchone()
+            if existing:
+                if existing["reason_code"] is None and reason_code:
+                    conn.execute(
+                        "UPDATE manual_review_items SET reason_code = ? WHERE id = ?",
+                        (reason_code, existing["id"]),
+                    )
+                continue
+            now = _now_iso()
+            conn.execute(
+                """INSERT INTO manual_review_items
+                   (id, tenant_id, contract_id, rule_id, rule_title, reason_code, status, assignee, note, resolved_verdict, created_at, updated_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    f"mr_{uuid.uuid4().hex[:10]}", row["tenant_id"], row["contract_id"], row["rule_id"],
+                    row["rule_title"], reason_code, "pending", None, None, None, now, now,
+                ),
+            )
 
     # ------------------------------------------------------------------- seed
     def seed_if_empty(self) -> None:
@@ -182,6 +336,7 @@ class Store:
                 self._insert_base_seed(conn)
             self._ensure_seed_rules(conn)
             self._insert_seed_content(conn)
+            self._backfill_manual_reviews(conn)
             conn.execute(
                 "INSERT INTO meta (key, value) VALUES ('seed_version', ?) "
                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -191,13 +346,13 @@ class Store:
     def _insert_base_seed(self, conn: sqlite3.Connection) -> None:
         user = seed.USER
         conn.execute(
-            "INSERT INTO users (id, name, role, email, phone, password_hash, avatar_initial, workspace_id) VALUES (?,?,?,?,?,?,?,?)",
-            (user["id"], user["name"], user["role"], user["email"], user["phone"], hash_password(user["password"]), user["avatarInitial"], user["workspaceId"]),
+            "INSERT INTO users (id, name, role, email, phone, password_hash, avatar_initial, workspace_id, tenant_id, role_code) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (user["id"], user["name"], user["role"], user["email"], user["phone"], hash_password(user["password"]), user["avatarInitial"], user["workspaceId"], DEFAULT_TENANT, "admin"),
         )
         ws = seed.WORKSPACE
         conn.execute(
-            "INSERT INTO workspaces (id, name, plan, quota_total, quota_base_used, default_playbook, standard_version) VALUES (?,?,?,?,?,?,?)",
-            (ws["id"], ws["name"], ws["plan"], ws["quotaTotal"], ws["quotaBaseUsed"], ws["defaultPlaybook"], ws["standardVersion"]),
+            "INSERT INTO workspaces (id, name, plan, quota_total, quota_base_used, default_playbook, standard_version, tenant_id) VALUES (?,?,?,?,?,?,?,?)",
+            (ws["id"], ws["name"], ws["plan"], ws["quotaTotal"], ws["quotaBaseUsed"], ws["defaultPlaybook"], ws["standardVersion"], DEFAULT_TENANT),
         )
         for idx, tpl in enumerate(seed.TEMPLATES):
             conn.execute(
@@ -205,14 +360,17 @@ class Store:
                 (tpl["id"], tpl["name"], tpl["category"], tpl["description"], tpl["clausesCount"], tpl["usageCount"], tpl["updatedAt"], tpl["content"], _json(tpl["tags"]), idx),
             )
         for key, value in seed.DEFAULT_SETTINGS.items():
-            conn.execute("INSERT INTO settings (key, value_json) VALUES (?,?)", (key, _json(value)))
+            conn.execute(
+                "INSERT INTO settings (tenant_id, key, value_json) VALUES (?,?,?)",
+                (DEFAULT_TENANT, key, _json(value)),
+            )
 
     def _ensure_seed_rules(self, conn: sqlite3.Connection) -> None:
         playbook = load_playbook()
         for idx, rule in enumerate(playbook.rules):
             conn.execute(
-                "INSERT OR IGNORE INTO rules (rule_id, sort_order, payload_json, enabled, hit_count) VALUES (?,?,?,?,?)",
-                (rule.id, idx, _json(rule.model_dump(mode="json", by_alias=True)), 1, seed.RULE_HIT_COUNTS.get(rule.id, 0)),
+                "INSERT OR IGNORE INTO rules (rule_id, sort_order, payload_json, enabled, hit_count, tenant_id) VALUES (?,?,?,?,?,?)",
+                (rule.id, idx, _json(rule.model_dump(mode="json", by_alias=True)), 1, seed.RULE_HIT_COUNTS.get(rule.id, 0), DEFAULT_TENANT),
             )
             conn.execute(
                 "UPDATE rules SET sort_order = ?, payload_json = ?, hit_count = ? WHERE rule_id = ?",
@@ -220,6 +378,7 @@ class Store:
             )
 
     def _delete_seed_content(self, conn: sqlite3.Connection) -> None:
+        conn.execute("DELETE FROM manual_review_items WHERE contract_id IN (SELECT id FROM contracts WHERE is_dynamic = 0)")
         conn.execute("DELETE FROM risks WHERE contract_id IN (SELECT id FROM contracts WHERE is_dynamic = 0)")
         conn.execute("DELETE FROM suggestions WHERE contract_id IN (SELECT id FROM contracts WHERE is_dynamic = 0)")
         conn.execute("DELETE FROM tasks WHERE source = 'seed' OR contract_id IN (SELECT id FROM contracts WHERE is_dynamic = 0)")
@@ -355,40 +514,51 @@ class Store:
             ).fetchone()
             return dict(row) if row else None
 
-    def get_workspace(self) -> dict[str, Any]:
+    def get_workspace(self, tenant_id: str = DEFAULT_TENANT) -> dict[str, Any]:
         with self.connect() as conn:
-            row = conn.execute("SELECT * FROM workspaces LIMIT 1").fetchone()
-            ws = dict(row) if row else dict(seed.WORKSPACE)
-            return ws
+            row = conn.execute("SELECT * FROM workspaces WHERE tenant_id = ? LIMIT 1", (tenant_id,)).fetchone()
+            if row:
+                return dict(row)
+            fallback = dict(seed.WORKSPACE)
+            fallback["tenant_id"] = tenant_id
+            fallback["quotaBaseUsed" if "quotaBaseUsed" in fallback else "quota_base_used"] = 0 if tenant_id != DEFAULT_TENANT else seed.WORKSPACE["quotaBaseUsed"]
+            fallback["quota_base_used"] = 0 if tenant_id != DEFAULT_TENANT else seed.WORKSPACE["quotaBaseUsed"]
+            return fallback
 
     def serialize_user(self, user: dict[str, Any]) -> dict[str, Any]:
-        ws = self.get_workspace()
-        dynamic = self._dynamic_counts()
+        tenant_id = user.get("tenant_id") or DEFAULT_TENANT
+        ws = self.get_workspace(tenant_id)
+        dynamic = self._dynamic_counts(tenant_id)
         return {
             "id": user["id"],
             "name": user["name"],
             "role": user["role"],
+            "permissionRole": user.get("role_code") or "viewer",
             "email": user["email"],
             "phone": user["phone"],
             "avatarInitial": user["avatar_initial"],
-            "company": "星河科技有限公司",
+            "company": ws.get("name") or "星河科技有限公司",
             "workspace": {
                 "id": ws["id"],
                 "name": ws["name"],
                 "plan": ws["plan"],
-                "quotaUsed": ws["quota_base_used"] + dynamic["contracts"],
+                "quotaUsed": (ws.get("quota_base_used") or 0) + dynamic["contracts"],
                 "quotaTotal": ws["quota_total"],
             },
         }
 
-    def _dynamic_counts(self) -> dict[str, int]:
+    def _dynamic_counts(self, tenant_id: str = DEFAULT_TENANT) -> dict[str, int]:
         with self.connect() as conn:
-            contracts = conn.execute("SELECT COUNT(*) AS c FROM contracts WHERE is_dynamic = 1").fetchone()["c"]
+            contracts = conn.execute(
+                "SELECT COUNT(*) AS c FROM contracts WHERE is_dynamic = 1 AND tenant_id = ?",
+                (tenant_id,),
+            ).fetchone()["c"]
             risk_rows = conn.execute(
                 "SELECT COALESCE(SUM(CASE WHEN r.risk_level='high' THEN 1 ELSE 0 END),0) AS high, "
                 "COALESCE(SUM(CASE WHEN r.risk_level='medium' THEN 1 ELSE 0 END),0) AS medium, "
                 "COALESCE(SUM(CASE WHEN r.risk_level='low' THEN 1 ELSE 0 END),0) AS low, COUNT(*) AS total "
-                "FROM risks r JOIN contracts c ON r.contract_id = c.id WHERE c.is_dynamic = 1"
+                "FROM risks r JOIN contracts c ON r.contract_id = c.id WHERE c.is_dynamic = 1 AND c.tenant_id = ?",
+                (tenant_id,),
             ).fetchone()
             return {
                 "contracts": contracts,
@@ -420,23 +590,30 @@ class Store:
             "actionKind": action_kind,
         }
 
-    def dashboard(self, user_name: str | None = None) -> dict[str, Any]:
-        dynamic = self._dynamic_counts()
+    def dashboard(self, user_name: str | None = None, tenant_id: str = DEFAULT_TENANT) -> dict[str, Any]:
+        dynamic = self._dynamic_counts(tenant_id)
         name = user_name or seed.USER["name"]
         with self.connect() as conn:
-            tasks = [self._task_to_dict(r) for r in conn.execute("SELECT * FROM tasks ORDER BY sort_order ASC").fetchall()]
+            tasks = [self._task_to_dict(r) for r in conn.execute("SELECT * FROM tasks WHERE tenant_id = ? ORDER BY sort_order ASC", (tenant_id,)).fetchall()]
             task_total = len(tasks)
             pending_tasks = sum(1 for t in tasks if t["status"] in {"pending", "reviewing"})
-            pending_reports = conn.execute("SELECT COUNT(*) AS c FROM reports WHERE risk_level = 'high' AND confirm_status = 'pending'").fetchone()["c"]
-            trend_rows = conn.execute("SELECT * FROM trend ORDER BY sort ASC").fetchall()
-            ws = conn.execute("SELECT * FROM workspaces LIMIT 1").fetchone()
+            pending_reports = conn.execute(
+                "SELECT COUNT(*) AS c FROM reports WHERE tenant_id = ? AND risk_level = 'high' AND confirm_status = 'pending'",
+                (tenant_id,),
+            ).fetchone()["c"]
+            if tenant_id == DEFAULT_TENANT:
+                trend_rows = conn.execute("SELECT * FROM trend ORDER BY sort ASC").fetchall()
+            else:
+                trend_rows = []
+            ws = self.get_workspace(tenant_id)
 
-        monthly_contracts = seed.ANALYTICS["monthlyContracts"] + dynamic["contracts"]
-        total_risks = seed.ANALYTICS["riskClauses"] + dynamic["risks"]
-        high_risks = seed.ANALYTICS["highRiskClauses"] + dynamic["high"]
-        med_risks = seed.RISK_DISTRIBUTION_BASE["medium"] + dynamic["medium"]
-        low_risks = seed.RISK_DISTRIBUTION_BASE["low"] + dynamic["low"]
-        quota_used = ws["quota_base_used"] + dynamic["contracts"]
+        base = tenant_id == DEFAULT_TENANT
+        monthly_contracts = (seed.ANALYTICS["monthlyContracts"] if base else 0) + dynamic["contracts"]
+        total_risks = (seed.ANALYTICS["riskClauses"] if base else 0) + dynamic["risks"]
+        high_risks = (seed.ANALYTICS["highRiskClauses"] if base else 0) + dynamic["high"]
+        med_risks = (seed.RISK_DISTRIBUTION_BASE["medium"] if base else 0) + dynamic["medium"]
+        low_risks = (seed.RISK_DISTRIBUTION_BASE["low"] if base else 0) + dynamic["low"]
+        quota_used = (ws.get("quota_base_used") or 0) + dynamic["contracts"]
         return {
             "greetingTitle": "审查工作台",
             "greeting": f"早上好，{name}。今日有 {pending_tasks} 份合同等待审查，{pending_reports} 份高风险报告待确认。",
@@ -445,19 +622,19 @@ class Store:
             "stats": [
                 {
                     "key": "monthlyContracts", "label": "本月审查合同", "value": str(monthly_contracts), "unit": "份",
-                    "delta": seed.ANALYTICS["monthlyDelta"], "deltaTone": "positive", "icon": "file",
+                    "delta": seed.ANALYTICS["monthlyDelta"] if base else "本租户数据", "deltaTone": "positive", "icon": "file",
                 },
                 {
                     "key": "riskClauses", "label": "识别风险条款", "value": str(total_risks), "unit": "条",
                     "delta": f"高风险 {high_risks} 条", "deltaTone": "danger", "icon": "alert",
                 },
                 {
-                    "key": "avgTime", "label": "平均审查用时", "value": seed.ANALYTICS["avgReviewTime"], "unit": seed.ANALYTICS.get("avgReviewUnit", "分:秒"),
-                    "delta": seed.ANALYTICS["timeDelta"], "deltaTone": "positive", "icon": "clock",
+                    "key": "avgTime", "label": "平均审查用时", "value": (seed.ANALYTICS["avgReviewTime"] if base else "—"), "unit": seed.ANALYTICS.get("avgReviewUnit", "分:秒"),
+                    "delta": (seed.ANALYTICS["timeDelta"] if base else "暂无审查记录"), "deltaTone": "positive", "icon": "clock",
                 },
                 {
-                    "key": "passRate", "label": "审查通过率", "value": str(seed.ANALYTICS["passRate"]), "unit": "%",
-                    "delta": seed.ANALYTICS["passRateDelta"], "deltaTone": "positive", "icon": "shield",
+                    "key": "passRate", "label": "审查通过率", "value": str(seed.ANALYTICS["passRate"] if base else 0), "unit": "%",
+                    "delta": (seed.ANALYTICS["passRateDelta"] if base else "暂无规则样本"), "deltaTone": "positive", "icon": "shield",
                 },
             ],
             "trend": [
@@ -508,9 +685,18 @@ class Store:
             "isDynamic": bool(row["is_dynamic"]),
         }
 
-    def list_contracts(self, query: str | None = None, risk: str | None = None, status: str | None = None) -> list[dict[str, Any]]:
+    def list_contracts(
+        self,
+        query: str | None = None,
+        risk: str | None = None,
+        status: str | None = None,
+        tenant_id: str = DEFAULT_TENANT,
+    ) -> list[dict[str, Any]]:
         with self.connect() as conn:
-            rows = conn.execute("SELECT * FROM contracts ORDER BY sort_order ASC, created_at DESC").fetchall()
+            rows = conn.execute(
+                "SELECT * FROM contracts WHERE tenant_id = ? ORDER BY sort_order ASC, created_at DESC",
+                (tenant_id,),
+            ).fetchall()
             items = [self._contract_row_to_summary(conn, row) for row in rows]
         if query:
             q = query.strip().lower()
@@ -569,16 +755,21 @@ class Store:
             "adopted": bool(d["adopted"]),
         }
 
-    def get_contract(self, contract_id: str) -> dict[str, Any] | None:
+    def get_contract(self, contract_id: str, tenant_id: str = DEFAULT_TENANT) -> dict[str, Any] | None:
         with self.connect() as conn:
-            row = conn.execute("SELECT * FROM contracts WHERE id = ?", (contract_id,)).fetchone()
+            row = conn.execute(
+                "SELECT * FROM contracts WHERE id = ? AND tenant_id = ?",
+                (contract_id, tenant_id),
+            ).fetchone()
             if row is None:
                 return None
             tasks = conn.execute("SELECT * FROM tasks WHERE contract_id = ? ORDER BY sort_order ASC", (contract_id,)).fetchall()
             risks = self._risk_rows(conn, contract_id)
             sug_rows = conn.execute("SELECT * FROM suggestions WHERE contract_id = ? ORDER BY priority ASC, sort_order ASC", (contract_id,)).fetchall()
             suggestions = [self._suggestion_to_dict(r) for r in sug_rows]
-        return self._build_contract_detail(row, risks, suggestions, [self._task_to_dict(t) for t in tasks])
+        detail = self._build_contract_detail(row, risks, suggestions, [self._task_to_dict(t) for t in tasks])
+        detail["manualReviews"] = self.list_manual_reviews(contract_id=contract_id, tenant_id=tenant_id)
+        return detail
 
     def _build_contract_detail(
         self,
@@ -676,23 +867,41 @@ class Store:
             "exportNote": "预计 30 秒完成 · 保留条款定位与修改留痕",
         }
 
-    def adopt_suggestion(self, contract_id: str, suggestion_id: str, adopted: bool | None = None) -> dict[str, Any] | None:
+    def adopt_suggestion(
+        self,
+        contract_id: str,
+        suggestion_id: str,
+        adopted: bool | None = None,
+        tenant_id: str = DEFAULT_TENANT,
+    ) -> dict[str, Any] | None:
         with self._lock, self.connect() as conn:
+            contract = conn.execute(
+                "SELECT id FROM contracts WHERE id = ? AND tenant_id = ?",
+                (contract_id, tenant_id),
+            ).fetchone()
+            if contract is None:
+                return None
             row = conn.execute("SELECT * FROM suggestions WHERE id = ? AND contract_id = ?", (suggestion_id, contract_id)).fetchone()
             if row is None:
                 return None
             new_value = (not bool(row["adopted"])) if adopted is None else bool(adopted)
             conn.execute("UPDATE suggestions SET adopted = ? WHERE id = ?", (1 if new_value else 0, suggestion_id))
             conn.execute("UPDATE risks SET adopted = ? WHERE id = ?", (1 if new_value else 0, row["risk_id"]))
-        detail = self.get_contract(contract_id)
+        detail = self.get_contract(contract_id, tenant_id=tenant_id)
         if detail is None:
             return None
         suggestion = next((s for s in detail["suggestions"] if s["id"] == suggestion_id), None)
         return {"suggestion": suggestion, "contract": detail}
 
-    def list_tasks(self, query: str | None = None, status: str | None = None, risk: str | None = None) -> list[dict[str, Any]]:
+    def list_tasks(
+        self,
+        query: str | None = None,
+        status: str | None = None,
+        risk: str | None = None,
+        tenant_id: str = DEFAULT_TENANT,
+    ) -> list[dict[str, Any]]:
         with self.connect() as conn:
-            rows = conn.execute("SELECT * FROM tasks ORDER BY sort_order ASC").fetchall()
+            rows = conn.execute("SELECT * FROM tasks WHERE tenant_id = ? ORDER BY sort_order ASC", (tenant_id,)).fetchall()
             items = [self._task_to_dict(r) for r in rows]
         if query:
             q = query.strip().lower()
@@ -719,39 +928,91 @@ class Store:
         playbook: Playbook | None = None,
         summary_override: str | None = None,
         notify: bool = True,
+        tenant_id: str = DEFAULT_TENANT,
+        actor_id: str | None = None,
+        actor_name: str | None = None,
     ) -> dict[str, Any]:
         """Persist an upload/pasted review and its report record."""
         now = _now_iso()
         year = datetime.now().year
         new_contract_id = f"ct_{uuid.uuid4().hex[:10]}"
+        created_by = actor_id or seed.USER["id"]
+        owner_name = actor_name or seed.USER["name"]
+        finding_reasons = {
+            f.rule_id: (f.reason_code.value if getattr(f, "reason_code", None) else None)
+            for f in (getattr(outcome, "findings", None) or [])
+        }
+        risks_to_persist = list(outcome.risks)
+        existing_rule_ids = {risk.rule_id for risk in risks_to_persist}
+        extra_needs_human: list[RiskItem] = []
+        for finding in (getattr(outcome, "findings", None) or []):
+            finding_verdict = getattr(finding.verdict, "value", finding.verdict)
+            if finding_verdict != "needs_human" or finding.rule_id in existing_rule_ids:
+                continue
+            extra_needs_human.append(
+                RiskItem(
+                    id=f"rk_nh_{finding.rule_id}",
+                    sort_order=len(risks_to_persist) + len(extra_needs_human),
+                    clause_label="规则未闭合",
+                    clause_no=None,
+                    title="待人工复核",
+                    category=CATEGORY_LABELS.get(finding.category, finding.category),
+                    risk_level=finding.risk.value,
+                    description=finding.claim,
+                    clause_text="（needs_human：规则未闭合，无对应条款原文）",
+                    rule_id=finding.rule_id,
+                    rule_title=finding.rule_title,
+                    verdict="needs_human",
+                    evidence=[e.model_dump(mode="json", by_alias=True) for e in finding.evidence],
+                    negative=finding.negative_evidence.model_dump(mode="json", by_alias=True) if finding.negative_evidence else None,
+                    coverage=finding.coverage.model_dump(mode="json", by_alias=True),
+                )
+            )
+        if extra_needs_human:
+            risks_to_persist.extend(extra_needs_human)
+            counts = Counter(risk.risk_level for risk in risks_to_persist)
+            outcome_risk_score = compute_risk_score(counts["high"], counts["medium"], counts["low"])
+            outcome_risk_level = overall_risk_level(counts["high"], counts["medium"])
+        else:
+            outcome_risk_score = outcome.risk_score
+            outcome_risk_level = outcome.risk_level
         with self._lock, self.connect() as conn:
             max_row = conn.execute("SELECT MAX(CAST(substr(code, 9) AS INTEGER)) AS m FROM contracts WHERE code LIKE 'HQ-%'").fetchone()
             next_seq = (max_row["m"] or 0) + 1
             code = f"HQ-{year}-{next_seq:04d}"
-            min_sort = conn.execute("SELECT COALESCE(MIN(sort_order), 1) AS m FROM contracts").fetchone()["m"]
+            min_sort = conn.execute(
+                "SELECT COALESCE(MIN(sort_order), 1) AS m FROM contracts WHERE tenant_id = ?",
+                (tenant_id,),
+            ).fetchone()["m"]
             sort_order = min_sort - 1
             summary = summary_override or self._compose_review_summary(outcome)
+            if summary_override is None and extra_needs_human:
+                summary = (
+                    f"本次共执行 {len(outcome.findings)} 条审查规则，识别 {len(risks_to_persist)} 项风险/待复核条款"
+                    f"（其中 {sum(1 for r in risks_to_persist if r.verdict == 'needs_human')} 项转人工复核）。"
+                )
             playbook_sha = playbook.sha256() if playbook else outcome.playbook_sha256
             conn.execute(
                 """INSERT INTO contracts (id, code, title, type, task_type, risk_level, risk_score, status, counterparty,
                        party_a, party_b, amount, period_start, period_end, period, sign_date, law, filename, file_path,
                        raw_text, summary, source, standard_version, word_count, clause_count, created_by, created_at,
                        updated_at, sort_order, is_dynamic, featured, summary_extra_json, playbook_id, playbook_sha256,
-                       findings_json, elapsed_ms)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                       findings_json, elapsed_ms, tenant_id)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     new_contract_id, code, metadata["title"], metadata["type"], metadata["type"],
-                    outcome.risk_level, outcome.risk_score, status, metadata.get("counterparty") or metadata.get("partyB") or "待确认",
+                    outcome_risk_level, outcome_risk_score, status, metadata.get("counterparty") or metadata.get("partyB") or "待确认",
                     metadata.get("partyA") or "星河科技有限公司", metadata.get("partyB") or "合同相对方",
                     metadata.get("amount") or "未约定", metadata.get("periodStart") or "", metadata.get("periodEnd") or "",
                     metadata.get("period") or "未约定", metadata.get("signDate") or "未约定", metadata.get("law") or "未约定",
                     filename, file_path, raw_text, summary, source, seed.WORKSPACE["standardVersion"],
                     metadata.get("wordCount") or len(raw_text), metadata.get("clauseCount") or 0,
-                    seed.USER["id"], now, now, sort_order, 1, 0, None, outcome.playbook_id, playbook_sha,
-                    _json(outcome.findings_json), outcome.elapsed_ms,
+                    created_by, now, now, sort_order, 1, 0, None, outcome.playbook_id, playbook_sha,
+                    _json(outcome.findings_json), outcome.elapsed_ms, tenant_id,
                 ),
             )
-            for risk in outcome.risks:
+            for risk in risks_to_persist:
+                verdict_value = getattr(risk.verdict, "value", risk.verdict)
                 conn.execute(
                     """INSERT INTO risks (id, contract_id, sort_order, clause_label, clause_no, title, category, risk_level,
                            description, clause_text, rule_id, rule_title, verdict, evidence_json, negative_json,
@@ -760,10 +1021,22 @@ class Store:
                     (
                         f"{new_contract_id}_{risk.id}", new_contract_id, risk.sort_order, risk.clause_label, risk.clause_no,
                         risk.title, risk.category, risk.risk_level, risk.description, risk.clause_text, risk.rule_id,
-                        risk.rule_title, risk.verdict, _json(risk.evidence), _json(risk.negative) if risk.negative else None,
+                        risk.rule_title, verdict_value, _json(risk.evidence), _json(risk.negative) if risk.negative else None,
                         _json(risk.coverage), 0,
                     ),
                 )
+                if verdict_value == "needs_human":
+                    coverage_dict = risk.coverage if isinstance(risk.coverage, dict) else {}
+                    reason_code = finding_reasons.get(risk.rule_id) or coverage_dict.get("reasonCode") or coverage_dict.get("reason_code")
+                    conn.execute(
+                        """INSERT OR IGNORE INTO manual_review_items
+                           (id, tenant_id, contract_id, rule_id, rule_title, reason_code, status, assignee, note, resolved_verdict, created_at, updated_at)
+                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                        (
+                            f"mr_{uuid.uuid4().hex[:10]}", tenant_id, new_contract_id, risk.rule_id,
+                            risk.rule_title, reason_code, "pending", None, None, None, now, now,
+                        ),
+                    )
             for idx, sug in enumerate(outcome.suggestions):
                 conn.execute(
                     """INSERT INTO suggestions (id, contract_id, risk_id, item_no, title, content, detail, priority, adopted, sort_order)
@@ -771,27 +1044,33 @@ class Store:
                     (f"{new_contract_id}_{sug.id}", new_contract_id, f"{new_contract_id}_{sug.risk_id}", sug.item_no, sug.title, sug.content, sug.detail, sug.priority, 0, idx),
                 )
             # Task record (new tasks float to the top of the dashboard).
-            min_task_sort = conn.execute("SELECT COALESCE(MIN(sort_order), 1) AS m FROM tasks").fetchone()["m"]
+            min_task_sort = conn.execute(
+                "SELECT COALESCE(MIN(sort_order), 1) AS m FROM tasks WHERE tenant_id = ?",
+                (tenant_id,),
+            ).fetchone()["m"]
             task_id = f"tk_{uuid.uuid4().hex[:10]}"
             conn.execute(
-                """INSERT INTO tasks (id, contract_id, round_label, name, code, company, type, risk_level, status, progress, owner, updated_at, updated_label, sort_order, source)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                (task_id, new_contract_id, "第 1 轮 · AI 审查", metadata["title"], code, metadata.get("counterparty") or "待确认", metadata["type"], outcome.risk_level, status, 100 if status == "completed" else 40, seed.USER["name"], now, "刚刚", min_task_sort - 1, "upload"),
+                """INSERT INTO tasks (id, contract_id, round_label, name, code, company, type, risk_level, status, progress, owner, updated_at, updated_label, sort_order, source, tenant_id)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (task_id, new_contract_id, "第 1 轮 · AI 审查", metadata["title"], code, metadata.get("counterparty") or "待确认", metadata["type"], outcome_risk_level, status, 100 if status == "completed" else 40, owner_name, now, "刚刚", min_task_sort - 1, "upload", tenant_id),
             )
             # Report record.
-            min_rep_sort = conn.execute("SELECT COALESCE(MIN(sort_order), 1) AS m FROM reports").fetchone()["m"]
+            min_rep_sort = conn.execute(
+                "SELECT COALESCE(MIN(sort_order), 1) AS m FROM reports WHERE tenant_id = ?",
+                (tenant_id,),
+            ).fetchone()["m"]
             report_id = f"rep_{uuid.uuid4().hex[:10]}"
             conn.execute(
-                """INSERT INTO reports (id, contract_id, title, contract_code, type, risk_level, score, created_at, created_label, status, confirm_status, sort_order)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
-                (report_id, new_contract_id, f"{metadata['title']} · 审查报告", code, metadata["type"], outcome.risk_level, outcome.risk_score, now, "刚刚", "已生成", "pending" if outcome.risk_level == "high" else "confirmed", min_rep_sort - 1),
+                """INSERT INTO reports (id, contract_id, title, contract_code, type, risk_level, score, created_at, created_label, status, confirm_status, sort_order, tenant_id)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (report_id, new_contract_id, f"{metadata['title']} · 审查报告", code, metadata["type"], outcome_risk_level, outcome_risk_score, now, "刚刚", "已生成", "pending" if outcome_risk_level == "high" else "confirmed", min_rep_sort - 1, tenant_id),
             )
             if notify:
                 conn.execute(
-                    "INSERT INTO notifications (id, title, body, tone, created_label, read, link) VALUES (?,?,?,?,?,?,?)",
-                    (f"ntf_{uuid.uuid4().hex[:8]}", "AI 审查已完成", f"{metadata['title']} 已完成审查，共识别 {len(outcome.risks)} 项风险条款。", "high" if outcome.risk_level == "high" else "success", "刚刚", 0, f"/tasks/{new_contract_id}"),
+                    "INSERT INTO notifications (id, title, body, tone, created_label, read, link, tenant_id) VALUES (?,?,?,?,?,?,?,?)",
+                    (f"ntf_{uuid.uuid4().hex[:8]}", "AI 审查已完成", f"{metadata['title']} 已完成审查，共识别 {len(risks_to_persist)} 项风险条款。", "high" if outcome_risk_level == "high" else "success", "刚刚", 0, f"/tasks/{new_contract_id}", tenant_id),
                 )
-        detail = self.get_contract(new_contract_id)
+        detail = self.get_contract(new_contract_id, tenant_id=tenant_id)
         assert detail is not None
         return detail
 
@@ -807,9 +1086,12 @@ class Store:
         return f"本次共执行 10 条审查规则，识别 {total} 项风险条款（高风险 {high} 项、中风险 {medium} 项、低风险 {low} 项），主要集中在{top}。"
 
     # ---------------------------------------------------------------- content
-    def list_templates(self) -> list[dict[str, Any]]:
+    def list_templates(self, tenant_id: str = DEFAULT_TENANT) -> list[dict[str, Any]]:
         with self.connect() as conn:
-            rows = conn.execute("SELECT * FROM templates ORDER BY sort_order ASC").fetchall()
+            rows = conn.execute(
+                "SELECT * FROM templates WHERE tenant_id = ? ORDER BY sort_order ASC",
+                (tenant_id,),
+            ).fetchall()
             return [
                 {
                     "id": r["id"], "name": r["name"], "category": r["category"], "description": r["description"],
@@ -819,9 +1101,12 @@ class Store:
                 for r in rows
             ]
 
-    def list_rules(self) -> list[dict[str, Any]]:
+    def list_rules(self, tenant_id: str = DEFAULT_TENANT) -> list[dict[str, Any]]:
         with self.connect() as conn:
-            rows = conn.execute("SELECT * FROM rules ORDER BY sort_order ASC").fetchall()
+            rows = conn.execute(
+                "SELECT * FROM rules WHERE tenant_id = ? ORDER BY sort_order ASC",
+                (tenant_id,),
+            ).fetchall()
             result = []
             for r in rows:
                 payload = json.loads(r["payload_json"])
@@ -831,17 +1116,36 @@ class Store:
                 result.append(payload)
             return result
 
-    def toggle_rule(self, rule_id: str, enabled: bool) -> dict[str, Any] | None:
+    def toggle_rule(
+        self,
+        rule_id: str,
+        enabled: bool,
+        tenant_id: str = DEFAULT_TENANT,
+    ) -> dict[str, Any] | None:
         with self._lock, self.connect() as conn:
-            row = conn.execute("SELECT * FROM rules WHERE rule_id = ?", (rule_id,)).fetchone()
+            row = conn.execute(
+                "SELECT * FROM rules WHERE rule_id = ? AND tenant_id = ?",
+                (rule_id, tenant_id),
+            ).fetchone()
             if row is None:
                 return None
-            conn.execute("UPDATE rules SET enabled = ? WHERE rule_id = ?", (1 if enabled else 0, rule_id))
-        return next((r for r in self.list_rules() if r["id"] == rule_id), None)
+            conn.execute(
+                "UPDATE rules SET enabled = ? WHERE rule_id = ? AND tenant_id = ?",
+                (1 if enabled else 0, rule_id, tenant_id),
+            )
+        return next((r for r in self.list_rules(tenant_id) if r["id"] == rule_id), None)
 
-    def list_reports(self, risk: str | None = None, query: str | None = None) -> list[dict[str, Any]]:
+    def list_reports(
+        self,
+        risk: str | None = None,
+        query: str | None = None,
+        tenant_id: str = DEFAULT_TENANT,
+    ) -> list[dict[str, Any]]:
         with self.connect() as conn:
-            rows = conn.execute("SELECT * FROM reports ORDER BY sort_order ASC, created_at DESC").fetchall()
+            rows = conn.execute(
+                "SELECT * FROM reports WHERE tenant_id = ? ORDER BY sort_order ASC, created_at DESC",
+                (tenant_id,),
+            ).fetchall()
             items = [self._report_to_dict(r) for r in rows]
         if risk and risk != "all":
             items = [i for i in items if i["riskLevel"] == risk]
@@ -866,44 +1170,62 @@ class Store:
             "confirmStatus": d["confirm_status"],
         }
 
-    def get_report(self, report_id: str) -> dict[str, Any] | None:
+    def get_report(self, report_id: str, tenant_id: str = DEFAULT_TENANT) -> dict[str, Any] | None:
         with self.connect() as conn:
-            row = conn.execute("SELECT * FROM reports WHERE id = ?", (report_id,)).fetchone()
+            row = conn.execute(
+                "SELECT * FROM reports WHERE id = ? AND tenant_id = ?",
+                (report_id, tenant_id),
+            ).fetchone()
             return self._report_to_dict(row) if row else None
 
-    def ensure_report(self, contract_id: str) -> dict[str, Any]:
+    def ensure_report(self, contract_id: str, tenant_id: str = DEFAULT_TENANT) -> dict[str, Any]:
         """Ensure a report record exists for a contract (creates one if needed)."""
         now = _now_iso()
         with self._lock, self.connect() as conn:
-            contract = conn.execute("SELECT * FROM contracts WHERE id = ?", (contract_id,)).fetchone()
+            contract = conn.execute(
+                "SELECT * FROM contracts WHERE id = ? AND tenant_id = ?",
+                (contract_id, tenant_id),
+            ).fetchone()
             if contract is None:
                 raise KeyError(contract_id)
-            row = conn.execute("SELECT * FROM reports WHERE contract_id = ? ORDER BY sort_order ASC LIMIT 1", (contract_id,)).fetchone()
+            row = conn.execute(
+                "SELECT * FROM reports WHERE contract_id = ? AND tenant_id = ? ORDER BY sort_order ASC LIMIT 1",
+                (contract_id, tenant_id),
+            ).fetchone()
             if row:
                 conn.execute("UPDATE reports SET created_label = created_label WHERE id = ?", (row["id"],))
                 return self._report_to_dict(row)
-            min_sort = conn.execute("SELECT COALESCE(MIN(sort_order), 1) AS m FROM reports").fetchone()["m"]
+            min_sort = conn.execute(
+                "SELECT COALESCE(MIN(sort_order), 1) AS m FROM reports WHERE tenant_id = ?",
+                (tenant_id,),
+            ).fetchone()["m"]
             rid = f"rep_{uuid.uuid4().hex[:10]}"
             conn.execute(
-                """INSERT INTO reports (id, contract_id, title, contract_code, type, risk_level, score, created_at, created_label, status, confirm_status, sort_order)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
-                (rid, contract_id, f"{contract['title']} · 审查报告", contract["code"], contract["task_type"] or contract["type"], contract["risk_level"], contract["risk_score"], now, "刚刚", "已生成", "pending" if contract["risk_level"] == "high" else "confirmed", min_sort - 1),
+                """INSERT INTO reports (id, contract_id, title, contract_code, type, risk_level, score, created_at, created_label, status, confirm_status, sort_order, tenant_id)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (rid, contract_id, f"{contract['title']} · 审查报告", contract["code"], contract["task_type"] or contract["type"], contract["risk_level"], contract["risk_score"], now, "刚刚", "已生成", "pending" if contract["risk_level"] == "high" else "confirmed", min_sort - 1, tenant_id),
             )
             row = conn.execute("SELECT * FROM reports WHERE id = ?", (rid,)).fetchone()
             return self._report_to_dict(row)
 
-    def confirm_report(self, report_id: str) -> dict[str, Any] | None:
+    def confirm_report(self, report_id: str, tenant_id: str = DEFAULT_TENANT) -> dict[str, Any] | None:
         with self._lock, self.connect() as conn:
-            row = conn.execute("SELECT * FROM reports WHERE id = ?", (report_id,)).fetchone()
+            row = conn.execute(
+                "SELECT * FROM reports WHERE id = ? AND tenant_id = ?",
+                (report_id, tenant_id),
+            ).fetchone()
             if row is None:
                 return None
-            conn.execute("UPDATE reports SET confirm_status = 'confirmed' WHERE id = ?", (report_id,))
-            row = conn.execute("SELECT * FROM reports WHERE id = ?", (report_id,)).fetchone()
+            conn.execute("UPDATE reports SET confirm_status = 'confirmed' WHERE id = ? AND tenant_id = ?", (report_id, tenant_id))
+            row = conn.execute("SELECT * FROM reports WHERE id = ? AND tenant_id = ?", (report_id, tenant_id)).fetchone()
             return self._report_to_dict(row)
 
-    def list_notifications(self) -> list[dict[str, Any]]:
+    def list_notifications(self, tenant_id: str = DEFAULT_TENANT) -> list[dict[str, Any]]:
         with self.connect() as conn:
-            rows = conn.execute("SELECT * FROM notifications ORDER BY rowid ASC").fetchall()
+            rows = conn.execute(
+                "SELECT * FROM notifications WHERE tenant_id = ? ORDER BY rowid ASC",
+                (tenant_id,),
+            ).fetchall()
             return [
                 {
                     "id": r["id"], "title": r["title"], "body": r["body"], "tone": r["tone"],
@@ -912,61 +1234,90 @@ class Store:
                 for r in rows
             ]
 
-    def mark_notifications_read(self, ids: list[str] | None = None) -> None:
+    def mark_notifications_read(
+        self,
+        ids: list[str] | None = None,
+        tenant_id: str = DEFAULT_TENANT,
+    ) -> None:
         with self._lock, self.connect() as conn:
             if ids is None:
-                conn.execute("UPDATE notifications SET read = 1")
+                conn.execute("UPDATE notifications SET read = 1 WHERE tenant_id = ?", (tenant_id,))
             else:
                 for nid in ids:
-                    conn.execute("UPDATE notifications SET read = 1 WHERE id = ?", (nid,))
+                    conn.execute(
+                        "UPDATE notifications SET read = 1 WHERE id = ? AND tenant_id = ?",
+                        (nid, tenant_id),
+                    )
 
-    def get_settings(self) -> dict[str, Any]:
+    def get_settings(self, tenant_id: str = DEFAULT_TENANT) -> dict[str, Any]:
         with self.connect() as conn:
-            rows = conn.execute("SELECT key, value_json FROM settings").fetchall()
+            rows = conn.execute(
+                "SELECT key, value_json FROM settings WHERE tenant_id = ?",
+                (tenant_id,),
+            ).fetchall()
             return {r["key"]: json.loads(r["value_json"]) for r in rows}
 
-    def update_settings(self, patch: dict[str, Any]) -> dict[str, Any]:
+    def update_settings(
+        self,
+        patch: dict[str, Any],
+        tenant_id: str = DEFAULT_TENANT,
+    ) -> dict[str, Any]:
         allowed = set(seed.DEFAULT_SETTINGS.keys())
         with self._lock, self.connect() as conn:
             for key, value in patch.items():
                 if key in allowed:
                     conn.execute(
-                        "INSERT INTO settings (key, value_json) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json",
-                        (key, _json(value)),
+                        "INSERT INTO settings (tenant_id, key, value_json) VALUES (?,?,?) "
+                        "ON CONFLICT(tenant_id, key) DO UPDATE SET value_json = excluded.value_json",
+                        (tenant_id, key, _json(value)),
                     )
-        return self.get_settings()
+        return self.get_settings(tenant_id)
 
-    def search(self, query: str, limit: int = 8) -> dict[str, Any]:
+    def search(
+        self,
+        query: str,
+        limit: int = 8,
+        tenant_id: str = DEFAULT_TENANT,
+    ) -> dict[str, Any]:
         q = (query or "").strip().lower()
         if not q:
             return {"contracts": [], "tasks": [], "risks": [], "rules": [], "templates": []}
+        like = f"%{q}%"
         with self.connect() as conn:
             contracts = [
                 {"id": r["id"], "title": r["title"], "code": r["code"], "riskLevel": r["risk_level"]}
                 for r in conn.execute(
                     "SELECT c.id, c.title, c.code, c.risk_level FROM contracts c "
                     "LEFT JOIN risks k ON k.contract_id = c.id "
-                    "WHERE lower(c.title) LIKE ? OR lower(c.code) LIKE ? OR lower(c.counterparty) LIKE ? "
-                    "OR lower(COALESCE(k.title, '')) LIKE ? OR lower(COALESCE(k.description, '')) LIKE ? "
+                    "WHERE c.tenant_id = ? AND (lower(c.title) LIKE ? OR lower(c.code) LIKE ? OR lower(c.counterparty) LIKE ? "
+                    "OR lower(COALESCE(k.title, '')) LIKE ? OR lower(COALESCE(k.description, '')) LIKE ?) "
                     "GROUP BY c.id ORDER BY MIN(c.sort_order) ASC LIMIT ?",
-                    (f"%{q}%", f"%{q}%", f"%{q}%", f"%{q}%", f"%{q}%", limit),
+                    (tenant_id, like, like, like, like, like, limit),
                 ).fetchall()
             ]
             tasks = [
                 {"id": r["id"], "contractId": r["contract_id"], "name": r["name"], "code": r["code"], "status": r["status"]}
-                for r in conn.execute("SELECT id, contract_id, name, code, status FROM tasks WHERE lower(name) LIKE ? OR lower(code) LIKE ? OR lower(company) LIKE ? LIMIT ?", (f"%{q}%", f"%{q}%", f"%{q}%", limit)).fetchall()
+                for r in conn.execute(
+                    "SELECT id, contract_id, name, code, status FROM tasks "
+                    "WHERE tenant_id = ? AND (lower(name) LIKE ? OR lower(code) LIKE ? OR lower(company) LIKE ?) LIMIT ?",
+                    (tenant_id, like, like, like, limit),
+                ).fetchall()
             ]
             risks = [
                 {"id": r["id"], "contractId": r["contract_id"], "contractTitle": r["contract_title"], "title": r["title"], "clauseLabel": r["clause_label"], "riskLevel": r["risk_level"], "description": r["description"]}
                 for r in conn.execute(
                     "SELECT k.id, k.contract_id, c.title AS contract_title, k.title, k.clause_label, k.risk_level, k.description "
                     "FROM risks k JOIN contracts c ON c.id = k.contract_id "
-                    "WHERE lower(k.title) LIKE ? OR lower(k.description) LIKE ? OR lower(k.clause_text) LIKE ? ORDER BY k.sort_order ASC LIMIT ?",
-                    (f"%{q}%", f"%{q}%", f"%{q}%", limit),
+                    "WHERE c.tenant_id = ? AND (lower(k.title) LIKE ? OR lower(k.description) LIKE ? OR lower(k.clause_text) LIKE ?) "
+                    "ORDER BY k.sort_order ASC LIMIT ?",
+                    (tenant_id, like, like, like, limit),
                 ).fetchall()
             ]
             rules = []
-            for r in conn.execute("SELECT payload_json FROM rules").fetchall():
+            for r in conn.execute(
+                "SELECT payload_json FROM rules WHERE tenant_id = ?",
+                (tenant_id,),
+            ).fetchall():
                 payload = json.loads(r["payload_json"])
                 hay = (payload["title"] + payload.get("description", "") + " ".join(payload["searchHints"].get("keywords", []))).lower()
                 if q in hay:
@@ -974,17 +1325,246 @@ class Store:
             rules = rules[:limit]
             templates = [
                 {"id": r["id"], "name": r["name"], "category": r["category"], "description": r["description"]}
-                for r in conn.execute("SELECT id, name, category, description FROM templates WHERE lower(name) LIKE ? OR lower(category) LIKE ? OR lower(description) LIKE ? LIMIT ?", (f"%{q}%", f"%{q}%", f"%{q}%", limit)).fetchall()
+                for r in conn.execute(
+                    "SELECT id, name, category, description FROM templates "
+                    "WHERE tenant_id = ? AND (lower(name) LIKE ? OR lower(category) LIKE ? OR lower(description) LIKE ?) LIMIT ?",
+                    (tenant_id, like, like, like, limit),
+                ).fetchall()
             ]
         return {"contracts": contracts, "tasks": tasks, "risks": risks, "rules": rules, "templates": templates}
 
-    def get_contract_source(self, contract_id: str) -> dict[str, Any] | None:
+    def get_contract_source(self, contract_id: str, tenant_id: str = DEFAULT_TENANT) -> dict[str, Any] | None:
         with self.connect() as conn:
-            row = conn.execute("SELECT id, code, title, filename, file_path, raw_text FROM contracts WHERE id = ?", (contract_id,)).fetchone()
+            row = conn.execute(
+                "SELECT id, code, title, filename, file_path, raw_text FROM contracts WHERE id = ? AND tenant_id = ?",
+                (contract_id, tenant_id),
+            ).fetchone()
             return dict(row) if row else None
 
-    def list_all_contracts_with_risks(self) -> list[dict[str, Any]]:
+    def list_all_contracts_with_risks(self, tenant_id: str = DEFAULT_TENANT) -> list[dict[str, Any]]:
         """Used by report rendering helpers."""
         with self.connect() as conn:
-            rows = conn.execute("SELECT * FROM contracts ORDER BY sort_order ASC").fetchall()
+            rows = conn.execute(
+                "SELECT * FROM contracts WHERE tenant_id = ? ORDER BY sort_order ASC",
+                (tenant_id,),
+            ).fetchall()
             return [self._contract_row_to_summary(conn, r) for r in rows]
+
+    # ---------------------------------------------------------- manual review
+    @staticmethod
+    def _manual_review_to_dict(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
+        d = dict(row)
+        return {
+            "id": d["id"],
+            "contractId": d["contract_id"],
+            "contractTitle": d.get("contract_title"),
+            "contractCode": d.get("contract_code"),
+            "ruleId": d["rule_id"],
+            "ruleTitle": d["rule_title"],
+            "reasonCode": d["reason_code"],
+            "status": d["status"],
+            "assignee": d["assignee"],
+            "note": d["note"],
+            "resolvedVerdict": d["resolved_verdict"],
+            "createdAt": d["created_at"],
+            "updatedAt": d["updated_at"],
+        }
+
+    def list_manual_reviews(
+        self,
+        *,
+        tenant_id: str = DEFAULT_TENANT,
+        status: str | None = None,
+        contract_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        sql = (
+            "SELECT m.*, c.title AS contract_title, c.code AS contract_code "
+            "FROM manual_review_items m JOIN contracts c ON c.id = m.contract_id "
+            "WHERE m.tenant_id = ? AND c.tenant_id = ?"
+        )
+        params: list[Any] = [tenant_id, tenant_id]
+        if status and status != "all":
+            sql += " AND m.status = ?"
+            params.append(status)
+        if contract_id:
+            sql += " AND m.contract_id = ?"
+            params.append(contract_id)
+        sql += (
+            " ORDER BY CASE m.status WHEN 'pending' THEN 0 WHEN 'in_review' THEN 1 ELSE 2 END,"
+            " m.created_at DESC"
+        )
+        with self.connect() as conn:
+            rows = conn.execute(sql, params).fetchall()
+            return [self._manual_review_to_dict(r) for r in rows]
+
+    def get_manual_review(self, item_id: str, tenant_id: str = DEFAULT_TENANT) -> dict[str, Any] | None:
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT m.*, c.title AS contract_title, c.code AS contract_code "
+                "FROM manual_review_items m JOIN contracts c ON c.id = m.contract_id "
+                "WHERE m.id = ? AND m.tenant_id = ? AND c.tenant_id = ?",
+                (item_id, tenant_id, tenant_id),
+            ).fetchone()
+            return self._manual_review_to_dict(row) if row else None
+
+    def claim_manual_review(
+        self,
+        item_id: str,
+        assignee: str,
+        tenant_id: str = DEFAULT_TENANT,
+    ) -> dict[str, Any] | None:
+        with self._lock, self.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM manual_review_items WHERE id = ? AND tenant_id = ?",
+                (item_id, tenant_id),
+            ).fetchone()
+            if row is None:
+                return None
+            if row["status"] == "resolved":
+                raise ValueError("manual_review_resolved")
+            now = _now_iso()
+            conn.execute(
+                "UPDATE manual_review_items SET status = 'in_review', assignee = ?, updated_at = ? "
+                "WHERE id = ? AND tenant_id = ?",
+                (assignee, now, item_id, tenant_id),
+            )
+        return self.get_manual_review(item_id, tenant_id)
+
+    def update_manual_review(
+        self,
+        item_id: str,
+        *,
+        note: str | None = None,
+        tenant_id: str = DEFAULT_TENANT,
+    ) -> dict[str, Any] | None:
+        with self._lock, self.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM manual_review_items WHERE id = ? AND tenant_id = ?",
+                (item_id, tenant_id),
+            ).fetchone()
+            if row is None:
+                return None
+            now = _now_iso()
+            conn.execute(
+                "UPDATE manual_review_items SET note = ?, updated_at = ? WHERE id = ? AND tenant_id = ?",
+                (note if note is not None else row["note"], now, item_id, tenant_id),
+            )
+        return self.get_manual_review(item_id, tenant_id)
+
+    def resolve_manual_review(
+        self,
+        item_id: str,
+        *,
+        verdict: str,
+        note: str | None = None,
+        resolved_by: str | None = None,
+        tenant_id: str = DEFAULT_TENANT,
+    ) -> dict[str, Any] | None:
+        if verdict not in {"ok", "violated", "missing"}:
+            raise ValueError("invalid_verdict")
+        with self._lock, self.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM manual_review_items WHERE id = ? AND tenant_id = ?",
+                (item_id, tenant_id),
+            ).fetchone()
+            if row is None:
+                return None
+            if row["status"] == "resolved":
+                raise ValueError("manual_review_resolved")
+            risk_row = conn.execute(
+                "SELECT id, verdict FROM risks WHERE contract_id = ? AND rule_id = ?",
+                (row["contract_id"], row["rule_id"]),
+            ).fetchone()
+            if risk_row is None:
+                raise KeyError("risk_not_found")
+            previous_verdict = risk_row["verdict"]
+            now = _now_iso()
+            assignee = row["assignee"] or resolved_by
+            final_note = note if note is not None else row["note"]
+            conn.execute(
+                "UPDATE risks SET verdict = ? WHERE contract_id = ? AND rule_id = ?",
+                (verdict, row["contract_id"], row["rule_id"]),
+            )
+            conn.execute(
+                "UPDATE manual_review_items SET status = 'resolved', resolved_verdict = ?, assignee = ?, "
+                "note = ?, updated_at = ? WHERE id = ? AND tenant_id = ?",
+                (verdict, assignee, final_note, now, item_id, tenant_id),
+            )
+        return {
+            "item": self.get_manual_review(item_id, tenant_id),
+            "contractId": row["contract_id"],
+            "ruleId": row["rule_id"],
+            "previousVerdict": previous_verdict,
+            "resolvedVerdict": verdict,
+        }
+
+    # ---------------------------------------------------------------- audit
+    @staticmethod
+    def _audit_retention_days(conn: sqlite3.Connection, tenant_id: str) -> int:
+        row = conn.execute(
+            "SELECT value_json FROM settings WHERE tenant_id = ? AND key = 'dataRetentionDays'",
+            (tenant_id,),
+        ).fetchone()
+        if row:
+            try:
+                value = json.loads(row["value_json"])
+                days = int(value)
+                if days > 0:
+                    return days
+            except (TypeError, ValueError):
+                pass
+        return 180
+
+    def log_audit(
+        self,
+        *,
+        action: str,
+        tenant_id: str = DEFAULT_TENANT,
+        actor_id: str | None = None,
+        target_type: str | None = None,
+        target_id: str | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        now = _now_iso()
+        with self._lock, self.connect() as conn:
+            conn.execute(
+                """INSERT INTO audit_logs (tenant_id, actor_id, action, target_type, target_id, metadata_json, created_at)
+                   VALUES (?,?,?,?,?,?,?)""",
+                (tenant_id, actor_id, action, target_type, target_id, _json(metadata or {}), now),
+            )
+            days = self._audit_retention_days(conn, tenant_id)
+            cutoff = (datetime.now() - timedelta(days=days)).replace(microsecond=0).isoformat()
+            conn.execute(
+                "DELETE FROM audit_logs WHERE tenant_id = ? AND created_at < ?",
+                (tenant_id, cutoff),
+            )
+
+    def list_audit_logs(
+        self,
+        tenant_id: str = DEFAULT_TENANT,
+        *,
+        limit: int = 100,
+        action: str | None = None,
+    ) -> list[dict[str, Any]]:
+        sql = "SELECT * FROM audit_logs WHERE tenant_id = ?"
+        params: list[Any] = [tenant_id]
+        if action:
+            sql += " AND action = ?"
+            params.append(action)
+        sql += " ORDER BY id DESC LIMIT ?"
+        params.append(max(1, min(limit, 500)))
+        with self.connect() as conn:
+            rows = conn.execute(sql, params).fetchall()
+            return [
+                {
+                    "id": r["id"],
+                    "tenantId": r["tenant_id"],
+                    "actorId": r["actor_id"],
+                    "action": r["action"],
+                    "targetType": r["target_type"],
+                    "targetId": r["target_id"],
+                    "metadata": json.loads(r["metadata_json"]) if r["metadata_json"] else {},
+                    "createdAt": r["created_at"],
+                }
+                for r in rows
+            ]

@@ -3,6 +3,8 @@ import type {
   ContractDetail,
   ContractListResponse,
   DashboardData,
+  ManualReviewItem,
+  ManualReviewListResponse,
   NotificationItem,
   ReportItem,
   ReviewMode,
@@ -197,6 +199,25 @@ export const api = {
   },
   confirmReport(reportId: string): Promise<{ report: ReportItem }> {
     return request(`/reports/${encodeURIComponent(reportId)}/confirm`, { method: 'POST' })
+  },
+  manualReviews(params: { status?: string; contractId?: string } = {}): Promise<ManualReviewListResponse> {
+    const sp = new URLSearchParams()
+    if (params.status && params.status !== 'all') sp.set('status', params.status)
+    if (params.contractId) sp.set('contractId', params.contractId)
+    const qs = sp.toString()
+    return request(`/manual-reviews${qs ? `?${qs}` : ''}`)
+  },
+  claimManualReview(itemId: string): Promise<{ item: ManualReviewItem }> {
+    return request(`/manual-reviews/${encodeURIComponent(itemId)}/claim`, { method: 'POST' })
+  },
+  updateManualReview(itemId: string, note: string): Promise<{ item: ManualReviewItem }> {
+    return request(`/manual-reviews/${encodeURIComponent(itemId)}`, { method: 'PATCH', body: jsonBody({ note }) })
+  },
+  resolveManualReview(itemId: string, verdict: string, note?: string): Promise<{ item: ManualReviewItem; previousVerdict: string; resolvedVerdict: string }> {
+    return request(`/manual-reviews/${encodeURIComponent(itemId)}/resolve`, {
+      method: 'POST',
+      body: jsonBody(note === undefined ? { verdict } : { verdict, note }),
+    })
   },
   notifications(): Promise<{ items: NotificationItem[]; unread: number }> {
     return request('/notifications')
