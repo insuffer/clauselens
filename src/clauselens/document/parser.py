@@ -20,6 +20,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .tables import merge_cross_page_tables
+
 SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".txt", ".md", ".markdown"}
 MAX_FILE_BYTES = 50 * 1024 * 1024
 
@@ -642,6 +644,8 @@ def resolve_parser_engine(engine: str | None = None) -> str:
 def _parse_with_builtin(data: bytes, filename: str, digest: str, *, allow_partial: bool = False) -> ParsedContract:
     """PyMuPDF / python-docx / text decoder fallback parser."""
     blocks, page_count, scanned_pages, warnings, source_format = extract_blocks(data, filename)
+    blocks, table_warnings = merge_cross_page_tables(blocks)
+    warnings.extend(table_warnings)
 
     needs_scanned_guard = bool(scanned_pages and page_count)
 

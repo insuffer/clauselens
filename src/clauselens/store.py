@@ -62,6 +62,28 @@ def verify_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(_legacy_hash_password(password), stored)
 
 
+class LegacyPasswordExpired(Exception):
+    """Legacy-hash account presented the correct password after the deadline."""
+
+
+def legacy_password_deadline(environ: dict[str, str] | None = None) -> datetime | None:
+    """Configured legacy-hash cutoff, or None (mechanism disabled).
+
+    ``CLAUSELENS_LEGACY_PASSWORD_DEADLINE`` accepts an ISO date/datetime
+    (local time). Unset/invalid means disabled: nobody is locked out.
+    The deadline itself is a product decision and is deliberately not
+    defaulted here.
+    """
+    env = environ if environ is not None else os.environ
+    raw = env.get("CLAUSELENS_LEGACY_PASSWORD_DEADLINE", "").strip()
+    if not raw:
+        return None
+    try:
+        return datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+
+
 def _json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
@@ -238,6 +260,14 @@ class Store:
             created_at REAL NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_auth_attempts_key_time ON auth_attempts(key_hash, action, created_at);
+        CREATE TABLE IF NOT EXISTS auth_codes (
+            user_id TEXT NOT NULL,
+            code_hash TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            used INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_auth_codes_user ON auth_codes(user_id, expires_at);
         """
         with self._lock, self.connect() as conn:
             conn.executescript(schema)
@@ -576,6 +606,12 @@ class Store:
         if not verify_password(password, str(user["password_hash"])):
             return None
         if not str(user["password_hash"]).startswith("pbkdf2_sha256$"):
+            deadline = legacy_password_deadline()
+            if deadline is not None and datetime.now() >= deadline:
+                # Correct password, legacy hash, past the configured cutoff:
+                # require reset instead of transparent upgrade. Only reached
+                # with valid credentials, so it leaks nothing about accounts.
+                raise LegacyPasswordExpired(user["id"])
             # Transparent upgrade of legacy unsalted hashes on successful login.
             with self._lock, self.connect() as conn:
                 conn.execute(
@@ -583,6 +619,35 @@ class Store:
                     (hash_password(password), user["id"]),
                 )
         return user
+
+    # ------------------------------------------------------ verification codes
+    @staticmethod
+    def _auth_code_hash(user_id: str, code: str) -> str:
+        return hashlib.sha256(f"code::{user_id}::{code}".encode("utf-8")).hexdigest()
+
+    def create_auth_code(self, user_id: str, code: str, *, ttl_seconds: int = 600) -> None:
+        expires = (datetime.now() + timedelta(seconds=ttl_seconds)).replace(microsecond=0).isoformat()
+        with self._lock, self.connect() as conn:
+            conn.execute("UPDATE auth_codes SET used = 1 WHERE user_id = ? AND used = 0", (user_id,))
+            conn.execute(
+                "INSERT INTO auth_codes (user_id, code_hash, expires_at, used, created_at) VALUES (?,?,?,0,?)",
+                (user_id, self._auth_code_hash(user_id, code), expires, _now_iso()),
+            )
+
+    def consume_auth_code(self, user_id: str, code: str) -> bool:
+        """Single-use, expiring check; only the hash is ever stored."""
+        with self._lock, self.connect() as conn:
+            row = conn.execute(
+                "SELECT rowid, code_hash, expires_at FROM auth_codes "
+                "WHERE user_id = ? AND used = 0 ORDER BY created_at DESC LIMIT 1",
+                (user_id,),
+            ).fetchone()
+            if row is None or row["expires_at"] < _now_iso():
+                return False
+            if not hmac.compare_digest(row["code_hash"], self._auth_code_hash(user_id, code.strip())):
+                return False
+            conn.execute("UPDATE auth_codes SET used = 1 WHERE rowid = ?", (row["rowid"],))
+            return True
 
     @staticmethod
     def _session_token_hash(token: str) -> str:

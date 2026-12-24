@@ -1,6 +1,6 @@
 # ClauseLens 评测（M4：Pydantic Evals + 领域 Evaluator）
 
-对应 `DESIGN.v0.4.1.md` §7.0 / §7.2 / §7.5 的第一版落地：**用 `pydantic-evals` 驱动评测，不自研评测运行器**。dev 集为 **3 份合成合同**（30 个 `(合同, 规则)` 评分项），**没有真实合同、CUAD 抽取层或人工独立标注**；silver holdout v1 已冻结于 `evals/holdout-v1/`（4 份公开示范文本 / 40 项），本人标注未完成、正式评测未运行；下面的数字只用于验证评测管线与开发回归，不能表述为真实合同泛化能力或法律准确性。
+对应 `DESIGN.v0.4.1.md` §7.0 / §7.2 / §7.5 的第一版落地：**用 `pydantic-evals` 驱动评测，不自研评测运行器**。dev 集为 **3 份合成合同**（30 个 `(合同, 规则)` 评分项），**没有真实合同或人工独立标注**；CUAD span 抽取评测层已落地（`evaluation/cuad.py` loader+span P/R/F1），但数据集不随仓库分发，需本地下载后设 `CLAUSELENS_CUAD_PATH`（CC BY 4.0，英文合同，分数不代表中文审查准确率）；silver holdout v1 已冻结于 `evals/holdout-v1/`（4 份公开示范文本 / 40 项），本人标注未完成、正式评测未运行；下面的数字只用于验证评测管线与开发回归，不能表述为真实合同泛化能力或法律准确性。
 
 ## 目录与数据
 
@@ -76,7 +76,7 @@ $env:PYTHONPATH = "src;."
 
 ## 当前边界与后续（M4 之后）
 
-- 本数据集为 **3 份合成合同、单 split=dev、无真实合同/CUAD/holdout**；`evals/README.md` 与结果中的数字不得当作业务泛化结论。
+- 本数据集为 **3 份合成合同、单 split=dev、无真实合同/holdout（CUAD 层见上）**；`evals/README.md` 与结果中的数字不得当作业务泛化结论。
 - `pydantic-evals` 已负责 Dataset/Case/Evaluator/ReportEvaluator/repeat/report 渲染；**注入配对实验 / ASR 与 Wilson CI**（`clauselens injection-eval`，结果 `evals/results/injection-*`，含真实模型子集）与 **B0/B1/B2a/B2 真实消融**（`clauselens ablation`，结果 `evals/results/ablation-dev-001`）是独立于本 dev 评测集的 M5 评测入口，说明与边界见 [`docs/SECURITY_EVAL.md`](../docs/SECURITY_EVAL.md)、[`docs/INJECTION_LIVE.md`](../docs/INJECTION_LIVE.md) 与 [`docs/ABLATION.md`](../docs/ABLATION.md)。
 - 人工独立复核、blind gold、合同级 bbox/单元格证据评测与真实 holdout 属于后续 M4/M6；当前 `deterministic` 可作为开发基线；`agent-fixture` 只覆盖 software 合同；`agent` 是真实模型评测入口。
 - 当前已知开发基线会暴露的问题：确定性引擎在 `synthetic-vendor-purchase` 的 `ip-ownership` 上把 6.1（保留背景软件许可）+ 6.2（定制模块归甲方）误判为 `violated`（gold=`ok`），因此 dev 集确定性 micro P=13/14、Verdict 完全一致 29/30；这是评测管线发现真实回归的示例，不修改规则/引擎结果来刷分。

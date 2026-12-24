@@ -9,8 +9,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
+import secrets
+import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -28,11 +31,13 @@ from .engine.reviewer import review_contract
 from .playbook import load_playbook
 from .runtime.agent import run_agent_review
 from .runtime.budget import RuleBudget
+from .runtime.code_sender import code_sender_from_env
+from .runtime.metrics_lite import MetricsLite, structured_log_line
 from .runtime.models import load_agent_config, resolve_agent_model
 from .runtime.observability import load_observability_config, start_tracing
 from .schemas import Playbook
 from .seed_data import DEFAULT_SETTINGS
-from .store import DEFAULT_TENANT, ROOT_DIR, Store
+from .store import DEFAULT_TENANT, ROOT_DIR, LegacyPasswordExpired, Store
 
 DEMO_CODE = "888888"
 # The fixed demo code is bound to the seeded demo account only and can be
@@ -205,6 +210,26 @@ def create_app(
         expose_headers=["Content-Disposition"],
     )
     app.state.store = store or Store(data_dir=data_dir)
+    app.state.metrics = MetricsLite()
+
+    @app.middleware("http")
+    async def metrics_and_log(request: Request, call_next):  # type: ignore[no-untyped-def]
+        started = time.perf_counter()
+        response = await call_next(request)
+        latency_ms = (time.perf_counter() - started) * 1000
+        request.app.state.metrics.record_request(
+            request.method, request.url.path, response.status_code, latency_ms
+        )
+        if os.environ.get("CLAUSELENS_STRUCTURED_LOG", "1").strip().lower() not in {"0", "false", "off"}:
+            logging.getLogger("clauselens.http").info(
+                structured_log_line(
+                    method=request.method,
+                    path=request.url.path,
+                    status=response.status_code,
+                    latency_ms=latency_ms,
+                )
+            )
+        return response
     # Optional injected Pydantic AI model / budget for agent-mode reviews and offline API tests.
     app.state.agent_model = agent_model
     app.state.agent_budget = agent_budget
@@ -272,6 +297,11 @@ def create_app(
             "playbook": "vendor-purchase-cn",
         }
 
+    @app.get("/api/metrics-lite")
+    def metrics_lite(request: Request, user: dict[str, Any] = Depends(require_roles("admin"))) -> dict[str, Any]:
+        # Admin-only operational snapshot; no contract text or credentials.
+        return request.app.state.metrics.snapshot()
+
     # ------------------------------------------------------------------ auth
     @app.post("/api/auth/login")
     def login(payload: LoginRequest, request: Request, store: Store = Depends(get_store)) -> dict[str, Any]:
@@ -279,7 +309,13 @@ def create_app(
             request, store, "login", payload.account,
             limit=_rate_limit_setting("CLAUSELENS_RATE_LIMIT_LOGIN", 10), window_seconds=900,
         )
-        user = store.verify_login(payload.account.strip(), payload.password)
+        try:
+            user = store.verify_login(payload.account.strip(), payload.password)
+        except LegacyPasswordExpired:
+            raise HTTPException(
+                status_code=403,
+                detail="密码已过期（旧版密码哈希已过迁移截止日期），请重置密码后登录。",
+            ) from None
         if user is None:
             raise HTTPException(status_code=401, detail="邮箱/手机号或密码不正确。")
         store.clear_auth_attempts("login", bucket)
@@ -307,6 +343,16 @@ def create_app(
         account = payload.account.strip()
         if demo_auth_enabled() and account.lower() == DEMO_ACCOUNT:
             return {"ok": True, "message": "验证码已发送（演示环境）。", "demoCode": DEMO_CODE}
+        sender = code_sender_from_env()
+        if sender.channel != "null":
+            # Opt-in pipeline (dev log sender by default choice): generate +
+            # store hashed, hand to sender. Response stays generic either
+            # way; log sender never delivers or logs the code itself.
+            existing = store.get_user_for_login(account)
+            if existing is not None:
+                code = f"{secrets.randbelow(1_000_000):06d}"
+                store.create_auth_code(existing["id"], code)
+                sender.send(account, code)
         return {"ok": True, "message": "如该账号已注册，验证码将发送至绑定的邮箱/手机号。"}
 
     @app.post("/api/auth/login-code")
@@ -316,9 +362,13 @@ def create_app(
             limit=_rate_limit_setting("CLAUSELENS_RATE_LIMIT_LOGIN_CODE", 10), window_seconds=900,
         )
         account = payload.account.strip()
-        if not demo_auth_enabled() or account.lower() != DEMO_ACCOUNT or payload.code.strip() != DEMO_CODE:
-            raise HTTPException(status_code=401, detail="验证码不正确或已过期。")
         user = store.get_user_for_login(account)
+        demo_ok = (
+            demo_auth_enabled() and account.lower() == DEMO_ACCOUNT and payload.code.strip() == DEMO_CODE
+        )
+        stored_ok = bool(user) and not demo_ok and store.consume_auth_code(user["id"], payload.code)
+        if not demo_ok and not stored_ok:
+            raise HTTPException(status_code=401, detail="验证码不正确或已过期。")
         if user is None:
             raise HTTPException(status_code=401, detail="验证码不正确或已过期。")
         token = store.create_session(user["id"])
@@ -579,6 +629,11 @@ def create_app(
                     "manualReviewCount": len(detail.get("manualReviews", [])),
                 },
             )
+            request.app.state.metrics.record_review(
+                model_requests=int(agent_outcome.usage.get("model_requests", 0) or 0),
+                input_tokens=int(agent_outcome.usage.get("input_tokens", 0) or 0),
+                output_tokens=int(agent_outcome.usage.get("output_tokens", 0) or 0),
+            )
             budget_message = (
                 f"Agent 审查完成：执行 {len(agent_outcome.findings)} 条规则，"
                 f"识别 {len(agent_outcome.risks)} 项风险条款（模型请求 {agent_outcome.usage['model_requests']} 次）。"
@@ -628,6 +683,7 @@ def create_app(
                 "manualReviewCount": len(detail.get("manualReviews", [])),
             },
         )
+        request.app.state.metrics.record_review()
         return {
             "contract": detail,
             "elapsedMs": outcome.elapsed_ms,

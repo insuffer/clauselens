@@ -42,6 +42,31 @@ def _esc(value: Any) -> str:
     return html.escape(str(value if value is not None else ""))
 
 
+def _evidence_loc_html(evidence: dict[str, Any]) -> tuple[str, str]:
+    """(data attributes, visible label) for evidence page/bbox provenance.
+
+    Only real parser provenance is emitted. Without a rendered page image
+    there is no visual highlight to draw, so bbox is exposed as data
+    attributes (normalised 0-1 coordinates) for a future page viewer,
+    never as a fake on-page marker.
+    """
+    loc = evidence.get("loc") or {}
+    page = loc.get("page")
+    bbox = loc.get("bbox")
+    attrs = ""
+    label = ""
+    if isinstance(page, int) and page > 0:
+        attrs += f' data-page="{page}"'
+        label = f'<span class="loc">第 {page} 页</span>'
+    if (
+        isinstance(bbox, (list, tuple))
+        and len(bbox) == 4
+        and all(isinstance(v, (int, float)) for v in bbox)
+    ):
+        attrs += ' data-bbox="' + ",".join(f"{float(v):.4f}" for v in bbox) + '"'
+    return attrs, label
+
+
 # ---------------------------------------------------------------------------
 # Contract files
 # ---------------------------------------------------------------------------
@@ -113,8 +138,9 @@ def render_report_html(contract: dict[str, Any]) -> str:
         rows = []
         for r in risks:
             evidence = "".join(
-                f'<div class="quote"><span class="handle">{_esc(e.get("handle", ""))}</span>{_esc(e.get("normalizedQuote", ""))}</div>'
+                f'<div class="quote"{attrs}><span class="handle">{_esc(e.get("handle", ""))}</span>{label}{_esc(e.get("normalizedQuote", ""))}</div>'
                 for e in (r.get("evidence") or [])
+                for attrs, label in [_evidence_loc_html(e)]
             )
             neg = r.get("negativeEvidence")
             neg_html = ""
@@ -211,6 +237,7 @@ def render_report_html(contract: dict[str, Any]) -> str:
   pre.clause {{ margin:6px 0 0; padding:12px 14px; background:#f6f9fc; border-radius:8px; white-space:pre-wrap; font-family:inherit; font-size:13px; color:#31475f; }}
   .quote {{ margin-top:6px; padding:9px 12px; background:#eef8fb; border-left:3px solid #27a8c7; border-radius:6px; font-size:13px; }}
   .handle {{ display:inline-block; margin-right:8px; font-family:Consolas,monospace; font-size:11px; color:#0c6f8d; background:#d8f1f7; border-radius:4px; padding:1px 6px; }}
+  .loc {{ display:inline-block; margin-right:8px; font-size:11px; color:#486581; }}
   .neg {{ margin-top:10px; padding:10px 12px; background:#fff8e8; border-radius:8px; font-size:12.5px; color:#704d12; }}
   .neg ul {{ margin:6px 0 0; padding-left:18px; }}
   .suggestion {{ margin-top:10px; padding:10px 12px; background:#eef9f4; border-radius:8px; font-size:13px; color:#145c44; }}
