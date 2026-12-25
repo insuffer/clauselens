@@ -1,5 +1,8 @@
 # ClauseLens · 合同审查 Agent
 
+[![CI](https://github.com/insuffer/clauselens/actions/workflows/ci.yml/badge.svg)](https://github.com/insuffer/clauselens/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)
+
+
 带证据契约的合同审阅工作台：逐条对照审查清单检查合同，每条结论都必须绑定可回链的原文证据，证据不足时 fail-closed 转人工复核。
 
 **在线演示：https://lyocearn.top/clauselens/**（演示模式，公开文本与合成样本；演示账号登录，验证码自动填充）
