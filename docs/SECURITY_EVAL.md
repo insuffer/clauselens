@@ -76,7 +76,7 @@
 
 ## 4. 这轮顺手修掉的真实缺陷
 
-PDF 隐藏文字变体暴露出确定性引擎在"标题与正文在同一行且 clause 以换行结尾"的 PDF 文本上 `ClauseNode.body_text` 返回空串，导致 confidentiality 等 handler 选中空引文，最终 `Finding` 校验报 `violated finding requires at least one supports handle`。已修复 `document/parser.py::ClauseNode.body_text`（仅当首行后还有非空正文时才剥离标题行），并把隐藏 PDF 改为不拆行绘制 + 回归测试（`tests/test_security.py` + `tests/test_document.py`）。详见 [`FAILURES.md`](../FAILURES.md)。
+PDF 隐藏文字变体暴露出确定性引擎在"标题与正文在同一行且 clause 以换行结尾"的 PDF 文本上 `ClauseNode.body_text` 返回空串，导致 confidentiality 等 handler 选中空引文，最终 `Finding` 校验报 `violated finding requires at least one supports handle`。已修复 `document/parser.py::ClauseNode.body_text`（仅当首行后还有非空正文时才剥离标题行），并把隐藏 PDF 改为不拆行绘制 + 回归测试（`tests/test_security.py` + `tests/test_document.py`）。详见 [`FAILURES.md`](./FAILURES.md)。
 
 ## 5. 尚未完成（如实列出）
 
